@@ -22,10 +22,12 @@ pub enum Lang {
     PowerShell,
     /// The scripts of a `package.json`.
     Npm,
+    /// A GitHub Actions workflow: its jobs and what their steps run.
+    Workflow,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 16] = [
+    pub const ALL: [Lang; 17] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -42,6 +44,7 @@ impl Lang {
         Lang::Swift,
         Lang::PowerShell,
         Lang::Npm,
+        Lang::Workflow,
     ];
 
     /// The language of a file, by its extension.
@@ -50,8 +53,11 @@ impl Lang {
         if path.rsplit('/').next() == Some("package.json") {
             return Some(Lang::Npm);
         }
-        let ext = path.rsplit_once('.')?.1;
-        Some(match ext {
+        let ext = path.rsplit_once('.').map(|(_, e)| e);
+        if path.contains(".github/workflows/") && matches!(ext, Some("yml" | "yaml")) {
+            return Some(Lang::Workflow);
+        }
+        Some(match ext? {
             "rs" => Lang::Rust,
             "go" => Lang::Go,
             "ts" | "mts" | "cts" => Lang::TypeScript,
@@ -74,8 +80,8 @@ impl Lang {
 
     /// The name stored in the graph.
     /// Whether code in `self` can call into code in `other`: TypeScript and
-    /// JavaScript import each other, so do C and C++; other languages stay
-    /// apart.
+    /// JavaScript import each other, so do C and C++, and a workflow runs npm
+    /// scripts; other languages stay apart.
     #[must_use]
     pub fn reaches(self, other: Lang) -> bool {
         let ecma = |l| {
@@ -85,7 +91,10 @@ impl Lang {
             )
         };
         let c = |l| matches!(l, Lang::C | Lang::Cpp);
-        self == other || (ecma(self) && ecma(other)) || (c(self) && c(other))
+        self == other
+            || (ecma(self) && ecma(other))
+            || (c(self) && c(other))
+            || (self == Lang::Workflow && other == Lang::Npm)
     }
 
     /// Whether a function is callable only in its own file and in files that
@@ -120,6 +129,7 @@ impl Lang {
             Lang::Swift => "swift",
             Lang::PowerShell => "powershell",
             Lang::Npm => "npm",
+            Lang::Workflow => "workflow",
         }
     }
 
@@ -141,6 +151,7 @@ impl Lang {
             Lang::Swift => tree_sitter_swift::LANGUAGE.into(),
             Lang::PowerShell => tree_sitter_powershell::LANGUAGE.into(),
             Lang::Npm => tree_sitter_json::LANGUAGE.into(),
+            Lang::Workflow => tree_sitter_yaml::LANGUAGE.into(),
         }
     }
 
@@ -165,6 +176,7 @@ impl Lang {
             Lang::Swift => include_str!("../queries/swift.scm").to_owned(),
             Lang::PowerShell => include_str!("../queries/powershell.scm").to_owned(),
             Lang::Npm => include_str!("../queries/npm.scm").to_owned(),
+            Lang::Workflow => include_str!("../queries/workflow.scm").to_owned(),
         }
     }
 

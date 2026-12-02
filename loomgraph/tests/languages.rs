@@ -129,8 +129,8 @@ fn powershell() {
     check("powershell");
 }
 
-/// Each script of `package.json` is a node: it runs the files it names and
-/// calls the scripts it runs with `npm run`.
+/// Each script of `package.json` and each job of a GitHub Actions workflow
+/// is a node: it runs the files it names and calls the scripts it starts.
 #[test]
 fn npm() {
     check("npm");

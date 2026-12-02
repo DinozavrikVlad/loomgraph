@@ -1,6 +1,6 @@
 (document
   (object
     (pair
-      key: (string (string_content) @_section)
+      key: (string (string_content) @owner)
       value: (object (pair key: (string (string_content) @name)) @definition.script))
-    (#eq? @_section "scripts")))
+    (#eq? @owner "scripts")))

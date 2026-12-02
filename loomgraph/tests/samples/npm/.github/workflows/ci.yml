@@ -1,0 +1,19 @@
+name: CI
+on: [push]
+defaults:
+  run:
+    shell: bash
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - name: Checks
+        run: |
+          npm run check:tasks
+          ./scripts/deploy.sh --dry
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm run lint

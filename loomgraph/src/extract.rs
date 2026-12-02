@@ -188,6 +188,9 @@ pub fn extract(lang: Lang, source: &str) -> FileFacts {
     if lang == Lang::Npm {
         npm_scripts(source, &mut facts);
     }
+    if lang == Lang::Workflow {
+        workflow_steps(&mut facts);
+    }
     if lang == Lang::Sql {
         for d in &mut facts.defs {
             d.name = sql_name(&d.name);
@@ -202,58 +205,78 @@ pub fn extract(lang: Lang, source: &str) -> FileFacts {
 /// What each script of a `package.json` runs: `npm run other` is a call,
 /// a file it names (`node scripts/check.mjs`) is a run.
 fn npm_scripts(source: &str, facts: &mut FileFacts) {
-    const CODE: [&str; 10] = [
-        "js", "mjs", "cjs", "ts", "mts", "cts", "sh", "py", "ps1", "bash",
-    ];
     let Ok(json) = serde_json::from_str::<serde_json::Value>(source) else {
         return;
     };
     let Some(scripts) = json.get("scripts").and_then(|s| s.as_object()) else {
         return;
     };
-    for (di, def) in facts.defs.iter().enumerate() {
-        let Some(command) = scripts.get(&def.name).and_then(|c| c.as_str()) else {
-            continue;
+    let commands: Vec<(usize, u32, String)> = facts
+        .defs
+        .iter()
+        .enumerate()
+        .filter_map(|(di, def)| {
+            let command = scripts.get(&def.name)?.as_str()?;
+            Some((di, def.line, command.to_owned()))
+        })
+        .collect();
+    for (di, line, command) in commands {
+        command_uses(&command, Some(di), line, facts);
+    }
+}
+
+/// A workflow's `run:` steps, captured whole as runs: each becomes what
+/// its command calls and runs.
+fn workflow_steps(facts: &mut FileFacts) {
+    let steps = std::mem::take(&mut facts.imports);
+    for step in steps {
+        command_uses(&step.path, step.from, step.line, facts);
+    }
+}
+
+/// The npm scripts a shell command starts and the files it names.
+fn command_uses(command: &str, from: Option<usize>, line: u32, facts: &mut FileFacts) {
+    const CODE: [&str; 10] = [
+        "js", "mjs", "cjs", "ts", "mts", "cts", "sh", "py", "ps1", "bash",
+    ];
+    let words: Vec<&str> = command
+        .split(|c: char| c.is_whitespace() || matches!(c, ';' | '|' | '&' | '(' | ')'))
+        .map(|w| w.trim_matches(['"', '\'']))
+        .filter(|w| !w.is_empty())
+        .collect();
+    for (i, word) in words.iter().enumerate() {
+        let next = |k: usize| words.get(i + k).copied().unwrap_or_default();
+        let called = match (*word, next(1)) {
+            ("npm" | "pnpm" | "yarn" | "bun", "run" | "run-script") => Some(next(2)),
+            ("npm", "test" | "t") => Some("test"),
+            ("npm", n @ ("start" | "stop" | "restart")) => Some(n),
+            _ => None,
         };
-        let words: Vec<&str> = command
-            .split(|c: char| c.is_whitespace() || matches!(c, ';' | '|' | '&'))
-            .map(|w| w.trim_matches(['"', '\'']))
-            .filter(|w| !w.is_empty())
-            .collect();
-        for (i, word) in words.iter().enumerate() {
-            let next = |k: usize| words.get(i + k).copied().unwrap_or_default();
-            let called = match (*word, next(1)) {
-                ("npm" | "pnpm" | "yarn" | "bun", "run" | "run-script") => Some(next(2)),
-                ("npm", "test" | "t") => Some("test"),
-                ("npm", n @ ("start" | "stop" | "restart")) => Some(n),
-                _ => None,
-            };
-            if let Some(name) = called.filter(|n| !n.is_empty() && !n.starts_with('-')) {
-                facts.calls.push(Call {
-                    name: name.to_owned(),
-                    owner: None,
-                    qualifier: None,
-                    member: false,
-                    from: Some(di),
-                    nesting: 0,
-                    line: def.line,
-                });
-            }
-            let file = word.rsplit_once('.').is_some_and(|(stem, ext)| {
-                CODE.contains(&ext) && !stem.is_empty() && !word.starts_with('-')
+        if let Some(name) = called.filter(|n| !n.is_empty() && !n.starts_with('-')) {
+            facts.calls.push(Call {
+                name: name.to_owned(),
+                owner: Some("scripts".to_owned()),
+                qualifier: None,
+                member: false,
+                from,
+                nesting: 0,
+                line,
             });
-            if file && !word.contains(['$', '*']) {
-                facts.imports.push(Import {
-                    path: (*word).to_owned(),
-                    alias: None,
-                    item: None,
-                    module_decl: false,
-                    run: true,
-                    from: Some(di),
-                    nesting: 0,
-                    line: def.line,
-                });
-            }
+        }
+        let file = word.rsplit_once('.').is_some_and(|(stem, ext)| {
+            CODE.contains(&ext) && !stem.is_empty() && !word.starts_with('-')
+        });
+        if file && !word.contains(['$', '*']) {
+            facts.imports.push(Import {
+                path: (*word).to_owned(),
+                alias: None,
+                item: None,
+                module_decl: false,
+                run: true,
+                from,
+                nesting: 0,
+                line,
+            });
         }
     }
 }

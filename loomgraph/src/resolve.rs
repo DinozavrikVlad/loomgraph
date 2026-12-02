@@ -822,7 +822,9 @@ impl<'a> Resolver<'a> {
                 vec![self.ecma_import(&s.path, i)]
             }
             Some(Lang::Python) => vec![self.python_import(&s.path, i)],
-            Some(Lang::Bash | Lang::PowerShell | Lang::Npm) => vec![self.bash_import(&s.path, i)],
+            Some(Lang::Bash | Lang::PowerShell | Lang::Npm | Lang::Workflow) => {
+                vec![self.bash_import(&s.path, i)]
+            }
             Some(Lang::Dart) => vec![self.dart_import(&s.path, i)],
             Some(Lang::C | Lang::Cpp) => vec![self.c_include(&s.path, i)],
             Some(Lang::Kotlin) => vec![self.kotlin_import(i)],
