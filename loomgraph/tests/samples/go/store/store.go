@@ -1,5 +1,7 @@
 package store
 
+const Max = 5
+
 type Store struct {
 	path string
 }

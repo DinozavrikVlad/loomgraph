@@ -6,10 +6,11 @@ node function main.go::main L12
 node module module:go:github.com/acme/log
 node package store/
 node file store/store.go
-node function store/store.go::New L11
-node interface store/store.go::Saver L7
-node type store/store.go::Store L3
-node method store/store.go::Store::Save L15
+node constant store/store.go::Max L3
+node function store/store.go::New L13
+node interface store/store.go::Saver L9
+node type store/store.go::Store L5
+node method store/store.go::Store::Save L17
 node file store/write.go
 node method store/write.go::Store::write L3
 edge contains main.go -> main.go::Limit
@@ -22,6 +23,7 @@ edge calls main.go::main -> store/store.go::New
 edge calls main.go::main -> store/store.go::Store::Save
 edge contains store/ -> store/store.go
 edge contains store/ -> store/write.go
+edge contains store/store.go -> store/store.go::Max
 edge contains store/store.go -> store/store.go::New
 edge contains store/store.go -> store/store.go::Saver
 edge contains store/store.go -> store/store.go::Store
@@ -29,3 +31,4 @@ edge calls store/store.go::New -> store/store.go::Store
 edge contains store/store.go::Store -> store/store.go::Store::Save
 edge contains store/store.go::Store -> store/write.go::Store::write
 edge calls store/store.go::Store::Save -> store/write.go::Store::write
+edge references main.go::main -> store/store.go::Max

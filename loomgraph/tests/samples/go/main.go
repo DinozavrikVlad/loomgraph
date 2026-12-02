@@ -13,7 +13,7 @@ func main() {
 	s := store.New("x")
 	s.Save()
 	helper()
-	fmt.Println(s)
+	fmt.Println(s, store.Max)
 	log.Info("done")
 }
 
