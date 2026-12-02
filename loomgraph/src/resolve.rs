@@ -1177,11 +1177,14 @@ fn split_top(text: &str) -> Vec<&str> {
     parts.into_iter().filter(|p| !p.trim().is_empty()).collect()
 }
 
-/// Documents: a node for each heading, nested as the headings are, and an
-/// edge for each link to a file or heading in the tree. A link that leads
-/// outside the tree or to nothing is no edge.
+/// Documents: a node for each heading, nested as the headings are, an
+/// edge for each link to a file or heading in the tree, and one for each
+/// code span that names a file or exactly one definition. A link that
+/// leads outside the tree or to nothing is no edge.
 impl Resolver<'_> {
     fn documents(&self, nodes: &mut Vec<Node>, edges: &mut Vec<Edge>) {
+        let names = Names::new(nodes);
+        let mut mentions = vec![];
         for s in self.sources {
             let Some(doc) = &s.doc else {
                 continue;
@@ -1223,6 +1226,76 @@ impl Resolver<'_> {
                     });
                 }
             }
+            for mention in &doc.mentions {
+                let target = self
+                    .mentioned_file(&s.path, &mention.text)
+                    .or_else(|| names.find(nodes, &mention.text));
+                let Some(target) = target else {
+                    continue;
+                };
+                let source = id(mention.from);
+                if source != target && target != s.path {
+                    mentions.push(Edge {
+                        source,
+                        target,
+                        relation: "mentions".to_owned(),
+                        file: s.path.clone(),
+                        line: mention.line,
+                    });
+                }
+            }
+        }
+        edges.append(&mut mentions);
+    }
+
+    /// The file a code span names as a path (`src/doc.rs`, `docs/`,
+    /// `main.rs:12`): from the document's folder, else from the root, else
+    /// the one file whose path ends so. A folder stands for its `README.md`.
+    fn mentioned_file(&self, from: &str, text: &str) -> Option<String> {
+        let text = text.trim();
+        let path = text
+            .rsplit_once(':')
+            .filter(|(_, n)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit() || c == '-'))
+            .map_or(text, |(p, _)| p);
+        let looks_like_path = path.contains('/')
+            || path
+                .rsplit_once('.')
+                .is_some_and(|(stem, ext)| !stem.is_empty() && is_extension(ext));
+        if !looks_like_path
+            || path.starts_with('~')
+            || path.contains(['*', '?', '{', ' ', '<', '$'])
+            || has_scheme(path)
+            || path.starts_with("//")
+        {
+            return None;
+        }
+        let as_file = |p: String| -> Option<String> {
+            if self.exists(&p) {
+                return Some(p);
+            }
+            let readme = join(&p, "README.md");
+            self.exists(&readme).then_some(readme)
+        };
+        let local = match path.strip_prefix('/') {
+            Some(rooted) => normalize(rooted),
+            None => normalize(&join(dir_of(from), path)),
+        };
+        if let Some(found) = local.filter(|p| !p.is_empty()).and_then(as_file) {
+            return Some(found);
+        }
+        let tail = normalize(path).filter(|p| !p.is_empty())?;
+        if let Some(found) = as_file(tail.clone()) {
+            return Some(found);
+        }
+        let suffix = format!("/{tail}");
+        let mut hits = self
+            .sources
+            .iter()
+            .map(|s| s.path.as_str())
+            .filter(|p| p.ends_with(&suffix));
+        match (hits.next(), hits.next()) {
+            (Some(one), None) => Some(one.to_owned()),
+            _ => None,
         }
     }
 
@@ -1262,6 +1335,87 @@ impl Resolver<'_> {
         } else {
             file
         })
+    }
+}
+
+/// `rs`, `md`, `toml`: what ends a file name, as opposed to the method in
+/// `store.save` or the version in `v1.2`.
+fn is_extension(ext: &str) -> bool {
+    (1..=10).contains(&ext.len())
+        && ext
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && ext.starts_with(|c: char| c.is_ascii_lowercase())
+}
+
+/// Definitions by their own name, the part after the last `::`, for the
+/// code spans of documents.
+struct Names {
+    by_name: HashMap<String, Vec<usize>>,
+}
+
+impl Names {
+    fn new(nodes: &[Node]) -> Self {
+        let mut by_name: HashMap<String, Vec<usize>> = HashMap::new();
+        for (at, node) in nodes.iter().enumerate() {
+            if matches!(
+                node.kind.as_str(),
+                "file" | "section" | "package" | "module"
+            ) {
+                continue;
+            }
+            let own = node.label.rsplit("::").next().unwrap_or_default();
+            by_name.entry(own.to_owned()).or_default().push(at);
+        }
+        Names { by_name }
+    }
+
+    /// The definition a code span names, when it is shaped like code
+    /// (`Store::save`, `usn.Rate`, `send_scan`, `run()`, `SellerClient`) and
+    /// exactly one definition fits: by its name or the end of its id first,
+    /// else by a name qualified with its owner, file or folder. A plain word
+    /// (`build`, `Windows`, `INFO`) is too often a command, a product or a
+    /// value that one definition happens to share.
+    fn find(&self, nodes: &[Node], text: &str) -> Option<String> {
+        let name = text.trim();
+        let (name, called) = match name.strip_suffix("()") {
+            Some(n) => (n, true),
+            None => (name, false),
+        };
+        let parts: Vec<&str> = name.split("::").flat_map(|p| p.split('.')).collect();
+        let ident = |p: &str| {
+            p.starts_with(|c: char| c.is_alphabetic() || c == '_')
+                && p.chars().all(|c| c.is_alphanumeric() || c == '_')
+        };
+        if !parts.iter().all(|p| ident(p)) {
+            return None;
+        }
+        let own = parts[parts.len() - 1];
+        let humped =
+            own.chars().any(char::is_lowercase) && own.chars().skip(1).any(char::is_uppercase);
+        let code_shaped = called || parts.len() > 1 || own.contains('_') || humped;
+        if !code_shaped {
+            return None;
+        }
+        let candidates = self.by_name.get(own)?;
+        let pick = |fits: &dyn Fn(&Node) -> bool| -> Vec<usize> {
+            candidates
+                .iter()
+                .copied()
+                .filter(|&at| fits(&nodes[at]))
+                .collect()
+        };
+        let mut hits = pick(&|n| {
+            crate::lookup::same(&n.label, name, false)
+                || crate::lookup::ends_with(&n.id, name, false)
+        });
+        if hits.is_empty() {
+            hits = pick(&|n| crate::lookup::qualified(n, name, false));
+        }
+        match hits.as_slice() {
+            [one] => Some(nodes[*one].id.clone()),
+            _ => None,
+        }
     }
 }
 

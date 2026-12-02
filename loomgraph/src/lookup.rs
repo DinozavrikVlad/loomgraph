@@ -60,7 +60,7 @@ pub fn find(graph: &Graph, name: &str) -> Found {
     Found::None(close.seeds.into_iter().take(5).collect())
 }
 
-fn same(a: &str, b: &str, fold: bool) -> bool {
+pub(crate) fn same(a: &str, b: &str, fold: bool) -> bool {
     if fold {
         a.chars()
             .flat_map(char::to_lowercase)
@@ -71,7 +71,7 @@ fn same(a: &str, b: &str, fold: bool) -> bool {
 }
 
 /// `id` ends with `name` right after a `/` or a `::`.
-fn ends_with(id: &str, name: &str, fold: bool) -> bool {
+pub(crate) fn ends_with(id: &str, name: &str, fold: bool) -> bool {
     let Some(at) = id.len().checked_sub(name.len()) else {
         return false;
     };
@@ -86,7 +86,7 @@ fn ends_with(id: &str, name: &str, fold: bool) -> bool {
 /// a dot (`Store.save`), or by its file or a folder above the file, as in
 /// Rust's `flags::parse`, a crate's `shop_tax::rate` (the folder
 /// `shop-tax`) and Go's `usn.Rate`.
-fn qualified(node: &Node, name: &str, fold: bool) -> bool {
+pub(crate) fn qualified(node: &Node, name: &str, fold: bool) -> bool {
     let Some((qualifier, last)) = name.rsplit_once("::").or_else(|| name.rsplit_once('.')) else {
         return false;
     };
@@ -148,6 +148,8 @@ const GROUPS: &[(&str, bool, &str)] = &[
     ("imports", false, "Imported by"),
     ("links", true, "Links to"),
     ("links", false, "Linked from"),
+    ("mentions", true, "Mentions"),
+    ("mentions", false, "Mentioned in"),
     ("contains", true, "Contains"),
 ];
 

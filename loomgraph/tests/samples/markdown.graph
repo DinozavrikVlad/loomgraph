@@ -6,13 +6,22 @@ node section README.md#usage-1 L17
 node file docs/README.md
 node section docs/README.md#docs L1
 node section docs/README.md#run-the-sample L5
+node file docs/code.md
+node section docs/code.md#code L1
+node section docs/code.md#names-that-are-no-edge L7
 node file docs/guide.md
 node section docs/guide.md#guide L1
 node section docs/guide.md#install--setup L5
 node file docs/my notes.md
 node section docs/my notes.md#notes L1
+node file src/backup.rs
+node function src/backup.rs::save L1
 node file src/lib.rs
 node function src/lib.rs::run L1
+node file src/store.rs
+node type src/store.rs::Store L1
+node method src/store.rs::Store::save L4
+node function src/store.rs::open_store L7
 edge contains README.md -> README.md#sample
 edge links README.md -> docs/guide.md
 edge links README.md -> docs/guide.md#install--setup
@@ -25,6 +34,18 @@ edge links README.md#usage -> src/lib.rs
 edge contains docs/README.md -> docs/README.md#docs
 edge contains docs/README.md#docs -> docs/README.md#run-the-sample
 edge links docs/README.md#docs -> docs/guide.md
+edge contains docs/code.md -> docs/code.md#code
+edge contains docs/code.md#code -> docs/code.md#names-that-are-no-edge
+edge mentions docs/code.md#code -> docs/README.md
+edge mentions docs/code.md#code -> docs/guide.md
+edge mentions docs/code.md#code -> src/backup.rs
+edge mentions docs/code.md#code -> src/backup.rs::save
+edge mentions docs/code.md#code -> src/lib.rs
+edge mentions docs/code.md#code -> src/lib.rs::run
+edge mentions docs/code.md#code -> src/store.rs
+edge mentions docs/code.md#code -> src/store.rs::Store::save
+edge mentions docs/code.md#code -> src/store.rs::open_store
+edge links docs/code.md#names-that-are-no-edge -> src/lib.rs
 edge contains docs/guide.md -> docs/guide.md#guide
 edge contains docs/guide.md#guide -> docs/guide.md#install--setup
 edge links docs/guide.md#guide -> README.md
@@ -32,4 +53,8 @@ edge links docs/guide.md#guide -> README.md#usage-1
 edge links docs/guide.md#install--setup -> docs/guide.md
 edge links docs/guide.md#install--setup -> docs/my notes.md
 edge contains docs/my notes.md -> docs/my notes.md#notes
+edge contains src/backup.rs -> src/backup.rs::save
 edge contains src/lib.rs -> src/lib.rs::run
+edge contains src/store.rs -> src/store.rs::Store
+edge contains src/store.rs -> src/store.rs::open_store
+edge contains src/store.rs::Store -> src/store.rs::Store::save
