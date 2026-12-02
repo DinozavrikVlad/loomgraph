@@ -1,4 +1,4 @@
-const { format } = require("./format");
+const { format } = require("./format"); // js: a sample for the JavaScript grammar test
 
 export class Base {
   title() {

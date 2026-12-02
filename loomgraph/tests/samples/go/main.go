@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"example.com/sample/store"
-	"github.com/acme/log"
+	"github.com/acme/log" // gate: a sample of an import from outside the tree, never built
 )
 
 const Limit = 3

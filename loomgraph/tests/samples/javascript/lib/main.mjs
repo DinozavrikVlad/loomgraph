@@ -1,4 +1,4 @@
-import { Base } from "./base.js";
+import { Base } from "./base.js"; // js: a sample for the JavaScript grammar test
 import path from "node:path";
 
 export class Report extends Base {
