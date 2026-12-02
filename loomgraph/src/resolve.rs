@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::doc::DocFacts;
-use crate::extract::{Call, DefKind, FileFacts, Import};
+use crate::extract::{Call, DefKind, FileFacts, Import, RelationKind};
 use crate::graph::{Edge, Node};
 use crate::lang::Lang;
 
@@ -74,6 +74,10 @@ struct Resolver<'a> {
     local: Vec<HashMap<String, usize>>,
     rust_crates: BTreeMap<String, String>,
     go_modules: Vec<(String, String)>,
+    /// What each type name inherits from, by name, across the tree.
+    parents: HashMap<&'a str, Vec<&'a str>>,
+    /// Dart packages by name: the directory of their `pubspec.yaml`.
+    dart_packages: BTreeMap<String, String>,
     /// What each file's imports bind, by file.
     bindings: Vec<Vec<Binding>>,
 }
@@ -138,11 +142,28 @@ impl<'a> Resolver<'a> {
         }
         let mut rust_crates = BTreeMap::new();
         let mut go_modules = vec![];
+        let mut dart_packages = BTreeMap::new();
+        let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
+        for r in sources.iter().flat_map(|s| &s.facts.relations) {
+            if r.kind == RelationKind::Inherits {
+                parents
+                    .entry(r.from.as_str())
+                    .or_default()
+                    .push(r.to.as_str());
+            }
+        }
         for (path, text) in manifests {
             let dir = dir_of(path);
             if path.ends_with("Cargo.toml") {
                 if let Some(name) = cargo_package_name(text) {
                     rust_crates.insert(name.replace('-', "_"), dir.to_owned());
+                }
+            } else if path.ends_with("pubspec.yaml") {
+                if let Some(name) = text.lines().find_map(|l| l.strip_prefix("name:")) {
+                    dart_packages.insert(
+                        name.trim().trim_matches(['"', '\'']).to_owned(),
+                        dir.to_owned(),
+                    );
                 }
             } else if let Some(module) = text.lines().find_map(|l| l.trim().strip_prefix("module "))
             {
@@ -160,6 +181,8 @@ impl<'a> Resolver<'a> {
             local,
             rust_crates,
             go_modules,
+            dart_packages,
+            parents,
             bindings: vec![],
         }
     }
@@ -516,7 +539,27 @@ impl<'a> Resolver<'a> {
 
     fn target_files(&self, target: &Target) -> Vec<usize> {
         match target {
-            Target::File(p) => self.by_path.get(p.as_str()).copied().into_iter().collect(),
+            Target::File(p) => {
+                let Some(&f) = self.by_path.get(p.as_str()) else {
+                    return vec![];
+                };
+                let mut files = vec![f];
+                // A Dart library's `part` files share its names.
+                if self.sources[f].lang == Some(Lang::Dart) {
+                    files.extend(
+                        self.bindings
+                            .get(f)
+                            .into_iter()
+                            .flatten()
+                            .filter(|b| b.module_decl)
+                            .filter_map(|b| match &b.target {
+                                Target::File(p) => self.by_path.get(p.as_str()).copied(),
+                                _ => None,
+                            }),
+                    );
+                }
+                files
+            }
             Target::Package(p) => self
                 .by_dir
                 .get(p.trim_end_matches('/'))
@@ -547,43 +590,32 @@ impl<'a> Resolver<'a> {
         }
         let mut member = call.member;
         if let Some(owner) = &call.owner {
-            let owner = match owner.as_str() {
-                "self" | "Self" | "this" | "cls" => {
-                    member = true;
-                    self.own_type(fi, call)
-                }
-                o => Some(o.to_owned()),
+            let own = matches!(owner.as_str(), "self" | "Self" | "this" | "cls");
+            let owner = if own {
+                self.own_type(fi, call)
+            } else {
+                Some(owner.clone())
             };
             if let Some(owner) = owner {
-                if let Some(b) = bindings
-                    .iter()
-                    .find(|b| b.item.is_none() && b.alias.as_deref() == Some(&owner))
+                if own && let Through::Module(found) = self.inherited(fi, &owner, &all, imported) {
+                    return found;
+                }
+                if let Through::Module(found) =
+                    self.through(fi, call, &owner, bindings, &all, imported)
                 {
-                    let files = self.target_files(&b.target);
-                    let found: Vec<usize> = all
-                        .iter()
-                        .copied()
-                        .filter(|&c| files.contains(&self.defs[c].file))
-                        .filter(|&c| self.def(c).owners.is_empty())
-                        .collect();
-                    return one(&found);
+                    return found;
                 }
-                let of_type: Vec<usize> = all
-                    .iter()
-                    .copied()
-                    .filter(|&c| self.def(c).owners.last() == Some(&owner))
-                    .collect();
-                if !of_type.is_empty() {
-                    return self.tiers(fi, &of_type, imported);
-                }
-                // A Rust path never names a value: `std::fs::write()` is
-                // outside the tree, not a method of something in it.
-                if rust && call.qualifier.is_some() {
-                    return None;
-                }
-                // A value, not a type: `user.save()`.
-                member = true;
             }
+            // A value, not a type: `user.save()`.
+            member = true;
+        }
+        if !member
+            && call.owner.is_none()
+            && self.sources[fi].lang.is_some_and(Lang::implicit_this)
+            && let Some(own) = self.own_type(fi, call)
+            && let Through::Module(found) = self.inherited(fi, &own, &all, imported)
+        {
+            return found;
         }
         let fits: Vec<usize> = all
             .iter()
@@ -612,6 +644,98 @@ impl<'a> Resolver<'a> {
             }
         }
         self.tiers(fi, &fits, imported)
+    }
+
+    /// A call whose qualifier is written out: an import alias, a type, or
+    /// else a value (`Through::Other`).
+    fn through(
+        &self,
+        fi: usize,
+        call: &Call,
+        owner: &str,
+        bindings: &[Binding],
+        all: &[usize],
+        imported: &BTreeSet<usize>,
+    ) -> Through {
+        if let Some(b) = bindings
+            .iter()
+            .find(|b| b.item.is_none() && b.alias.as_deref() == Some(owner))
+        {
+            let files = self.target_files(&b.target);
+            let found: Vec<usize> = all
+                .iter()
+                .copied()
+                .filter(|&c| files.contains(&self.defs[c].file))
+                .filter(|&c| self.def(c).owners.is_empty())
+                .collect();
+            return Through::Module(one(&found));
+        }
+        let of_type: Vec<usize> = all
+            .iter()
+            .copied()
+            .filter(|&c| self.def(c).owners.last().is_some_and(|o| o == owner))
+            .collect();
+        if !of_type.is_empty() {
+            return Through::Module(self.tiers(fi, &of_type, imported));
+        }
+        // A Rust path never names a value: `std::fs::write()` is outside
+        // the tree, not a method of something in it.
+        if self.sources[fi].lang == Some(Lang::Rust) && call.qualifier.is_some() {
+            return Through::Module(None);
+        }
+        // `Peer.fromJson()`, `Provider.of()`: a capitalized name is a type,
+        // in the tree or outside it, whose member the tree doesn't define;
+        // not a value whose method any type could have.
+        if owner.starts_with(char::is_uppercase) {
+            return Through::Module(None);
+        }
+        Through::Other
+    }
+
+    /// A method of `own` or of what it inherits, the nearest level first;
+    /// `Through::Other` when no level has one by that name.
+    fn inherited(
+        &self,
+        fi: usize,
+        own: &str,
+        all: &[usize],
+        imported: &BTreeSet<usize>,
+    ) -> Through {
+        let found = self.lineage(own).into_iter().find_map(|types| {
+            let of_type: Vec<usize> = all
+                .iter()
+                .copied()
+                .filter(|&c| {
+                    let def = self.def(c);
+                    def.kind == DefKind::Method
+                        && def.owners.last().is_some_and(|o| types.contains(o))
+                })
+                .collect();
+            (!of_type.is_empty()).then(|| self.tiers(fi, &of_type, imported))
+        });
+        found.map_or(Through::Other, Through::Module)
+    }
+
+    /// `ty`, then the types it inherits from, then theirs: a level per
+    /// step, by name, a few levels deep.
+    fn lineage(&self, ty: &str) -> Vec<BTreeSet<String>> {
+        let mut seen = BTreeSet::from([ty.to_owned()]);
+        let mut levels = vec![seen.clone()];
+        for _ in 0..4 {
+            let last = levels.last().cloned().unwrap_or_default();
+            let next: BTreeSet<String> = last
+                .iter()
+                .flat_map(|t| self.parents.get(t.as_str()).into_iter().flatten())
+                .map(|t| (*t).to_owned())
+                .filter(|t| !seen.contains(t))
+                .collect();
+            if next.is_empty() {
+                break;
+            }
+            seen.extend(next.iter().cloned());
+            levels.push(next);
+        }
+        levels
     }
 
     fn type_named(
@@ -678,6 +802,7 @@ impl<'a> Resolver<'a> {
             }
             Some(Lang::Python) => vec![self.python_import(&s.path, i)],
             Some(Lang::Bash) => vec![self.bash_import(&s.path, i)],
+            Some(Lang::Dart) => vec![self.dart_import(&s.path, i)],
             Some(Lang::Sql) | None => vec![],
         };
         for b in &mut found {
@@ -710,6 +835,39 @@ impl<'a> Resolver<'a> {
                 .map_or(Target::Nowhere, Target::File)
         };
         Binding {
+            target,
+            ..Binding::default()
+        }
+    }
+
+    // Dart
+
+    /// `package:app/x.dart` is `lib/x.dart` under the `pubspec.yaml` named
+    /// `app`; another path is relative to the file; `dart:` is the SDK.
+    fn dart_import(&self, path: &str, i: &Import) -> Binding {
+        let spec = i.path.as_str();
+        let target = if let Some(rest) = spec.strip_prefix("package:") {
+            let (package, file) = rest.split_once('/').unwrap_or((rest, ""));
+            match self.dart_packages.get(package) {
+                Some(dir) => {
+                    let p = join(&join(dir, "lib"), file);
+                    if self.exists(&p) {
+                        Target::File(p)
+                    } else {
+                        Target::Nowhere
+                    }
+                }
+                None => Target::External(format!("module:dart:{package}")),
+            }
+        } else if spec.starts_with("dart:") {
+            Target::Nowhere
+        } else {
+            normalize(&join(dir_of(path), spec))
+                .filter(|p| self.exists(p))
+                .map_or(Target::Nowhere, Target::File)
+        };
+        Binding {
+            alias: i.alias.clone(),
             target,
             ..Binding::default()
         }

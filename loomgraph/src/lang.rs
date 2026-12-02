@@ -14,10 +14,11 @@ pub enum Lang {
     Bash,
     Astro,
     Sql,
+    Dart,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 9] = [
+    pub const ALL: [Lang; 10] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -27,6 +28,7 @@ impl Lang {
         Lang::Bash,
         Lang::Astro,
         Lang::Sql,
+        Lang::Dart,
     ];
 
     /// The language of a file, by its extension.
@@ -43,6 +45,7 @@ impl Lang {
             "sh" | "bash" => Lang::Bash,
             "astro" => Lang::Astro,
             "sql" => Lang::Sql,
+            "dart" => Lang::Dart,
             _ => return None,
         })
     }
@@ -61,6 +64,13 @@ impl Lang {
         self == other || (ecma(self) && ecma(other))
     }
 
+    /// Whether a bare call inside a method can name another method of the
+    /// same type, without `this.`.
+    #[must_use]
+    pub fn implicit_this(self) -> bool {
+        matches!(self, Lang::Dart)
+    }
+
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
@@ -72,6 +82,7 @@ impl Lang {
             Lang::Bash => "bash",
             Lang::Astro => "astro",
             Lang::Sql => "sql",
+            Lang::Dart => "dart",
         }
     }
 
@@ -86,6 +97,7 @@ impl Lang {
             Lang::Python => tree_sitter_python::LANGUAGE.into(),
             Lang::Bash => tree_sitter_bash::LANGUAGE.into(),
             Lang::Sql => tree_sitter_sequel::LANGUAGE.into(),
+            Lang::Dart => tree_sitter_dart::LANGUAGE.into(),
         }
     }
 
@@ -102,6 +114,7 @@ impl Lang {
             Lang::Python => include_str!("../queries/python.scm").to_owned(),
             Lang::Bash => include_str!("../queries/bash.scm").to_owned(),
             Lang::Sql => include_str!("../queries/sql.scm").to_owned(),
+            Lang::Dart => include_str!("../queries/dart.scm").to_owned(),
         }
     }
 

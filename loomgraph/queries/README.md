@@ -13,7 +13,7 @@ The program reads only these capture names:
 | `@reference.read` | a name | A read of the constant `@name`, qualified by `@owner` or `@qualifier`. A bare name links only to a constant the file imports by name, or in Rust to one in the file or in what it imports whole. In SQL it reads a table or a view, found like a call |
 | `@relation.implements`, `@relation.inherits` | a declaration | `@owner` implements or extends `@name` |
 | `@import` | an import | Imports `@path`. `@alias` alone binds a name to the imported module itself; with `@item`, the alias names the item `@item` taken from it |
-| `@import.mod` | a declaration | A Rust `mod name;` that pulls in another file |
+| `@import.mod` | a declaration | A Rust `mod name;` or a Dart `part` that pulls in another file |
 | `@import.run` | a command | A shell script that runs the script at `@path`: a `runs` edge, and none of its functions become callable |
 
 When several patterns match the same node, the one with more captures wins,

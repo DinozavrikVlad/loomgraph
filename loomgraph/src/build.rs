@@ -82,7 +82,7 @@ pub fn build(root: &Path) -> Result<(Graph, Summary), String> {
             let manifest = path
                 .rsplit('/')
                 .next()
-                .is_some_and(|n| n == "Cargo.toml" || n == "go.mod");
+                .is_some_and(|n| matches!(n, "Cargo.toml" | "go.mod" | "pubspec.yaml"));
             let markdown = doc::is_markdown(path);
             let small = std::fs::metadata(&full).is_ok_and(|m| m.len() <= MAX_PARSE);
             let text = if (lang.is_some() || manifest || markdown) && small {

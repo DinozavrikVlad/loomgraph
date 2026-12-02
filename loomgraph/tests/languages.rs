@@ -97,6 +97,13 @@ fn sql() {
     check("sql");
 }
 
+/// `package:` imports resolve through `pubspec.yaml`; a `part` belongs to its
+/// library.
+#[test]
+fn dart() {
+    check("dart");
+}
+
 /// Headings nest by level; a link points to a heading when its anchor
 /// names one, else to the file.
 #[test]
