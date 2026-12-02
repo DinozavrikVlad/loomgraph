@@ -54,7 +54,8 @@ struct DefRef {
 }
 
 pub fn resolve(sources: &[Source], manifests: &BTreeMap<String, String>) -> (Vec<Node>, Vec<Edge>) {
-    let r = Resolver::new(sources, manifests);
+    let mut r = Resolver::new(sources, manifests);
+    r.bindings = r.sources.iter().map(|s| r.file_bindings(s)).collect();
     r.run()
 }
 
@@ -68,6 +69,8 @@ struct Resolver<'a> {
     local: Vec<HashMap<String, usize>>,
     rust_crates: BTreeMap<String, String>,
     go_modules: Vec<(String, String)>,
+    /// What each file's imports bind, by file.
+    bindings: Vec<Vec<Binding>>,
 }
 
 fn dir_of(path: &str) -> &str {
@@ -152,6 +155,7 @@ impl<'a> Resolver<'a> {
             local,
             rust_crates,
             go_modules,
+            bindings: vec![],
         }
     }
 
@@ -177,20 +181,17 @@ impl<'a> Resolver<'a> {
         let mut nodes = vec![];
         let mut edges = vec![];
         self.definitions(&mut nodes, &mut edges);
-        let bindings: Vec<Vec<Binding>> = self
-            .sources
-            .iter()
-            .map(|s| {
-                s.facts
-                    .imports
-                    .iter()
-                    .flat_map(|i| self.import(s, i))
-                    .collect()
-            })
-            .collect();
-        self.imports(&bindings, &mut nodes, &mut edges);
-        self.uses(&bindings, &mut edges);
+        self.imports(&self.bindings, &mut nodes, &mut edges);
+        self.uses(&self.bindings, &mut edges);
         (nodes, edges)
+    }
+
+    fn file_bindings(&self, s: &Source) -> Vec<Binding> {
+        s.facts
+            .imports
+            .iter()
+            .flat_map(|i| self.import(s, i))
+            .collect()
     }
 
     /// A node for each file and definition, and the `contains` edge from
@@ -693,11 +694,27 @@ impl<'a> Resolver<'a> {
             return Through::Other;
         }
         let files = self.target_files(&b.target);
-        let found: Vec<usize> = all
-            .iter()
-            .copied()
-            .filter(|&c| files.contains(&self.defs[c].file) && self.def(c).owners.is_empty())
-            .collect();
+        let top = |files: &[usize]| -> Vec<usize> {
+            all.iter()
+                .copied()
+                .filter(|&c| files.contains(&self.defs[c].file) && self.def(c).owners.is_empty())
+                .collect()
+        };
+        let mut found = top(&files);
+        if found.is_empty() {
+            // Not defined in the module, so in compiling code it is
+            // re-exported there: `pub use usn::*` or `pub use usn::rate`.
+            let from: Vec<usize> = files
+                .iter()
+                .flat_map(|&f| &self.bindings[f])
+                .filter(|rb| match &rb.alias {
+                    None => rb.item.is_none(),
+                    Some(alias) => *alias == call.name,
+                })
+                .flat_map(|rb| self.target_files(&rb.target))
+                .collect();
+            found = top(&from);
+        }
         Through::Module(one(&found))
     }
 
