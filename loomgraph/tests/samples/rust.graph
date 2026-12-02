@@ -1,0 +1,44 @@
+node file Cargo.toml
+node module module:rust:serde_json
+node file src/lib.rs
+node constant src/lib.rs::LIMIT L30
+node interface src/lib.rs::Named L7
+node method src/lib.rs::Named::name L8
+node method src/lib.rs::Store::name L18
+node function src/lib.rs::both L32
+node function src/lib.rs::open L11
+node macro src/lib.rs::twice L23
+node file src/store.rs
+node type src/store.rs::Store L4
+node method src/store.rs::Store::new L9
+node method src/store.rs::Store::save L13
+node method src/store.rs::Store::write L18
+node module src/store.rs::tests L24
+node function src/store.rs::tests::saves L28
+node file src/util.rs
+node function src/util.rs::clean L1
+edge contains src/lib.rs -> src/lib.rs::LIMIT
+edge contains src/lib.rs -> src/lib.rs::Named
+edge contains src/lib.rs -> src/lib.rs::both
+edge contains src/lib.rs -> src/lib.rs::open
+edge contains src/lib.rs -> src/lib.rs::twice
+edge contains src/lib.rs -> src/store.rs
+edge contains src/lib.rs -> src/util.rs
+edge contains src/lib.rs::Named -> src/lib.rs::Named::name
+edge calls src/lib.rs::both -> src/lib.rs::twice
+edge calls src/lib.rs::open -> src/store.rs::Store::new
+edge calls src/lib.rs::open -> src/store.rs::Store::save
+edge calls src/lib.rs::open -> src/util.rs::clean
+edge contains src/store.rs -> src/store.rs::Store
+edge contains src/store.rs -> src/store.rs::tests
+edge imports src/store.rs -> module:rust:serde_json
+edge contains src/store.rs::Store -> src/lib.rs::Store::name
+edge contains src/store.rs::Store -> src/store.rs::Store::new
+edge contains src/store.rs::Store -> src/store.rs::Store::save
+edge contains src/store.rs::Store -> src/store.rs::Store::write
+edge implements src/store.rs::Store -> src/lib.rs::Named
+edge calls src/store.rs::Store::save -> src/store.rs::Store::write
+edge contains src/store.rs::tests -> src/store.rs::tests::saves
+edge calls src/store.rs::tests::saves -> src/store.rs::Store::new
+edge calls src/store.rs::tests::saves -> src/store.rs::Store::save
+edge contains src/util.rs -> src/util.rs::clean

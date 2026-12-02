@@ -1,0 +1,1013 @@
+//! Turns the facts of every file into nodes and edges: finds the file an
+//! import points to and the definition a call lands on.
+//!
+//! A call is linked only when one definition fits. The candidates are
+//! narrowed in tiers: the qualifier (`store.save()`, `Self::new()`), a name
+//! the file imports, then the same file, the files it imports, the same
+//! directory and the whole tree. The first tier with any candidate decides:
+//! one is a link, several are no link. A guess would put a false edge in
+//! the graph, and an agent can't tell it from a true one.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use crate::extract::{Call, DefKind, FileFacts, Import};
+use crate::graph::{Edge, Node};
+use crate::lang::Lang;
+
+pub struct Source {
+    /// From the root, with `/`.
+    pub path: String,
+    pub lang: Option<Lang>,
+    pub facts: FileFacts,
+}
+
+/// What an import points to.
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+enum Target {
+    File(String),
+    /// A Go package: the directory, with a trailing `/`.
+    Package(String),
+    /// Outside the tree: `module:<lang>:<name>`.
+    External(String),
+    /// Not found, or outside the tree and not worth a node: a standard
+    /// library.
+    #[default]
+    Nowhere,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Binding {
+    alias: Option<String>,
+    /// The name looked up in the target; `None` when the alias names the
+    /// target itself (a module, a package, a namespace).
+    item: Option<String>,
+    target: Target,
+    line: u32,
+    /// From a Rust `mod name;`: the target is part of the file, not a use.
+    module_decl: bool,
+}
+
+struct DefRef {
+    file: usize,
+    def: usize,
+    id: String,
+}
+
+pub fn resolve(sources: &[Source], manifests: &BTreeMap<String, String>) -> (Vec<Node>, Vec<Edge>) {
+    let r = Resolver::new(sources, manifests);
+    r.run()
+}
+
+struct Resolver<'a> {
+    sources: &'a [Source],
+    by_path: HashMap<&'a str, usize>,
+    by_dir: BTreeMap<String, Vec<usize>>,
+    defs: Vec<DefRef>,
+    by_name: HashMap<&'a str, Vec<usize>>,
+    /// Definition ids per file, by qualified name.
+    local: Vec<HashMap<String, usize>>,
+    rust_crates: BTreeMap<String, String>,
+    go_modules: Vec<(String, String)>,
+}
+
+fn dir_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(d, _)| d)
+}
+
+fn join(dir: &str, name: &str) -> String {
+    if dir.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{dir}/{name}")
+    }
+}
+
+/// `a/./b/../c` → `a/c`; `None` when it climbs above the root.
+fn normalize(path: &str) -> Option<String> {
+    let mut parts: Vec<&str> = vec![];
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            p => parts.push(p),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+impl<'a> Resolver<'a> {
+    fn new(sources: &'a [Source], manifests: &BTreeMap<String, String>) -> Self {
+        let mut by_dir: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        let mut by_path = HashMap::new();
+        for (i, s) in sources.iter().enumerate() {
+            by_path.insert(s.path.as_str(), i);
+            by_dir
+                .entry(dir_of(&s.path).to_owned())
+                .or_default()
+                .push(i);
+        }
+        let mut defs = vec![];
+        let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
+        let mut local = vec![];
+        for (fi, s) in sources.iter().enumerate() {
+            let mut here = HashMap::new();
+            for (di, d) in s.facts.defs.iter().enumerate() {
+                let qualified = d.qualified();
+                if here.contains_key(&qualified) {
+                    continue;
+                }
+                here.insert(qualified.clone(), defs.len());
+                by_name.entry(d.name.as_str()).or_default().push(defs.len());
+                defs.push(DefRef {
+                    file: fi,
+                    def: di,
+                    id: format!("{}::{qualified}", s.path),
+                });
+            }
+            local.push(here);
+        }
+        let mut rust_crates = BTreeMap::new();
+        let mut go_modules = vec![];
+        for (path, text) in manifests {
+            let dir = dir_of(path);
+            if path.ends_with("Cargo.toml") {
+                if let Some(name) = cargo_package_name(text) {
+                    rust_crates.insert(name.replace('-', "_"), dir.to_owned());
+                }
+            } else if let Some(module) = text.lines().find_map(|l| l.trim().strip_prefix("module "))
+            {
+                go_modules.push((module.trim().trim_matches('"').to_owned(), dir.to_owned()));
+            }
+        }
+        // The longest module path first, so a nested module wins.
+        go_modules.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then(a.cmp(b)));
+        Resolver {
+            sources,
+            by_path,
+            by_dir,
+            defs,
+            by_name,
+            local,
+            rust_crates,
+            go_modules,
+        }
+    }
+
+    fn exists(&self, path: &str) -> bool {
+        self.by_path.contains_key(path)
+    }
+
+    fn def(&self, at: usize) -> &crate::extract::Def {
+        let d = &self.defs[at];
+        &self.sources[d.file].facts.defs[d.def]
+    }
+
+    fn run(&self) -> (Vec<Node>, Vec<Edge>) {
+        let mut nodes = vec![];
+        let mut edges = vec![];
+        self.definitions(&mut nodes, &mut edges);
+        let bindings: Vec<Vec<Binding>> = self
+            .sources
+            .iter()
+            .map(|s| {
+                s.facts
+                    .imports
+                    .iter()
+                    .flat_map(|i| self.import(s, i))
+                    .collect()
+            })
+            .collect();
+        self.imports(&bindings, &mut nodes, &mut edges);
+        self.uses(&bindings, &mut edges);
+        (nodes, edges)
+    }
+
+    /// A node for each file and definition, and the `contains` edge from
+    /// where each definition sits.
+    fn definitions(&self, nodes: &mut Vec<Node>, edges: &mut Vec<Edge>) {
+        for s in self.sources {
+            nodes.push(Node {
+                id: s.path.clone(),
+                label: s.path.rsplit('/').next().unwrap_or(&s.path).to_owned(),
+                kind: "file".to_owned(),
+                file: s.path.clone(),
+                line: 0,
+            });
+        }
+        for (at, d) in self.defs.iter().enumerate() {
+            let def = self.def(at);
+            let path = &self.sources[d.file].path;
+            nodes.push(Node {
+                id: d.id.clone(),
+                label: def.qualified(),
+                kind: def.kind.name().to_owned(),
+                file: path.clone(),
+                line: def.line,
+            });
+            let parent = self
+                .owner_of(at)
+                .map_or_else(|| path.clone(), |o| self.defs[o].id.clone());
+            edges.push(Edge {
+                source: parent,
+                target: d.id.clone(),
+                relation: "contains".to_owned(),
+                file: path.clone(),
+                line: def.line,
+            });
+        }
+    }
+
+    /// The edges of imports, and a node for each Go package and each module
+    /// from outside that something imports.
+    fn imports(&self, bindings: &[Vec<Binding>], nodes: &mut Vec<Node>, edges: &mut Vec<Edge>) {
+        let mut packages = BTreeSet::new();
+        let mut external = BTreeSet::new();
+        for (fi, s) in self.sources.iter().enumerate() {
+            let mut seen = BTreeSet::new();
+            for b in &bindings[fi] {
+                let target = match &b.target {
+                    Target::File(p) => p.clone(),
+                    Target::Package(p) => {
+                        packages.insert(p.clone());
+                        p.clone()
+                    }
+                    Target::External(m) => {
+                        external.insert(m.clone());
+                        m.clone()
+                    }
+                    Target::Nowhere => continue,
+                };
+                if target == s.path || !seen.insert(target.clone()) {
+                    continue;
+                }
+                edges.push(Edge {
+                    source: s.path.clone(),
+                    target,
+                    relation: if b.module_decl { "contains" } else { "imports" }.to_owned(),
+                    file: s.path.clone(),
+                    line: b.line,
+                });
+            }
+        }
+        for p in &packages {
+            let dir = p.trim_end_matches('/');
+            nodes.push(Node {
+                id: p.clone(),
+                label: dir.rsplit('/').next().unwrap_or(dir).to_owned(),
+                kind: "package".to_owned(),
+                file: String::new(),
+                line: 0,
+            });
+            for &f in self.by_dir.get(dir).into_iter().flatten() {
+                if self.sources[f].lang == Some(Lang::Go) {
+                    edges.push(Edge {
+                        source: p.clone(),
+                        target: self.sources[f].path.clone(),
+                        relation: "contains".to_owned(),
+                        file: String::new(),
+                        line: 0,
+                    });
+                }
+            }
+        }
+        for m in &external {
+            nodes.push(Node {
+                id: m.clone(),
+                label: m.splitn(3, ':').nth(2).unwrap_or(m).to_owned(),
+                kind: "module".to_owned(),
+                file: String::new(),
+                line: 0,
+            });
+        }
+    }
+
+    /// The edges of calls and of type relations.
+    fn uses(&self, bindings: &[Vec<Binding>], edges: &mut Vec<Edge>) {
+        for (fi, s) in self.sources.iter().enumerate() {
+            let imported = self.imported_files(&bindings[fi]);
+            for call in &s.facts.calls {
+                let Some(target) = self.call(fi, call, &bindings[fi], &imported) else {
+                    continue;
+                };
+                let source = match call.from {
+                    Some(d) => match self.local[fi].get(&s.facts.defs[d].qualified()) {
+                        Some(&at) => self.defs[at].id.clone(),
+                        None => s.path.clone(),
+                    },
+                    None => s.path.clone(),
+                };
+                if source == self.defs[target].id {
+                    continue;
+                }
+                edges.push(Edge {
+                    source,
+                    target: self.defs[target].id.clone(),
+                    relation: "calls".to_owned(),
+                    file: s.path.clone(),
+                    line: call.line,
+                });
+            }
+            for rel in &s.facts.relations {
+                let from = self.type_named(fi, &rel.from, &bindings[fi], &imported);
+                let to = self.type_named(fi, &rel.to, &bindings[fi], &imported);
+                if let (Some(from), Some(to)) = (from, to) {
+                    edges.push(Edge {
+                        source: self.defs[from].id.clone(),
+                        target: self.defs[to].id.clone(),
+                        relation: rel.kind.name().to_owned(),
+                        file: s.path.clone(),
+                        line: rel.line,
+                    });
+                }
+            }
+        }
+    }
+
+    /// The definition a definition belongs to: the one its owner names, in
+    /// the same file first, then in the same directory (a Go method whose
+    /// type sits in a sibling file), then anywhere if only one fits.
+    fn owner_of(&self, at: usize) -> Option<usize> {
+        let d = &self.defs[at];
+        let def = self.def(at);
+        if def.owners.is_empty() {
+            return None;
+        }
+        if let Some(&o) = self.local[d.file].get(&def.owners.join("::")) {
+            return Some(o);
+        }
+        let name = def.owners.last()?;
+        let types: Vec<usize> = self
+            .by_name
+            .get(name.as_str())?
+            .iter()
+            .copied()
+            .filter(|&c| self.def(c).kind.is_type())
+            .collect();
+        let dir = dir_of(&self.sources[d.file].path);
+        let same_dir: Vec<usize> = types
+            .iter()
+            .copied()
+            .filter(|&c| dir_of(&self.sources[self.defs[c].file].path) == dir)
+            .collect();
+        match (same_dir.as_slice(), types.as_slice()) {
+            ([one], _) | ([], [one]) => Some(*one),
+            _ => None,
+        }
+    }
+
+    fn imported_files(&self, bindings: &[Binding]) -> BTreeSet<usize> {
+        bindings
+            .iter()
+            .flat_map(|b| self.target_files(&b.target))
+            .collect()
+    }
+
+    fn target_files(&self, target: &Target) -> Vec<usize> {
+        match target {
+            Target::File(p) => self.by_path.get(p.as_str()).copied().into_iter().collect(),
+            Target::Package(p) => self
+                .by_dir
+                .get(p.trim_end_matches('/'))
+                .cloned()
+                .unwrap_or_default(),
+            Target::External(_) | Target::Nowhere => vec![],
+        }
+    }
+
+    fn call(
+        &self,
+        fi: usize,
+        call: &Call,
+        bindings: &[Binding],
+        imported: &BTreeSet<usize>,
+    ) -> Option<usize> {
+        let all: Vec<usize> = self
+            .by_name
+            .get(call.name.as_str())
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|&c| self.def(c).kind.callable())
+            .collect();
+        let mut member = call.member;
+        if let Some(owner) = &call.owner {
+            let owner = match owner.as_str() {
+                "self" | "Self" | "this" | "cls" => {
+                    member = true;
+                    call.from.and_then(|d| {
+                        let def = &self.sources[fi].facts.defs[d];
+                        if def.kind.is_type() {
+                            Some(def.name.clone())
+                        } else {
+                            def.owners.last().cloned()
+                        }
+                    })
+                }
+                o => Some(o.to_owned()),
+            };
+            if let Some(owner) = owner {
+                if let Some(b) = bindings
+                    .iter()
+                    .find(|b| b.item.is_none() && b.alias.as_deref() == Some(&owner))
+                {
+                    let files = self.target_files(&b.target);
+                    let found: Vec<usize> = all
+                        .iter()
+                        .copied()
+                        .filter(|&c| files.contains(&self.defs[c].file))
+                        .filter(|&c| self.def(c).owners.is_empty())
+                        .collect();
+                    return one(&found);
+                }
+                let of_type: Vec<usize> = all
+                    .iter()
+                    .copied()
+                    .filter(|&c| self.def(c).owners.last() == Some(&owner))
+                    .collect();
+                if !of_type.is_empty() {
+                    return self.tiers(fi, &of_type, imported);
+                }
+                // A value, not a type: `user.save()`.
+                member = true;
+            }
+        }
+        let fits: Vec<usize> = all
+            .iter()
+            .copied()
+            .filter(|&c| (self.def(c).kind == DefKind::Method) == member)
+            .collect();
+        if !member {
+            for b in bindings
+                .iter()
+                .filter(|b| b.alias.as_deref() == Some(&call.name))
+            {
+                let files = self.target_files(&b.target);
+                if files.is_empty() {
+                    // Imported from outside the tree.
+                    return None;
+                }
+                let Some(item) = &b.item else { continue };
+                let found: Vec<usize> = self
+                    .by_name
+                    .get(item.as_str())?
+                    .iter()
+                    .copied()
+                    .filter(|&c| files.contains(&self.defs[c].file) && self.def(c).kind.callable())
+                    .collect();
+                return one(&found);
+            }
+        }
+        self.tiers(fi, &fits, imported)
+    }
+
+    fn type_named(
+        &self,
+        fi: usize,
+        name: &str,
+        bindings: &[Binding],
+        imported: &BTreeSet<usize>,
+    ) -> Option<usize> {
+        let types: Vec<usize> = self
+            .by_name
+            .get(name)?
+            .iter()
+            .copied()
+            .filter(|&c| self.def(c).kind.is_type())
+            .collect();
+        if let Some(b) = bindings.iter().find(|b| b.alias.as_deref() == Some(name)) {
+            let files = self.target_files(&b.target);
+            if files.is_empty() {
+                return None;
+            }
+            let item = b.item.as_deref().unwrap_or(name);
+            let found: Vec<usize> = self
+                .by_name
+                .get(item)?
+                .iter()
+                .copied()
+                .filter(|&c| files.contains(&self.defs[c].file) && self.def(c).kind.is_type())
+                .collect();
+            return one(&found);
+        }
+        self.tiers(fi, &types, imported)
+    }
+
+    /// Same file, imported files, same directory, the whole tree: the first
+    /// tier with a candidate decides.
+    fn tiers(&self, fi: usize, candidates: &[usize], imported: &BTreeSet<usize>) -> Option<usize> {
+        let dir = dir_of(&self.sources[fi].path);
+        let in_file = |c: &usize| self.defs[*c].file == fi;
+        let in_imports = |c: &usize| imported.contains(&self.defs[*c].file);
+        let in_dir = |c: &usize| dir_of(&self.sources[self.defs[*c].file].path) == dir;
+        let tiers: [&dyn Fn(&usize) -> bool; 4] = [&in_file, &in_imports, &in_dir, &|_| true];
+        for tier in tiers {
+            let found: Vec<usize> = candidates.iter().copied().filter(|c| tier(c)).collect();
+            if !found.is_empty() {
+                return one(&found);
+            }
+        }
+        None
+    }
+
+    fn import(&self, s: &Source, i: &Import) -> Vec<Binding> {
+        let mut found = match s.lang {
+            Some(Lang::Rust) => self.rust_import(&s.path, i),
+            Some(Lang::Go) => vec![self.go_import(i)],
+            Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript) => {
+                vec![self.ecma_import(&s.path, i)]
+            }
+            Some(Lang::Python) => vec![self.python_import(&s.path, i)],
+            None => vec![],
+        };
+        for b in &mut found {
+            b.line = i.line;
+            b.module_decl = i.module_decl;
+        }
+        found
+    }
+
+    // Rust
+
+    /// The directory that holds the submodules of the module in `path`.
+    fn rust_module_dir(path: &str) -> String {
+        let (dir, file) = path.rsplit_once('/').unwrap_or(("", path));
+        match file {
+            "lib.rs" | "main.rs" | "mod.rs" => dir.to_owned(),
+            f => join(dir, f.trim_end_matches(".rs")),
+        }
+    }
+
+    /// The file of module `dir/name`, if the tree has one.
+    fn rust_module_file(&self, dir: &str, name: &str) -> Option<String> {
+        [
+            join(dir, &format!("{name}.rs")),
+            join(dir, &format!("{name}/mod.rs")),
+        ]
+        .into_iter()
+        .find(|p| self.exists(p))
+    }
+
+    /// The file of the module whose submodules live in `dir`.
+    fn rust_file_of_dir(&self, dir: &str) -> Option<String> {
+        for root in ["lib.rs", "main.rs", "mod.rs"] {
+            let p = join(dir, root);
+            if self.exists(&p) {
+                return Some(p);
+            }
+        }
+        let (parent, name) = dir.rsplit_once('/').unwrap_or(("", dir));
+        let p = join(parent, &format!("{name}.rs"));
+        self.exists(&p).then_some(p)
+    }
+
+    fn rust_crate_src(&self, path: &str) -> Option<String> {
+        self.rust_crates
+            .values()
+            .filter(|dir| dir.is_empty() || path.starts_with(&format!("{dir}/")))
+            .max_by_key(|dir| dir.len())
+            .map(|dir| join(dir, "src"))
+    }
+
+    fn rust_import(&self, path: &str, i: &Import) -> Vec<Binding> {
+        if i.module_decl {
+            let dir = Self::rust_module_dir(path);
+            return vec![Binding {
+                alias: Some(i.path.clone()),
+                item: None,
+                target: self
+                    .rust_module_file(&dir, &i.path)
+                    .map_or(Target::Nowhere, Target::File),
+                ..Binding::default()
+            }];
+        }
+        expand_use(&i.path)
+            .into_iter()
+            .map(|(segments, alias)| self.rust_use(path, &segments, alias, i.nesting))
+            .collect()
+    }
+
+    /// `nesting` is how many inline modules the `use` sits in.
+    fn rust_use(
+        &self,
+        path: &str,
+        segments: &[String],
+        alias: Option<String>,
+        nesting: u32,
+    ) -> Binding {
+        let last = segments.last().cloned().unwrap_or_default();
+        let glob = last == "*";
+        let alias = if glob {
+            None
+        } else {
+            alias.or(Some(last.clone()))
+        };
+        let first = segments.first().map_or("", String::as_str);
+        let mut rest = &segments[segments.len().min(1)..];
+        let start = match first {
+            "crate" => self.rust_crate_src(path),
+            "self" => Some(Self::rust_module_dir(path)),
+            "super" => {
+                let mut up = 1;
+                while rest.first().is_some_and(|s| s == "super") {
+                    up += 1;
+                    rest = &rest[1..];
+                }
+                // Inline modules (`mod tests { … }`) are climbed out of
+                // first, and they all live in this file.
+                let mut dir = Self::rust_module_dir(path);
+                if up <= nesting {
+                    return Binding {
+                        alias,
+                        item: (!glob).then(|| last.clone()),
+                        target: Target::File(path.to_owned()),
+                        ..Binding::default()
+                    };
+                }
+                for _ in nesting..up {
+                    dir = dir_of(&dir).to_owned();
+                }
+                Some(dir)
+            }
+            "std" | "core" | "alloc" => {
+                return Binding {
+                    alias,
+                    item: None,
+                    target: Target::Nowhere,
+                    ..Binding::default()
+                };
+            }
+            // A submodule of this module, named without `self::`.
+            name if self
+                .rust_module_file(&Self::rust_module_dir(path), name)
+                .is_some() =>
+            {
+                rest = segments;
+                Some(Self::rust_module_dir(path))
+            }
+            name => match self.rust_crates.get(name) {
+                Some(dir) => Some(join(dir, "src")),
+                None => {
+                    return Binding {
+                        alias,
+                        item: None,
+                        target: Target::External(format!("module:rust:{name}")),
+                        ..Binding::default()
+                    };
+                }
+            },
+        };
+        let Some(mut dir) = start else {
+            return Binding {
+                alias,
+                item: None,
+                target: Target::Nowhere,
+                ..Binding::default()
+            };
+        };
+        let mut file = self.rust_file_of_dir(&dir);
+        let mut used = 0;
+        for seg in rest {
+            match self.rust_module_file(&dir, seg) {
+                Some(f) => {
+                    file = Some(f);
+                    dir = join(&dir, seg);
+                    used += 1;
+                }
+                None => break,
+            }
+        }
+        let item = (!glob && used < rest.len()).then(|| last.clone());
+        Binding {
+            alias,
+            item,
+            target: file.map_or(Target::Nowhere, Target::File),
+            ..Binding::default()
+        }
+    }
+
+    // Go
+
+    fn go_import(&self, i: &Import) -> Binding {
+        let path = i.path.as_str();
+        let alias = match i.alias.as_deref() {
+            Some("_" | ".") => None,
+            Some(a) => Some(a.to_owned()),
+            None => path.rsplit('/').next().map(str::to_owned),
+        };
+        for (module, dir) in &self.go_modules {
+            let rest = if path == module {
+                Some("")
+            } else {
+                path.strip_prefix(&format!("{module}/"))
+            };
+            if let Some(rest) = rest {
+                let pkg = join(dir, rest);
+                if self.by_dir.contains_key(&pkg) {
+                    return Binding {
+                        alias,
+                        item: None,
+                        target: Target::Package(format!("{pkg}/")),
+                        ..Binding::default()
+                    };
+                }
+            }
+        }
+        let first = path.split('/').next().unwrap_or(path);
+        let target = if first.contains('.') {
+            Target::External(format!("module:go:{path}"))
+        } else {
+            Target::Nowhere
+        };
+        Binding {
+            alias,
+            item: None,
+            target,
+            ..Binding::default()
+        }
+    }
+
+    // JavaScript and TypeScript
+
+    fn ecma_file(&self, base: &str) -> Option<String> {
+        const EXTS: [&str; 8] = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
+        if self.exists(base) {
+            return Some(base.to_owned());
+        }
+        let stem = ["js", "jsx", "mjs", "cjs"]
+            .iter()
+            .find_map(|e| base.strip_suffix(&format!(".{e}")))
+            .unwrap_or(base);
+        EXTS.iter()
+            .map(|e| format!("{stem}.{e}"))
+            .chain(EXTS.iter().map(|e| format!("{base}/index.{e}")))
+            .find(|p| self.exists(p))
+    }
+
+    fn ecma_import(&self, path: &str, i: &Import) -> Binding {
+        let spec = i.path.as_str();
+        let target = if spec.starts_with('.') {
+            normalize(&join(dir_of(path), spec))
+                .and_then(|p| self.ecma_file(&p))
+                .map_or(Target::Nowhere, Target::File)
+        } else if let Some(rest) = spec.strip_prefix("@/").or_else(|| spec.strip_prefix("~/")) {
+            // A path alias to the project's `src`, the common setting.
+            let mut dir = dir_of(path);
+            loop {
+                if let Some(f) = self.ecma_file(&join(&join(dir, "src"), rest)) {
+                    break Target::File(f);
+                }
+                if dir.is_empty() {
+                    break Target::Nowhere;
+                }
+                dir = dir_of(dir);
+            }
+        } else {
+            let mut parts = spec.split('/');
+            let first = parts.next().unwrap_or(spec);
+            let name = if first.starts_with('@') {
+                format!("{first}/{}", parts.next().unwrap_or_default())
+            } else {
+                first.to_owned()
+            };
+            Target::External(format!("module:javascript:{name}"))
+        };
+        Binding {
+            alias: i.alias.clone(),
+            item: i.item.clone(),
+            target,
+            ..Binding::default()
+        }
+    }
+
+    // Python
+
+    fn python_module(&self, base: &str, dotted: &str) -> Option<String> {
+        let rel = dotted.replace('.', "/");
+        let stem = join(base, &rel);
+        [
+            format!("{stem}.py"),
+            format!("{stem}/__init__.py"),
+            format!("{stem}.pyi"),
+        ]
+        .into_iter()
+        .find(|p| self.exists(p))
+    }
+
+    /// The file of a module path as written, `..models` or `app.models`.
+    fn python_find(&self, path: &str, spec: &str) -> Option<String> {
+        let dots = spec.len() - spec.trim_start_matches('.').len();
+        let dotted = &spec[dots..];
+        if dots > 0 {
+            let mut base = dir_of(path).to_owned();
+            for _ in 1..dots {
+                base = dir_of(&base).to_owned();
+            }
+            if dotted.is_empty() {
+                return [join(&base, "__init__.py")]
+                    .into_iter()
+                    .find(|p| self.exists(p));
+            }
+            return self.python_module(&base, dotted);
+        }
+        // An absolute import is looked up from each folder above the file:
+        // the tree may hold several projects, or keep its code under `src`.
+        let mut base = dir_of(path).to_owned();
+        loop {
+            if let Some(f) = self.python_module(&base, dotted) {
+                return Some(f);
+            }
+            if base.is_empty() {
+                return None;
+            }
+            base = dir_of(&base).to_owned();
+        }
+    }
+
+    fn python_import(&self, path: &str, i: &Import) -> Binding {
+        let spec = i.path.as_str();
+        let external = || {
+            let top = spec.split('.').next().unwrap_or(spec);
+            Target::External(format!("module:python:{top}"))
+        };
+        let Some(alias) = i.alias.clone() else {
+            // `import a.b`
+            let target = self
+                .python_find(path, spec)
+                .map_or_else(external, Target::File);
+            let alias = (!spec.contains('.')).then(|| spec.to_owned());
+            return Binding {
+                alias,
+                item: None,
+                target,
+                ..Binding::default()
+            };
+        };
+        let Some(item) = i.item.clone() else {
+            // `import a.b as c`
+            return Binding {
+                alias: Some(alias),
+                item: None,
+                target: self
+                    .python_find(path, spec)
+                    .map_or_else(external, Target::File),
+                ..Binding::default()
+            };
+        };
+        // `from a import b`: `b` is a module if the tree has `a/b.py`.
+        let sub = if spec.ends_with('.') {
+            format!("{spec}{item}")
+        } else {
+            format!("{spec}.{item}")
+        };
+        if let Some(f) = self.python_find(path, &sub) {
+            return Binding {
+                alias: Some(alias),
+                item: None,
+                target: Target::File(f),
+                ..Binding::default()
+            };
+        }
+        match self.python_find(path, spec) {
+            Some(f) => Binding {
+                alias: Some(alias),
+                item: Some(item),
+                target: Target::File(f),
+                ..Binding::default()
+            },
+            None if spec.starts_with('.') => Binding {
+                alias: Some(alias),
+                item: Some(item),
+                target: Target::Nowhere,
+                ..Binding::default()
+            },
+            None => Binding {
+                alias: Some(alias),
+                item: Some(item),
+                target: external(),
+                ..Binding::default()
+            },
+        }
+    }
+}
+
+fn one(found: &[usize]) -> Option<usize> {
+    match found {
+        [one] => Some(*one),
+        _ => None,
+    }
+}
+
+/// The `name` of the `[package]` table of a Cargo.toml.
+fn cargo_package_name(text: &str) -> Option<String> {
+    let mut table = "";
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            table = line;
+        } else if table == "[package]"
+            && let Some(value) = line.strip_prefix("name")
+            && let Some(value) = value.trim_start().strip_prefix('=')
+        {
+            return Some(value.trim().trim_matches('"').to_owned());
+        }
+    }
+    None
+}
+
+/// The paths a Rust `use` tree names, each with its `as` alias:
+/// `a::{b, c::{d as e}}` → `a::b`, `a::c::d as e`. `self` inside braces
+/// names the module before them.
+pub(crate) fn expand_use(text: &str) -> Vec<(Vec<String>, Option<String>)> {
+    let text: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut out = vec![];
+    expand(&text, &[], &mut out);
+    out
+}
+
+fn expand(text: &str, prefix: &[String], out: &mut Vec<(Vec<String>, Option<String>)>) {
+    let text = text.trim().trim_start_matches("::");
+    if let (Some(open), Some(close)) = (text.find('{'), text.rfind('}')) {
+        let mut base = prefix.to_vec();
+        base.extend(segments(text[..open].trim_end_matches(':')));
+        for part in split_top(&text[open + 1..close]) {
+            expand(part, &base, out);
+        }
+        return;
+    }
+    let (path, alias) = match text.split_once(" as ") {
+        Some((p, a)) => (p, Some(a.trim().to_owned())),
+        None => (text, None),
+    };
+    let mut all = prefix.to_vec();
+    all.extend(segments(path));
+    if all.last().is_some_and(|s| s == "self") {
+        all.pop();
+    }
+    if !all.is_empty() {
+        out.push((all, alias));
+    }
+}
+
+fn segments(path: &str) -> impl Iterator<Item = String> + '_ {
+    path.split("::")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+/// Splits on the commas that are not inside braces.
+fn split_top(text: &str) -> Vec<&str> {
+    let mut parts = vec![];
+    let mut depth = 0usize;
+    let mut start = 0;
+    for (at, c) in text.char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                parts.push(&text[start..at]);
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&text[start..]);
+    parts.into_iter().filter(|p| !p.trim().is_empty()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{expand_use, normalize};
+
+    fn paths(text: &str) -> Vec<String> {
+        expand_use(text)
+            .into_iter()
+            .map(|(s, a)| match a {
+                Some(a) => format!("{} as {a}", s.join("::")),
+                None => s.join("::"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn use_trees_expand_to_paths() {
+        assert_eq!(paths("std::io"), ["std::io"]);
+        assert_eq!(
+            paths("crate::a::{self, b, c::{d as e, *}}"),
+            [
+                "crate::a",
+                "crate::a::b",
+                "crate::a::c::d as e",
+                "crate::a::c::*"
+            ]
+        );
+        assert_eq!(paths("super::x as y"), ["super::x as y"]);
+    }
+
+    #[test]
+    fn paths_normalize() {
+        assert_eq!(normalize("a/./b/../c").as_deref(), Some("a/c"));
+        assert_eq!(normalize("../x"), None);
+    }
+}

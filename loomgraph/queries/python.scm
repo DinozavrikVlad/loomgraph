@@ -1,0 +1,21 @@
+(function_definition name: (identifier) @name) @definition.function
+(class_definition name: (identifier) @name) @definition.type
+
+(class_definition
+  name: (identifier) @owner
+  superclasses: (argument_list (identifier) @name)) @relation.inherits
+(class_definition
+  name: (identifier) @owner
+  superclasses: (argument_list (attribute attribute: (identifier) @name))) @relation.inherits
+
+(call function: (identifier) @name) @reference.call
+(call function: (attribute object: (identifier) @owner attribute: (identifier) @name)) @reference.call
+(call function: (attribute object: (_) @receiver attribute: (identifier) @name)) @reference.call
+
+(import_statement name: (dotted_name) @path) @import
+(import_statement name: (aliased_import name: (dotted_name) @path alias: (identifier) @alias)) @import
+(import_from_statement module_name: (_) @path name: (dotted_name) @item @alias) @import
+(import_from_statement
+  module_name: (_) @path
+  name: (aliased_import name: (dotted_name) @item alias: (identifier) @alias)) @import
+(import_from_statement module_name: (_) @path (wildcard_import)) @import

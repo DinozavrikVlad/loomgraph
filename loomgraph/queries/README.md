@@ -1,0 +1,21 @@
+# Queries
+
+One tree-sitter query per language says what the graph takes from a file.
+The program reads only these capture names:
+
+| Capture | On | Means |
+| --- | --- | --- |
+| `@definition.<kind>` | the defining node | A node of kind `function`, `method`, `type`, `interface`, `module`, `macro` or `constant`, named by `@name` |
+| `@scope` | a block | Definitions inside belong to `@name`, which is not defined here (a Rust `impl`) |
+| `@owner` | a name | With a definition, the type it belongs to (a Go receiver). With a call, the qualifier before the name (`store` in `store.save()`) |
+| `@reference.call` | a call | A call of `@name` |
+| `@relation.implements`, `@relation.inherits` | a declaration | `@owner` implements or extends `@name` |
+| `@import` | an import | Imports `@path`. `@alias` alone binds a name to the imported module itself; with `@item`, the alias names the item `@item` taken from it |
+| `@import.mod` | a declaration | A Rust `mod name;` that pulls in another file |
+
+When several patterns match the same node, the one with more captures wins,
+then the one written first. A function whose owner is a type, an interface or
+a scope becomes a method. Captures that start with `_` are for predicates only.
+
+A call that captures `@receiver` was made through a value (`x.save()`), so
+it resolves only to a method; one without it never resolves to a method.

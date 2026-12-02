@@ -1,0 +1,25 @@
+node module module:python:os
+node file pkg/__init__.py
+node file pkg/models.py
+node type pkg/models.py::Base L1
+node method pkg/models.py::Base::validate L2
+node type pkg/models.py::User L6
+node method pkg/models.py::User::save L7
+node file pkg/service.py
+node function pkg/service.py::create L7
+node file pkg/util.py
+node function pkg/util.py::clean L1
+edge contains pkg/models.py -> pkg/models.py::Base
+edge contains pkg/models.py -> pkg/models.py::User
+edge contains pkg/models.py::Base -> pkg/models.py::Base::validate
+edge contains pkg/models.py::User -> pkg/models.py::User::save
+edge inherits pkg/models.py::User -> pkg/models.py::Base
+edge calls pkg/models.py::User::save -> pkg/models.py::Base::validate
+edge contains pkg/service.py -> pkg/service.py::create
+edge imports pkg/service.py -> module:python:os
+edge imports pkg/service.py -> pkg/models.py
+edge imports pkg/service.py -> pkg/util.py
+edge calls pkg/service.py::create -> pkg/models.py::User
+edge calls pkg/service.py::create -> pkg/models.py::User::save
+edge calls pkg/service.py::create -> pkg/util.py::clean
+edge contains pkg/util.py -> pkg/util.py::clean

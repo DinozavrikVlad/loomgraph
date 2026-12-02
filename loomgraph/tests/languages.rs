@@ -1,0 +1,109 @@
+//! Each language has a sample project under `tests/samples/<lang>/` and the
+//! graph it must give in `tests/samples/<lang>.graph`. To accept a change on
+//! purpose, run with `LOOMGRAPH_BLESS=1`, then read the diff of the
+//! `.graph` file line by line before committing it.
+
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+use loomgraph::build::build;
+use loomgraph::graph::Graph;
+use loomgraph::query::{Options, query};
+
+fn samples() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/samples")
+}
+
+fn listing(graph: &Graph) -> String {
+    let mut out = String::new();
+    for n in &graph.nodes {
+        let _ = match n.line {
+            0 => writeln!(out, "node {} {}", n.kind, n.id),
+            line => writeln!(out, "node {} {} L{line}", n.kind, n.id),
+        };
+    }
+    for e in &graph.edges {
+        let _ = writeln!(out, "edge {} {} -> {}", e.relation, e.source, e.target);
+    }
+    out
+}
+
+fn check(lang: &str) {
+    let (graph, _) = build(&samples().join(lang)).expect("the sample builds");
+    let got = listing(&graph);
+    let expected = samples().join(format!("{lang}.graph"));
+    if std::env::var_os("LOOMGRAPH_BLESS").is_some() {
+        std::fs::write(&expected, &got).expect("the expected graph is written");
+        return;
+    }
+    let want = std::fs::read_to_string(&expected).unwrap_or_default();
+    // Line by line, so a failure names what changed instead of two walls of text
+    let missing: Vec<&str> = want
+        .lines()
+        .filter(|l| !got.lines().any(|g| g == *l))
+        .collect();
+    let extra: Vec<&str> = got
+        .lines()
+        .filter(|l| !want.lines().any(|w| w == *l))
+        .collect();
+    assert!(
+        missing.is_empty() && extra.is_empty(),
+        "{lang}: missing {missing:#?}\nnot expected {extra:#?}"
+    );
+}
+
+#[test]
+fn rust() {
+    check("rust");
+}
+
+#[test]
+fn go() {
+    check("go");
+}
+
+#[test]
+fn typescript() {
+    check("typescript");
+}
+
+#[test]
+fn javascript() {
+    check("javascript");
+}
+
+#[test]
+fn python() {
+    check("python");
+}
+
+#[test]
+fn the_same_files_give_the_same_bytes() {
+    for lang in ["rust", "go", "typescript", "javascript", "python"] {
+        let root = samples().join(lang);
+        let (a, _) = build(&root).expect("the sample builds");
+        let (b, _) = build(&root).expect("the sample builds");
+        assert!(a.edges.len() > 10, "{lang}: too little to compare");
+        assert_eq!(a.to_json(), b.to_json(), "{lang}");
+    }
+}
+
+#[test]
+fn a_query_finds_the_named_definition_first() {
+    let (graph, _) = build(&samples().join("rust")).expect("the sample builds");
+    let answer = query(&graph, "how does Store save", Options::default());
+    let first: Vec<&str> = answer
+        .found
+        .iter()
+        .take(2)
+        .map(|&i| graph.nodes[i].id.as_str())
+        .collect();
+    assert_eq!(first, ["src/store.rs::Store::save", "src/store.rs::Store"]);
+}
+
+#[test]
+fn a_question_with_no_known_word_finds_nothing() {
+    let (graph, _) = build(&samples().join("rust")).expect("the sample builds");
+    let answer = query(&graph, "zebra quantum", Options::default());
+    assert_eq!(answer.found, Vec::<usize>::new());
+}

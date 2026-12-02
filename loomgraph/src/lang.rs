@@ -1,0 +1,107 @@
+//! The languages loomgraph parses: a grammar and a query each.
+
+use std::sync::OnceLock;
+use tree_sitter::{Language, Query};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Lang {
+    Rust,
+    Go,
+    TypeScript,
+    Tsx,
+    JavaScript,
+    Python,
+}
+
+impl Lang {
+    pub const ALL: [Lang; 6] = [
+        Lang::Rust,
+        Lang::Go,
+        Lang::TypeScript,
+        Lang::Tsx,
+        Lang::JavaScript,
+        Lang::Python,
+    ];
+
+    /// The language of a file, by its extension.
+    #[must_use]
+    pub fn of(path: &str) -> Option<Lang> {
+        let ext = path.rsplit_once('.')?.1;
+        Some(match ext {
+            "rs" => Lang::Rust,
+            "go" => Lang::Go,
+            "ts" | "mts" | "cts" => Lang::TypeScript,
+            "tsx" => Lang::Tsx,
+            "js" | "jsx" | "mjs" | "cjs" => Lang::JavaScript,
+            "py" | "pyi" => Lang::Python,
+            _ => return None,
+        })
+    }
+
+    /// The name stored in the graph.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Lang::Rust => "rust",
+            Lang::Go => "go",
+            Lang::TypeScript | Lang::Tsx => "typescript",
+            Lang::JavaScript => "javascript",
+            Lang::Python => "python",
+        }
+    }
+
+    #[must_use]
+    pub fn grammar(self) -> Language {
+        match self {
+            Lang::Rust => tree_sitter_rust::LANGUAGE.into(),
+            Lang::Go => tree_sitter_go::LANGUAGE.into(),
+            Lang::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+            Lang::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
+            Lang::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
+            Lang::Python => tree_sitter_python::LANGUAGE.into(),
+        }
+    }
+
+    fn source(self) -> String {
+        const ECMA: &str = include_str!("../queries/ecma.scm");
+        const JSX: &str = include_str!("../queries/jsx.scm");
+        const TS: &str = include_str!("../queries/typescript.scm");
+        match self {
+            Lang::Rust => include_str!("../queries/rust.scm").to_owned(),
+            Lang::Go => include_str!("../queries/go.scm").to_owned(),
+            Lang::TypeScript => [ECMA, TS].concat(),
+            Lang::Tsx => [ECMA, TS, JSX].concat(),
+            Lang::JavaScript => [ECMA, include_str!("../queries/javascript.scm"), JSX].concat(),
+            Lang::Python => include_str!("../queries/python.scm").to_owned(),
+        }
+    }
+
+    /// The compiled query, built once per process. The queries ship inside
+    /// the program and a test compiles each.
+    ///
+    /// # Panics
+    /// The query doesn't compile against the grammar: a bug in loomgraph.
+    pub fn query(self) -> &'static Query {
+        static QUERIES: [OnceLock<Query>; 6] = [const { OnceLock::new() }; 6];
+        let at = Lang::ALL
+            .iter()
+            .position(|l| *l == self)
+            .unwrap_or_default();
+        QUERIES[at].get_or_init(|| {
+            Query::new(&self.grammar(), &self.source())
+                .unwrap_or_else(|e| panic!("the {} query does not compile: {e}", self.name()))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Lang;
+
+    #[test]
+    fn every_query_compiles() {
+        for lang in Lang::ALL {
+            let _ = lang.query();
+        }
+    }
+}

@@ -1,0 +1,45 @@
+(function_declaration name: (identifier) @name) @definition.function
+(generator_function_declaration name: (identifier) @name) @definition.function
+(class_declaration name: (_) @name) @definition.type
+(method_definition name: [(property_identifier) (private_property_identifier)] @name) @definition.method
+(lexical_declaration
+  (variable_declarator
+    name: (identifier) @name
+    value: [(arrow_function) (function_expression)]) @definition.function)
+(variable_declaration
+  (variable_declarator
+    name: (identifier) @name
+    value: [(arrow_function) (function_expression)]) @definition.function)
+
+(call_expression function: (identifier) @name) @reference.call
+(call_expression
+  function: (member_expression object: (identifier) @owner property: (property_identifier) @name)) @reference.call
+(call_expression
+  function: (member_expression object: (this) @owner property: (property_identifier) @name)) @reference.call
+(call_expression
+  function: (member_expression object: (_) @receiver property: (property_identifier) @name)) @reference.call
+(new_expression constructor: (identifier) @name) @reference.call
+(new_expression
+  constructor: (member_expression object: (identifier) @owner property: (property_identifier) @name)) @reference.call
+
+(import_statement source: (string (string_fragment) @path)) @import
+(import_statement
+  (import_clause (identifier) @alias)
+  source: (string (string_fragment) @path)) @import
+(import_statement
+  (import_clause (namespace_import (identifier) @alias))
+  source: (string (string_fragment) @path)) @import
+(import_statement
+  (import_clause (named_imports (import_specifier name: (identifier) @item @alias !alias)))
+  source: (string (string_fragment) @path)) @import
+(import_statement
+  (import_clause (named_imports (import_specifier name: (identifier) @item alias: (identifier) @alias)))
+  source: (string (string_fragment) @path)) @import
+(export_statement source: (string (string_fragment) @path)) @import
+((call_expression
+  function: (identifier) @_require
+  arguments: (arguments . (string (string_fragment) @path)))
+  (#eq? @_require "require")) @import
+(call_expression
+  function: (import)
+  arguments: (arguments . (string (string_fragment) @path))) @import

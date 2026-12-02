@@ -1,0 +1,128 @@
+//! Builds the graph of a folder: walks it, parses every file it has a
+//! grammar for, and resolves names across files.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use rayon::prelude::*;
+
+use crate::extract::{FileFacts, extract};
+use crate::graph::{FORMAT, Graph};
+use crate::lang::Lang;
+use crate::resolve::{Source, resolve};
+
+/// Where `build` writes, under the folder it reads.
+pub const OUT_DIR: &str = "loomgraph-out";
+
+/// A bigger file is kept as a node but not parsed: past this size it is
+/// generated or vendored code, and parsing it costs more than it tells.
+const MAX_PARSE: u64 = 1024 * 1024;
+
+#[derive(Debug, Default)]
+pub struct Summary {
+    pub files: usize,
+    /// Parsed files by language.
+    pub parsed: BTreeMap<&'static str, usize>,
+    /// Files with a grammar left unparsed: too big or not UTF-8.
+    pub skipped: Vec<String>,
+}
+
+/// The files of `root` that git would track: `.gitignore` is honored even
+/// outside a repository, hidden files are kept, `.git` and the output
+/// folders of loomgraph and Graphify are not.
+///
+/// # Errors
+/// `root` can't be read.
+pub fn files(root: &Path) -> Result<Vec<String>, String> {
+    if !root.is_dir() {
+        return Err(format!("{} is not a folder", root.display()));
+    }
+    let mut out = vec![];
+    let walk = ignore::WalkBuilder::new(root)
+        .hidden(false)
+        .require_git(false)
+        .filter_entry(|e| {
+            let name = e.file_name().to_string_lossy();
+            !(e.depth() > 0
+                && e.file_type().is_some_and(|t| t.is_dir())
+                && matches!(name.as_ref(), ".git" | OUT_DIR | "graphify-out"))
+        })
+        .build();
+    for entry in walk {
+        let entry = entry.map_err(|e| e.to_string())?;
+        if !entry.file_type().is_some_and(|t| t.is_file()) {
+            continue;
+        }
+        let Ok(rel) = entry.path().strip_prefix(root) else {
+            continue;
+        };
+        let rel: Vec<String> = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        out.push(rel.join("/"));
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// Builds the graph of `root`.
+///
+/// # Errors
+/// `root` can't be walked.
+pub fn build(root: &Path) -> Result<(Graph, Summary), String> {
+    let paths = files(root)?;
+    let read: Vec<(Source, Option<String>, bool)> = paths
+        .par_iter()
+        .map(|path| {
+            let lang = Lang::of(path);
+            let full = root.join(path);
+            let manifest = path
+                .rsplit('/')
+                .next()
+                .is_some_and(|n| n == "Cargo.toml" || n == "go.mod");
+            let small = std::fs::metadata(&full).is_ok_and(|m| m.len() <= MAX_PARSE);
+            let text = if (lang.is_some() || manifest) && small {
+                std::fs::read_to_string(&full).ok()
+            } else {
+                None
+            };
+            let facts = match (lang, &text) {
+                (Some(lang), Some(text)) => extract(lang, text),
+                _ => FileFacts::default(),
+            };
+            let skipped = lang.is_some() && text.is_none();
+            let source = Source {
+                path: path.clone(),
+                lang: if skipped { None } else { lang },
+                facts,
+            };
+            (source, text.filter(|_| manifest), skipped)
+        })
+        .collect();
+    let mut summary = Summary {
+        files: paths.len(),
+        ..Summary::default()
+    };
+    let mut manifests = BTreeMap::new();
+    let mut sources = Vec::with_capacity(read.len());
+    for (source, manifest, skipped) in read {
+        if skipped {
+            summary.skipped.push(source.path.clone());
+        } else if let Some(lang) = source.lang {
+            *summary.parsed.entry(lang.name()).or_default() += 1;
+        }
+        if let Some(text) = manifest {
+            manifests.insert(source.path.clone(), text);
+        }
+        sources.push(source);
+    }
+    let (nodes, edges) = resolve(&sources, &manifests);
+    let mut graph = Graph {
+        format: FORMAT,
+        nodes,
+        edges,
+    };
+    graph.normalize();
+    Ok((graph, summary))
+}

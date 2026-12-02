@@ -8,7 +8,8 @@ A graph of a codebase and its documents that an agent can ask instead of
 reading files: what calls this, how these two parts connect, what this
 module is for. The same files always give the same graph.
 
-> Not usable yet: the first release is in progress. The plan is below.
+> Early: `build` and `query` work for Rust, Go, TypeScript, JavaScript and
+> Python. The first release is in progress; the rest of the plan is below.
 
 ## How it works
 
@@ -23,18 +24,37 @@ module is for. The same files always give the same graph.
   asked again on the next run. `loomgraph status` will show how many
   documents still have no such links.
 
-## Planned commands
+## Commands
 
-| Command | What it answers |
-| --- | --- |
-| `loomgraph build` | Builds or updates the graph of a folder, in `loomgraph-out/graph.json` |
-| `loomgraph query "<question>"` | The nodes and links that answer a question |
-| `loomgraph path <a> <b>` | How two nodes connect |
-| `loomgraph explain <node>` | A node, its neighbours and where it is defined |
-| `loomgraph status` | What the graph holds and what is still missing |
+| Command | What it answers | |
+| --- | --- | --- |
+| `loomgraph build [folder]` | Builds the graph of a folder, in `loomgraph-out/graph.json` | Works |
+| `loomgraph query "<question>"` | The nodes and links that answer a question | Works |
+| `loomgraph path <a> <b>` | How two nodes connect | Planned |
+| `loomgraph explain <node>` | A node, its neighbours and where it is defined | Planned |
+| `loomgraph status` | What the graph holds and what is still missing | Planned |
 
-The languages are those that [Graphify](https://github.com/Graphify-Labs/graphify)
-reads, each with a sample of code and the graph it must give as a test.
+`build` reads the files git would track, so `.gitignore` applies. Every file
+is a node; code also gives its functions, methods, types and constants, and
+links for what contains, calls, imports, implements and extends what. A call
+is linked only when exactly one definition fits it, so a link in the graph
+is never a guess.
+
+`query` scores nodes by the words of the question found in their names, then
+walks two steps from the best ones. Name things as the code spells them:
+`SellerClient`, `company_requisites`. The answer is cut to about 2000 tokens
+(`--budget`); `--json` gives all of it.
+
+The graph is built the same way on every run: the same files give the same
+bytes in `graph.json`.
+
+## Languages
+
+Rust, Go, TypeScript and TSX, JavaScript and JSX, Python. Each comes with a
+sample project and the graph it must give, in `loomgraph/tests/samples/`.
+The goal is every language [Graphify](https://github.com/Graphify-Labs/graphify)
+reads. A language is a tree-sitter grammar and a query; see
+`loomgraph/queries/README.md`.
 
 ## Credits
 

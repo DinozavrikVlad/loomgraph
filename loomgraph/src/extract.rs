@@ -1,0 +1,389 @@
+//! What one source file holds, read with its language's query: the
+//! definitions, the calls, the imports and the type relations. Names are not
+//! resolved here; that takes the whole tree (see `resolve`).
+
+use std::collections::BTreeMap;
+
+use streaming_iterator::StreamingIterator;
+use tree_sitter::{Node, Parser, QueryCursor};
+
+use crate::lang::Lang;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DefKind {
+    Function,
+    Method,
+    Type,
+    Interface,
+    Module,
+    Macro,
+    Constant,
+}
+
+impl DefKind {
+    fn parse(name: &str) -> Option<DefKind> {
+        Some(match name {
+            "function" => DefKind::Function,
+            "method" => DefKind::Method,
+            "type" => DefKind::Type,
+            "interface" => DefKind::Interface,
+            "module" => DefKind::Module,
+            "macro" => DefKind::Macro,
+            "constant" => DefKind::Constant,
+            _ => return None,
+        })
+    }
+
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            DefKind::Function => "function",
+            DefKind::Method => "method",
+            DefKind::Type => "type",
+            DefKind::Interface => "interface",
+            DefKind::Module => "module",
+            DefKind::Macro => "macro",
+            DefKind::Constant => "constant",
+        }
+    }
+
+    /// Whether a call can land on a definition of this kind: a type counts,
+    /// since `Foo(…)`, `new Foo()` and `Foo { … }` build one.
+    #[must_use]
+    pub fn callable(self) -> bool {
+        matches!(
+            self,
+            DefKind::Function | DefKind::Method | DefKind::Type | DefKind::Macro
+        )
+    }
+
+    #[must_use]
+    pub fn is_type(self) -> bool {
+        matches!(self, DefKind::Type | DefKind::Interface)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Def {
+    pub name: String,
+    pub kind: DefKind,
+    /// The names this definition sits in, outermost first: `["Store"]` for
+    /// a method of `Store`.
+    pub owners: Vec<String>,
+    /// 1-based.
+    pub line: u32,
+}
+
+impl Def {
+    /// The name inside its file: `Store::save`.
+    #[must_use]
+    pub fn qualified(&self) -> String {
+        let mut parts = self.owners.clone();
+        parts.push(self.name.clone());
+        parts.join("::")
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Call {
+    pub name: String,
+    /// The qualifier written before the name, last segment only.
+    pub owner: Option<String>,
+    /// Made through a receiver (`x.save()`), so it can only land on a method.
+    pub member: bool,
+    /// The innermost definition the call sits in, as an index into `defs`;
+    /// `None` at the top level of the file.
+    pub from: Option<usize>,
+    pub line: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RelationKind {
+    Implements,
+    Inherits,
+}
+
+impl RelationKind {
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            RelationKind::Implements => "implements",
+            RelationKind::Inherits => "inherits",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Relation {
+    pub kind: RelationKind,
+    pub from: String,
+    pub to: String,
+    pub line: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct Import {
+    /// As written: `crate::store::{Store, open}`, `./util`, `..models`.
+    pub path: String,
+    pub alias: Option<String>,
+    pub item: Option<String>,
+    /// A Rust `mod name;`.
+    pub module_decl: bool,
+    /// How many inline module definitions the import sits in.
+    pub nesting: u32,
+    pub line: u32,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct FileFacts {
+    pub defs: Vec<Def>,
+    pub calls: Vec<Call>,
+    pub relations: Vec<Relation>,
+    pub imports: Vec<Import>,
+}
+
+/// One query match, reduced to what the rest of this module needs.
+struct Hit<'t> {
+    category: String,
+    node: Node<'t>,
+    pattern: usize,
+    captures: BTreeMap<String, String>,
+}
+
+/// Parses `source` as `lang`. A file the grammar can't fully parse still
+/// gives what its readable parts hold: tree-sitter recovers from errors.
+#[must_use]
+pub fn extract(lang: Lang, source: &str) -> FileFacts {
+    let mut parser = Parser::new();
+    if parser.set_language(&lang.grammar()).is_err() {
+        return FileFacts::default();
+    }
+    let Some(tree) = parser.parse(source, None) else {
+        return FileFacts::default();
+    };
+    let query = lang.query();
+    let names = query.capture_names();
+    let bytes = source.as_bytes();
+    let mut cursor = QueryCursor::new();
+    let mut matches = cursor.matches(query, tree.root_node(), bytes);
+    let mut hits: Vec<Hit> = vec![];
+    while let Some(m) = matches.next() {
+        let mut category = None;
+        let mut captures = BTreeMap::new();
+        for c in m.captures() {
+            let name = names[c.index as usize];
+            if name.starts_with('_') {
+                continue;
+            }
+            if name.contains('.') || name == "scope" || name == "import" {
+                category = Some((name, c.node));
+            } else {
+                let text = c.node.utf8_text(bytes).unwrap_or_default();
+                captures.insert(name.to_owned(), text.to_owned());
+            }
+        }
+        if let Some((name, node)) = category {
+            hits.push(Hit {
+                category: name.to_owned(),
+                node,
+                pattern: m.pattern_index,
+                captures,
+            });
+        }
+    }
+    let hits = dedupe(hits);
+    facts(&hits)
+}
+
+/// Keeps one hit per node and category: the one with more captures, then
+/// the one whose pattern comes first. Imports are told apart by what they
+/// capture too, since one statement binds several names.
+fn dedupe(hits: Vec<Hit<'_>>) -> Vec<Hit<'_>> {
+    let mut best: BTreeMap<(usize, usize, String, String), Hit> = BTreeMap::new();
+    for hit in hits {
+        let detail = if hit.category.starts_with("import") {
+            format!("{:?}", hit.captures)
+        } else {
+            String::new()
+        };
+        let key = (
+            hit.node.start_byte(),
+            hit.node.end_byte(),
+            hit.category.clone(),
+            detail,
+        );
+        match best.get(&key) {
+            Some(old)
+                if (old.captures.len(), std::cmp::Reverse(old.pattern))
+                    >= (hit.captures.len(), std::cmp::Reverse(hit.pattern)) => {}
+            _ => {
+                best.insert(key, hit);
+            }
+        }
+    }
+    best.into_values().collect()
+}
+
+fn line_of(node: Node) -> u32 {
+    u32::try_from(node.start_position().row + 1).unwrap_or(u32::MAX)
+}
+
+/// A span that owns what sits inside it: a definition or a scope.
+struct Span {
+    start: usize,
+    end: usize,
+    name: String,
+    /// Index into `defs`, or `None` for a scope.
+    def: Option<usize>,
+    owns_methods: bool,
+}
+
+fn facts(hits: &[Hit]) -> FileFacts {
+    let mut out = FileFacts::default();
+    let spans = definitions(hits, &mut out);
+    uses(hits, &spans, &mut out);
+    out.calls.sort_by_key(|c| c.line);
+    out.relations.sort_by_key(|r| r.line);
+    out.imports.sort_by_key(|i| i.line);
+    out
+}
+
+/// Reads the definitions into `out` and gives the spans they cover, sorted
+/// by start, the outer before the inner.
+fn definitions(hits: &[Hit], out: &mut FileFacts) -> Vec<Span> {
+    let mut spans: Vec<Span> = vec![];
+    // Definitions first, in the order they start, so owners come before
+    // what they own.
+    let mut defs: Vec<&Hit> = hits
+        .iter()
+        .filter(|h| h.category.starts_with("definition.") || h.category == "scope")
+        .collect();
+    defs.sort_by_key(|h| (h.node.start_byte(), std::cmp::Reverse(h.node.end_byte())));
+    for hit in defs {
+        let Some(name) = hit.captures.get("name") else {
+            continue;
+        };
+        let (start, end) = (hit.node.start_byte(), hit.node.end_byte());
+        let parent = spans
+            .iter()
+            .rev()
+            .find(|s| s.start <= start && end <= s.end && (s.start, s.end) != (start, end));
+        if hit.category == "scope" {
+            spans.push(Span {
+                start,
+                end,
+                name: name.clone(),
+                def: None,
+                owns_methods: true,
+            });
+            continue;
+        }
+        let Some(mut kind) = DefKind::parse(&hit.category["definition.".len()..]) else {
+            continue;
+        };
+        let owners = match hit.captures.get("owner") {
+            Some(owner) => vec![owner.clone()],
+            None => chain(&spans, parent),
+        };
+        if kind == DefKind::Function && parent.is_some_and(|p| p.owns_methods) {
+            kind = DefKind::Method;
+        }
+        out.defs.push(Def {
+            name: name.clone(),
+            kind,
+            owners,
+            line: line_of(hit.node),
+        });
+        spans.push(Span {
+            start,
+            end,
+            name: name.clone(),
+            def: Some(out.defs.len() - 1),
+            owns_methods: kind.is_type(),
+        });
+    }
+    spans.sort_by_key(|s| (s.start, std::cmp::Reverse(s.end)));
+    spans
+}
+
+/// Reads the calls, the relations and the imports into `out`.
+fn uses(hits: &[Hit], spans: &[Span], out: &mut FileFacts) {
+    for hit in hits {
+        let line = line_of(hit.node);
+        let c = &hit.captures;
+        match hit.category.as_str() {
+            "reference.call" => {
+                let Some(name) = c.get("name") else { continue };
+                let (start, end) = (hit.node.start_byte(), hit.node.end_byte());
+                let from = spans
+                    .iter()
+                    .rev()
+                    .find(|s| s.def.is_some() && s.start <= start && end <= s.end)
+                    .and_then(|s| s.def);
+                out.calls.push(Call {
+                    name: name.clone(),
+                    owner: c.get("owner").map(|o| last_segment(o)),
+                    member: c.contains_key("receiver"),
+                    from,
+                    line,
+                });
+            }
+            "relation.implements" | "relation.inherits" => {
+                let (Some(from), Some(to)) = (c.get("owner"), c.get("name")) else {
+                    continue;
+                };
+                out.relations.push(Relation {
+                    kind: if hit.category.ends_with("implements") {
+                        RelationKind::Implements
+                    } else {
+                        RelationKind::Inherits
+                    },
+                    from: from.clone(),
+                    to: to.clone(),
+                    line,
+                });
+            }
+            "import" | "import.mod" => {
+                let Some(path) = c.get("path") else { continue };
+                let (start, end) = (hit.node.start_byte(), hit.node.end_byte());
+                let nesting = spans
+                    .iter()
+                    .filter(|s| s.start <= start && end <= s.end)
+                    .filter(|s| s.def.is_some_and(|d| out.defs[d].kind == DefKind::Module))
+                    .count();
+                out.imports.push(Import {
+                    path: path.trim_matches(['"', '\'', '`']).to_owned(),
+                    alias: c.get("alias").cloned(),
+                    item: c.get("item").cloned(),
+                    module_decl: hit.category == "import.mod",
+                    nesting: u32::try_from(nesting).unwrap_or(u32::MAX),
+                    line,
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The owner names of a definition whose parent span is `parent`.
+fn chain(spans: &[Span], parent: Option<&Span>) -> Vec<String> {
+    let Some(parent) = parent else {
+        return vec![];
+    };
+    let mut names: Vec<String> = spans
+        .iter()
+        .filter(|s| s.start <= parent.start && parent.end <= s.end)
+        .map(|s| s.name.clone())
+        .collect();
+    names.dedup();
+    names
+}
+
+/// `crate::store::Store` → `Store`; `self` stays `self`.
+fn last_segment(path: &str) -> String {
+    let path = path.split('<').next().unwrap_or(path);
+    path.rsplit(['.', ':'])
+        .find(|s| !s.is_empty())
+        .unwrap_or(path)
+        .to_owned()
+}
