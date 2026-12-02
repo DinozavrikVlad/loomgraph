@@ -780,7 +780,7 @@ impl<'a> Resolver<'a> {
         let in_dir = |c: &usize| dir_of(&self.sources[self.defs[*c].file].path) == dir;
         let tiers: [&dyn Fn(&usize) -> bool; 4] = [&in_file, &in_imports, &in_dir, &|_| true];
         // A shell function exists only once its file is sourced.
-        let reach = if self.sources[fi].lang == Some(Lang::Bash) {
+        let reach = if self.sources[fi].lang.is_some_and(Lang::sourced) {
             2
         } else {
             tiers.len()
@@ -802,7 +802,7 @@ impl<'a> Resolver<'a> {
                 vec![self.ecma_import(&s.path, i)]
             }
             Some(Lang::Python) => vec![self.python_import(&s.path, i)],
-            Some(Lang::Bash) => vec![self.bash_import(&s.path, i)],
+            Some(Lang::Bash | Lang::PowerShell) => vec![self.bash_import(&s.path, i)],
             Some(Lang::Dart) => vec![self.dart_import(&s.path, i)],
             Some(Lang::C | Lang::Cpp) => vec![self.c_include(&s.path, i)],
             Some(Lang::Kotlin) => vec![self.kotlin_import(i)],
@@ -822,7 +822,8 @@ impl<'a> Resolver<'a> {
 
     // Shell
 
-    /// `source lib.sh`, `. "$DIR/lib.sh"`, `./deploy.sh`, `bash x.sh`. A
+    /// `source lib.sh`, `. "$DIR/lib.sh"`, `./deploy.sh`, `bash x.sh`, and in
+    /// PowerShell `. $PSScriptRoot\lib.ps1`. A
     /// leading variable is taken for the script's own directory, the usual
     /// `$(dirname "$0")`; then the root is tried.
     fn bash_import(&self, path: &str, i: &Import) -> Binding {
@@ -830,6 +831,7 @@ impl<'a> Resolver<'a> {
             .path
             .chars()
             .filter(|c| !matches!(c, '"' | '\''))
+            .map(|c| if c == '\\' { '/' } else { c })
             .collect();
         let rest = strip_expansions(&spec);
         let target = if rest.contains('$') || rest.starts_with(['/', '~']) || rest.is_empty() {

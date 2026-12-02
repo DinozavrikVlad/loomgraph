@@ -122,6 +122,13 @@ fn swift() {
     check("swift");
 }
 
+/// Like a shell script: a dot-sourced file's functions are callable, a
+/// script run with `&` is not.
+#[test]
+fn powershell() {
+    check("powershell");
+}
+
 /// Headings nest by level; a link points to a heading when its anchor
 /// names one, else to the file.
 #[test]

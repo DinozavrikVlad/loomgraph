@@ -19,10 +19,11 @@ pub enum Lang {
     Cpp,
     Kotlin,
     Swift,
+    PowerShell,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 14] = [
+    pub const ALL: [Lang; 15] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -37,6 +38,7 @@ impl Lang {
         Lang::Cpp,
         Lang::Kotlin,
         Lang::Swift,
+        Lang::PowerShell,
     ];
 
     /// The language of a file, by its extension.
@@ -57,6 +59,7 @@ impl Lang {
             "c" => Lang::C,
             "kt" | "kts" => Lang::Kotlin,
             "swift" => Lang::Swift,
+            "ps1" | "psm1" => Lang::PowerShell,
             // A header can be either; C++ reads C.
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" => Lang::Cpp,
             _ => return None,
@@ -77,6 +80,13 @@ impl Lang {
         };
         let c = |l| matches!(l, Lang::C | Lang::Cpp);
         self == other || (ecma(self) && ecma(other)) || (c(self) && c(other))
+    }
+
+    /// Whether a function is callable only in its own file and in files that
+    /// source it, as in a shell script.
+    #[must_use]
+    pub fn sourced(self) -> bool {
+        matches!(self, Lang::Bash | Lang::PowerShell)
     }
 
     /// Whether a bare call inside a method can name another method of the
@@ -102,6 +112,7 @@ impl Lang {
             Lang::Cpp => "cpp",
             Lang::Kotlin => "kotlin",
             Lang::Swift => "swift",
+            Lang::PowerShell => "powershell",
         }
     }
 
@@ -121,6 +132,7 @@ impl Lang {
             Lang::Cpp => tree_sitter_cpp::LANGUAGE.into(),
             Lang::Kotlin => tree_sitter_kotlin_ng::LANGUAGE.into(),
             Lang::Swift => tree_sitter_swift::LANGUAGE.into(),
+            Lang::PowerShell => tree_sitter_powershell::LANGUAGE.into(),
         }
     }
 
@@ -143,6 +155,7 @@ impl Lang {
             Lang::Cpp => [C, include_str!("../queries/cpp.scm")].concat(),
             Lang::Kotlin => include_str!("../queries/kotlin.scm").to_owned(),
             Lang::Swift => include_str!("../queries/swift.scm").to_owned(),
+            Lang::PowerShell => include_str!("../queries/powershell.scm").to_owned(),
         }
     }
 
