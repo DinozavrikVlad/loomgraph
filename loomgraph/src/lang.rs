@@ -13,10 +13,11 @@ pub enum Lang {
     Python,
     Bash,
     Astro,
+    Sql,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 8] = [
+    pub const ALL: [Lang; 9] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -25,6 +26,7 @@ impl Lang {
         Lang::Python,
         Lang::Bash,
         Lang::Astro,
+        Lang::Sql,
     ];
 
     /// The language of a file, by its extension.
@@ -40,6 +42,7 @@ impl Lang {
             "py" | "pyi" => Lang::Python,
             "sh" | "bash" => Lang::Bash,
             "astro" => Lang::Astro,
+            "sql" => Lang::Sql,
             _ => return None,
         })
     }
@@ -68,6 +71,7 @@ impl Lang {
             Lang::Python => "python",
             Lang::Bash => "bash",
             Lang::Astro => "astro",
+            Lang::Sql => "sql",
         }
     }
 
@@ -81,6 +85,7 @@ impl Lang {
             Lang::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
             Lang::Python => tree_sitter_python::LANGUAGE.into(),
             Lang::Bash => tree_sitter_bash::LANGUAGE.into(),
+            Lang::Sql => tree_sitter_sequel::LANGUAGE.into(),
         }
     }
 
@@ -96,6 +101,7 @@ impl Lang {
             Lang::JavaScript => [ECMA, include_str!("../queries/javascript.scm"), JSX].concat(),
             Lang::Python => include_str!("../queries/python.scm").to_owned(),
             Lang::Bash => include_str!("../queries/bash.scm").to_owned(),
+            Lang::Sql => include_str!("../queries/sql.scm").to_owned(),
         }
     }
 

@@ -178,7 +178,27 @@ pub fn extract(lang: Lang, source: &str) -> FileFacts {
         facts.calls.sort_by_key(|c| c.line);
         return facts;
     }
-    parse(lang, source)
+    let mut facts = parse(lang, source);
+    if lang == Lang::Sql {
+        for d in &mut facts.defs {
+            d.name = sql_name(&d.name);
+        }
+        for c in facts.calls.iter_mut().chain(&mut facts.reads) {
+            c.name = sql_name(&c.name);
+        }
+    }
+    facts
+}
+
+/// `"Users"` → `Users`, `Users` → `users`: an unquoted SQL name is folded
+/// to lower case, as Postgres does.
+fn sql_name(name: &str) -> String {
+    let quoted = name.trim_matches(['"', '`', '[', ']']);
+    if quoted.len() == name.len() {
+        name.to_lowercase()
+    } else {
+        quoted.to_owned()
+    }
 }
 
 fn parse(lang: Lang, source: &str) -> FileFacts {

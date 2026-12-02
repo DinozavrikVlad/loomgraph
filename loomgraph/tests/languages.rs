@@ -90,6 +90,13 @@ fn astro() {
     check("astro");
 }
 
+/// Tables, views and functions; a statement that names a table references
+/// it, wherever it was created.
+#[test]
+fn sql() {
+    check("sql");
+}
+
 /// Headings nest by level; a link points to a heading when its anchor
 /// names one, else to the file.
 #[test]

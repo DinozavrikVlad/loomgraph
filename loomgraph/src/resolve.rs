@@ -387,7 +387,12 @@ impl<'a> Resolver<'a> {
         bindings: &[Binding],
         imported: &BTreeSet<usize>,
     ) -> Option<usize> {
-        let constant = |c: &usize| self.def(*c).kind == DefKind::Constant && self.reaches(fi, *c);
+        // A SQL statement reads tables and views.
+        let sql = self.sources[fi].lang == Some(Lang::Sql);
+        let constant = |c: &usize| {
+            let kind = self.def(*c).kind;
+            (kind == DefKind::Constant || (sql && kind.is_type())) && self.reaches(fi, *c)
+        };
         let named = |name: &str| -> Vec<usize> {
             self.by_name
                 .get(name)
@@ -409,6 +414,9 @@ impl<'a> Resolver<'a> {
                     .filter(|&c| files.contains(&self.defs[c].file))
                     .collect();
                 return one(&found);
+            }
+            if sql {
+                return self.tiers(fi, &named(&read.name), imported);
             }
             if self.sources[fi].lang != Some(Lang::Rust) {
                 return None;
@@ -670,7 +678,7 @@ impl<'a> Resolver<'a> {
             }
             Some(Lang::Python) => vec![self.python_import(&s.path, i)],
             Some(Lang::Bash) => vec![self.bash_import(&s.path, i)],
-            None => vec![],
+            Some(Lang::Sql) | None => vec![],
         };
         for b in &mut found {
             b.line = i.line;
