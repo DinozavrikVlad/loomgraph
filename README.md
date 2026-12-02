@@ -42,7 +42,9 @@ exactly one definition fits it, so a link in the graph is never a guess.
 A Markdown document gives a node for each heading, nested as the headings
 are, and an edge for each link to a file or heading in the tree. A heading
 is named by its file and the anchor GitHub gives it:
-`docs/guide.md#install--setup`. Text in backticks that names a file in the
+`docs/guide.md#install--setup`. A page without a `#` heading, as Starlight
+and Astro write them, gets one from the `title` in its front matter, anchor
+`_top`. Text in backticks that names a file in the
 tree (`src/store.rs`, `store.rs:12`) or exactly one definition
 (`Store::save`, `usn.Rate`, `open_store`, `run()`) gives a `mentions` edge
 from its heading; a plain word such as `build` or `Windows` gives none.

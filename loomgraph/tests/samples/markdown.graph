@@ -14,6 +14,9 @@ node section docs/guide.md#guide L1
 node section docs/guide.md#install--setup L5
 node file docs/my notes.md
 node section docs/my notes.md#notes L1
+node file docs/starlight.md
+node section docs/starlight.md#_top L2
+node section docs/starlight.md#steps L8
 node file src/backup.rs
 node function src/backup.rs::save L1
 node file src/lib.rs
@@ -53,6 +56,10 @@ edge links docs/guide.md#guide -> README.md#usage-1
 edge links docs/guide.md#install--setup -> docs/guide.md
 edge links docs/guide.md#install--setup -> docs/my notes.md
 edge contains docs/my notes.md -> docs/my notes.md#notes
+edge contains docs/starlight.md -> docs/starlight.md#_top
+edge contains docs/starlight.md#_top -> docs/starlight.md#steps
+edge links docs/starlight.md#_top -> docs/guide.md
+edge links docs/starlight.md#steps -> docs/starlight.md#_top
 edge contains src/backup.rs -> src/backup.rs::save
 edge contains src/lib.rs -> src/lib.rs::run
 edge contains src/store.rs -> src/store.rs::Store

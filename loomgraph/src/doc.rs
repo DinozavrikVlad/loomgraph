@@ -54,7 +54,9 @@ pub struct DocFacts {
 }
 
 /// The headings, links and code spans of a Markdown document. Front matter is skipped,
-/// so its `---` never turns a line into a heading.
+/// so its `---` never turns a line into a heading. Its `title` becomes the top section
+/// when the text has no `#` heading of its own, as Starlight and Astro render it; that
+/// section's anchor is `_top`, the one Starlight gives the page title.
 #[must_use]
 pub fn read(text: &str) -> DocFacts {
     let options = Options::ENABLE_TABLES
@@ -77,12 +79,17 @@ pub fn read(text: &str) -> DocFacts {
     // The innermost section at each level, outermost first.
     let mut open: Vec<usize> = vec![];
     let mut metadata = false;
+    // The front matter's `title` and its line, if any.
+    let mut front_title: Option<(String, u32)> = None;
     let mut in_link = 0usize;
     // Code spans of the open heading, kept until its section exists.
     let mut heading_spans: Vec<Mention> = vec![];
     for (event, range) in Parser::new_ext(text, options).into_offset_iter() {
         match event {
             Event::Start(Tag::MetadataBlock(_)) => metadata = true,
+            Event::Text(t) if metadata && front_title.is_none() => {
+                front_title = title_in(&t).map(|(title, at)| (title, line_of(range.start) + at));
+            }
             Event::End(TagEnd::MetadataBlock(_)) => metadata = false,
             Event::Start(Tag::Heading { level, .. }) => {
                 heading = Some((depth(level), line_of(range.start), String::new()));
@@ -153,7 +160,72 @@ pub fn read(text: &str) -> DocFacts {
             _ => {}
         }
     }
+    put_on_top(&mut facts, front_title);
     facts
+}
+
+/// The top-level `title` of front matter, YAML (`title: x`) or TOML
+/// (`title = "x"`), and how many lines into the block it sits.
+fn title_in(block: &str) -> Option<(String, u32)> {
+    block.lines().zip(0u32..).find_map(|(line, at)| {
+        let rest = line.strip_prefix("title")?.trim_start();
+        let value = rest
+            .strip_prefix(':')
+            .or_else(|| rest.strip_prefix('='))?
+            .trim();
+        let value = unquote(value)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        (!value.is_empty()).then_some((value, at))
+    })
+}
+
+/// A quoted value without its quotes; a plain one without a trailing comment.
+fn unquote(value: &str) -> String {
+    if let Some(inner) = value.strip_prefix('"').and_then(|v| v.rsplit_once('"')) {
+        return inner.0.replace("\\\"", "\"").replace("\\\\", "\\");
+    }
+    if let Some(inner) = value.strip_prefix('\'').and_then(|v| v.rsplit_once('\'')) {
+        return inner.0.replace("''", "'");
+    }
+    // A block scalar (`|`, `>`) spans the next lines: not read.
+    if value.starts_with(['|', '>']) {
+        return String::new();
+    }
+    value.split(" #").next().unwrap_or_default().to_owned()
+}
+
+/// Makes the front matter's title section 0, unless a `#` heading is there:
+/// every heading without a parent and everything before the first heading
+/// now sits in it.
+fn put_on_top(facts: &mut DocFacts, front_title: Option<(String, u32)>) {
+    let Some((title, line)) = front_title else {
+        return;
+    };
+    if facts.sections.iter().any(|s| s.level == 1) {
+        return;
+    }
+    let shift = |at: Option<usize>| Some(at.map_or(0, |at| at + 1));
+    for s in &mut facts.sections {
+        s.parent = shift(s.parent);
+    }
+    for l in &mut facts.links {
+        l.from = shift(l.from);
+    }
+    for m in &mut facts.mentions {
+        m.from = shift(m.from);
+    }
+    facts.sections.insert(
+        0,
+        Section {
+            title,
+            slug: "_top".to_owned(),
+            level: 1,
+            parent: None,
+            line,
+        },
+    );
 }
 
 fn depth(level: HeadingLevel) -> u8 {
@@ -224,6 +296,44 @@ mod tests {
                 ("D", "d", None, 8),
             ]
         );
+    }
+
+    #[test]
+    fn a_front_matter_title_tops_a_text_without_its_own() {
+        let facts = read(
+            "---\nslug: x\ntitle: \"Setup: \\\"fast\\\"\" # c\n---\nSee [a](a.md).\n\n## B\n### C\n",
+        );
+        let got: Vec<(&str, &str, u8, Option<usize>, u32)> = facts
+            .sections
+            .iter()
+            .map(|s| (s.title.as_str(), s.slug.as_str(), s.level, s.parent, s.line))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("Setup: \"fast\"", "_top", 1, None, 3),
+                ("B", "b", 2, Some(0), 7),
+                ("C", "c", 3, Some(1), 8),
+            ]
+        );
+        assert_eq!(facts.links[0].from, Some(0));
+        assert_eq!(
+            read("+++\ntitle = 'It''s'\n+++\nText\n").sections[0].title,
+            "It's"
+        );
+        assert_eq!(
+            read("---\ntitle: Plain # note\n---\n").sections[0].title,
+            "Plain"
+        );
+    }
+
+    #[test]
+    fn a_front_matter_title_gives_way_to_a_heading() {
+        let facts = read("---\ntitle: Meta\n---\n# Shown\n");
+        assert_eq!(facts.sections.len(), 1);
+        assert_eq!(facts.sections[0].title, "Shown");
+        assert_eq!(read("---\ntitle: >\n  long\n---\n").sections, []);
+        assert_eq!(read("---\nsubtitle: x\n---\n").sections, []);
     }
 
     #[test]
