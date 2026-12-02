@@ -77,6 +77,13 @@ fn python() {
     check("python");
 }
 
+/// A call is linked only to a definition in its own language: a Rust
+/// `tx.commit()` never lands on a Go method, wherever it sits.
+#[test]
+fn mixed() {
+    check("mixed");
+}
+
 #[test]
 fn the_same_files_give_the_same_bytes() {
     for lang in ["rust", "go", "typescript", "javascript", "python"] {

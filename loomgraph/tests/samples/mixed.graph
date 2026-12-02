@@ -1,0 +1,8 @@
+node file app/save.rs
+node function app/save.rs::save L1
+node file app/store.go
+node type app/store.go::Tx L3
+node method app/store.go::Tx::commit L5
+edge contains app/save.rs -> app/save.rs::save
+edge contains app/store.go -> app/store.go::Tx
+edge contains app/store.go::Tx -> app/store.go::Tx::commit
