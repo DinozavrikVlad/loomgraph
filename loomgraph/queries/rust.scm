@@ -41,6 +41,14 @@
   function: (generic_function
     function: (scoped_identifier path: (_) @qualifier name: (identifier) @name))) @reference.call
 (macro_invocation macro: (identifier) @name) @reference.call
+; A macro's arguments are tokens to the grammar: `f(`, `self.f(` and `T::f(` in
+; them are calls. A call through any other value is not taken: with no type to go
+; by, `path.join(` would land on whatever `join` the tree defines.
+(token_tree (identifier) @name @reference.call . (token_tree . "("))
+(token_tree
+  (self) @owner . "." . (identifier) @name @reference.call . (token_tree . "("))
+(token_tree
+  (identifier) @owner . "::" . (identifier) @name @reference.call . (token_tree . "("))
 
 ; A constant is read by its name, which Rust writes in capitals.
 ((identifier) @name @reference.read (#match? @name "^[A-Z][A-Z0-9_]+$"))

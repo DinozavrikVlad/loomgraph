@@ -308,7 +308,7 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
         }
     }
     let hits = dedupe(hits);
-    facts(&hits)
+    facts(&hits, bytes)
 }
 
 /// Keeps one hit per node and category: the one with more captures, then
@@ -354,10 +354,10 @@ struct Span {
     owns_methods: bool,
 }
 
-fn facts(hits: &[Hit]) -> FileFacts {
+fn facts(hits: &[Hit], source: &[u8]) -> FileFacts {
     let mut out = FileFacts::default();
     let spans = definitions(hits, &mut out);
-    uses(hits, &spans, &mut out);
+    uses(hits, &spans, &mut out, source);
     out.calls.sort_by_key(|c| c.line);
     out.reads.sort_by_key(|c| c.line);
     out.relations.sort_by_key(|r| r.line);
@@ -424,7 +424,7 @@ fn definitions(hits: &[Hit], out: &mut FileFacts) -> Vec<Span> {
 }
 
 /// Reads the calls, the relations and the imports into `out`.
-fn uses(hits: &[Hit], spans: &[Span], out: &mut FileFacts) {
+fn uses(hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &[u8]) {
     for hit in hits {
         let line = line_of(hit.node);
         let c = &hit.captures;
@@ -435,20 +435,34 @@ fn uses(hits: &[Hit], spans: &[Span], out: &mut FileFacts) {
                 if read && !is_read(hit.node, c.contains_key("qualifier")) {
                     continue;
                 }
+                // `x.f(` in a macro's tokens: a call through a value of no
+                // known type, matched as a bare `f(` by the query.
+                // `fn f(` there is a definition a macro writes.
+                if hit.node.parent().is_some_and(|p| p.kind() == "token_tree")
+                    && hit.node.prev_sibling().is_some_and(|p| {
+                        (p.kind() == "." && !c.contains_key("owner")) || p.kind() == "fn"
+                    })
+                {
+                    continue;
+                }
                 let (start, end) = (hit.node.start_byte(), hit.node.end_byte());
                 let from = spans
                     .iter()
                     .rev()
                     .find(|s| s.def.is_some() && s.start <= start && end <= s.end)
                     .and_then(|s| s.def);
+                let qualifier = c
+                    .get("qualifier")
+                    .cloned()
+                    .or_else(|| token_path(hit.node, source));
                 let list = if read { &mut out.reads } else { &mut out.calls };
                 list.push(Call {
                     name: name.clone(),
                     owner: c
                         .get("owner")
-                        .or(c.get("qualifier"))
+                        .or(qualifier.as_ref())
                         .map(|o| last_segment(o)),
-                    qualifier: c.get("qualifier").cloned(),
+                    qualifier,
                     member: c.contains_key("receiver"),
                     from,
                     nesting: nesting(spans, &out.defs, start, end),
@@ -496,6 +510,32 @@ fn uses(hits: &[Hit], spans: &[Span], out: &mut FileFacts) {
             _ => {}
         }
     }
+}
+
+/// The path before a name in a macro's tokens, `std::process` before `id`
+/// in `std::process::id(`: the query sees only the segment next to it.
+fn token_path(node: Node, source: &[u8]) -> Option<String> {
+    if node.parent()?.kind() != "token_tree" {
+        return None;
+    }
+    let mut segments = vec![];
+    let mut at = node.prev_sibling();
+    while let Some(sep) = at.filter(|n| n.kind() == "::") {
+        let Some(seg) = sep
+            .prev_sibling()
+            .filter(|n| matches!(n.kind(), "identifier" | "self" | "super" | "crate"))
+        else {
+            break;
+        };
+        segments.push(seg);
+        at = seg.prev_sibling();
+    }
+    let path: Vec<String> = segments
+        .iter()
+        .rev()
+        .map(|n| n.utf8_text(source).unwrap_or_default().to_owned())
+        .collect();
+    (!path.is_empty()).then(|| path.join("::"))
 }
 
 /// Whether the name at `node` is read where it stands: not imported, not

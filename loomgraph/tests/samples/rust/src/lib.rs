@@ -33,3 +33,11 @@ pub const LIMIT: usize = 10;
 pub fn both() {
     twice!(open("a"));
 }
+
+macro_rules! getter {
+    ($t:ty) => {
+        fn wipe(&self) -> $t {
+            Default::default()
+        }
+    };
+}

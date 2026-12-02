@@ -17,3 +17,10 @@ fn reexports() {
 fn limits() {
     let _ = LIMIT + 1;
 }
+
+#[test]
+fn in_macros() {
+    let store = sample::store::Store::new(String::new());
+    assert!(store.path.is_empty(), "{}", sample::util::clean("x"));
+    assert_eq!(format!("{:?}", store.save()), "()");
+}
