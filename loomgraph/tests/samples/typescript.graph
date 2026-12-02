@@ -3,18 +3,21 @@ node file src/App.tsx
 node function src/App.tsx::App L3
 node function src/App.tsx::Panel L8
 node file src/index.ts
-node type src/index.ts::FileStore L9
-node method src/index.ts::FileStore::name L10
-node interface src/index.ts::Named L5
-node method src/index.ts::Named::name L6
-node function src/index.ts::open L15
+node type src/index.ts::FileStore L10
+node method src/index.ts::FileStore::name L11
+node interface src/index.ts::Named L6
+node method src/index.ts::Named::name L7
+node function src/index.ts::open L16
 node file src/store.ts
 node type src/store.ts::Store L1
 node method src/store.ts::Store::constructor L2
 node method src/store.ts::Store::save L4
 node method src/store.ts::Store::write L8
 node file src/util.ts
+node constant src/util.ts::MAX_PATH L3
+node constant src/util.ts::SEP L4
 node function src/util.ts::clean L1
+node function src/util.ts::join L6
 edge contains src/App.tsx -> src/App.tsx::App
 edge contains src/App.tsx -> src/App.tsx::Panel
 edge imports src/App.tsx -> src/index.ts
@@ -33,9 +36,14 @@ edge calls src/index.ts::FileStore::name -> src/util.ts::clean
 edge contains src/index.ts::Named -> src/index.ts::Named::name
 edge calls src/index.ts::open -> src/store.ts::Store
 edge calls src/index.ts::open -> src/store.ts::Store::save
+edge references src/index.ts::open -> src/util.ts::MAX_PATH
 edge contains src/store.ts -> src/store.ts::Store
 edge contains src/store.ts::Store -> src/store.ts::Store::constructor
 edge contains src/store.ts::Store -> src/store.ts::Store::save
 edge contains src/store.ts::Store -> src/store.ts::Store::write
 edge calls src/store.ts::Store::save -> src/store.ts::Store::write
+edge contains src/util.ts -> src/util.ts::MAX_PATH
+edge contains src/util.ts -> src/util.ts::SEP
 edge contains src/util.ts -> src/util.ts::clean
+edge contains src/util.ts -> src/util.ts::join
+edge references src/util.ts::join -> src/util.ts::SEP

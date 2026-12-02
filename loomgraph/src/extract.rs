@@ -508,10 +508,22 @@ fn is_read(node: Node, qualified: bool) -> bool {
         if parent.kind() == "scoped_identifier" && !qualified {
             return false;
         }
+        // The name an assignment gives, or one of a Python import
+        if matches!(parent.kind(), "assignment" | "augmented_assignment")
+            && parent.child_by_field_name("left") == Some(node)
+        {
+            return false;
+        }
+        if parent.kind() == "dotted_name" {
+            return false;
+        }
     }
     let mut at = node.parent();
     while let Some(n) = at {
-        if matches!(n.kind(), "use_declaration" | "import_declaration") {
+        if matches!(
+            n.kind(),
+            "use_declaration" | "import_declaration" | "import_statement" | "import_from_statement"
+        ) {
             return false;
         }
         at = n.parent();

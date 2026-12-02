@@ -43,3 +43,16 @@
 (call_expression
   function: (import)
   arguments: (arguments . (string (string_fragment) @path))) @import
+
+; A constant is a top-level `const` written in capitals, and read by that name.
+(program
+  (lexical_declaration
+    (variable_declarator name: (identifier) @name (#match? @name "^[A-Z][A-Z0-9_]+$")) @definition.constant))
+(program
+  (export_statement
+    declaration: (lexical_declaration
+      (variable_declarator name: (identifier) @name (#match? @name "^[A-Z][A-Z0-9_]+$")) @definition.constant)))
+((identifier) @name @reference.read (#match? @name "^[A-Z][A-Z0-9_]+$"))
+(member_expression
+  object: (identifier) @owner
+  property: (property_identifier) @name (#match? @name "^[A-Z][A-Z0-9_]+$")) @reference.read

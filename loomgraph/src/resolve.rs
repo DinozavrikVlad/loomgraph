@@ -448,7 +448,20 @@ impl<'a> Resolver<'a> {
             if sql {
                 return self.tiers(fi, &named(&read.name), imported);
             }
-            if self.sources[fi].lang != Some(Lang::Rust) {
+            let lang = self.sources[fi].lang;
+            if matches!(
+                lang,
+                Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Astro | Lang::Python)
+            ) {
+                // Only the file's own: what it takes from another file it
+                // imports by name, and that was looked up above.
+                let in_file: Vec<usize> = named(&read.name)
+                    .into_iter()
+                    .filter(|&c| self.defs[c].file == fi && self.def(c).owners.is_empty())
+                    .collect();
+                return one(&in_file);
+            }
+            if lang != Some(Lang::Rust) {
                 return None;
             }
             let top: Vec<usize> = named(&read.name)

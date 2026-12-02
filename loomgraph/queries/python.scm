@@ -19,3 +19,12 @@
   module_name: (_) @path
   name: (aliased_import name: (dotted_name) @item alias: (identifier) @alias)) @import
 (import_from_statement module_name: (_) @path (wildcard_import)) @import
+
+; A constant is a module-level name written in capitals, and read by that name.
+(module
+  (expression_statement
+    (assignment left: (identifier) @name (#match? @name "^[A-Z][A-Z0-9_]+$")) @definition.constant))
+((identifier) @name @reference.read (#match? @name "^[A-Z][A-Z0-9_]+$"))
+(attribute
+  object: (identifier) @owner
+  attribute: (identifier) @name (#match? @name "^[A-Z][A-Z0-9_]+$")) @reference.read

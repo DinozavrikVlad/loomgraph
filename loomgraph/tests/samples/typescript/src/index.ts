@@ -1,6 +1,7 @@
 import { Store } from "./store";
 import * as util from "./util";
 import express from "express";
+import { MAX_PATH } from "./util";
 
 export interface Named {
   name(): string;
@@ -13,7 +14,8 @@ export class FileStore extends Store implements Named {
 }
 
 export function open(path: string): Store {
-  const store = new Store(path);
+  const store = new Store(path.slice(0, MAX_PATH));
+  util.MAX_PATH;
   store.save();
   express();
   return store;
