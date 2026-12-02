@@ -4,5 +4,6 @@ pub mod build;
 pub mod extract;
 pub mod graph;
 pub mod lang;
+pub mod lookup;
 pub mod query;
 mod resolve;

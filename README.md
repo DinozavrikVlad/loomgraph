@@ -8,8 +8,8 @@ A graph of a codebase and its documents that an agent can ask instead of
 reading files: what calls this, how these two parts connect, what this
 module is for. The same files always give the same graph.
 
-> Early: `build` and `query` work for Rust, Go, TypeScript, JavaScript and
-> Python. The first release is in progress; the rest of the plan is below.
+> Early: `build`, `query`, `explain` and `path` work for Rust, Go,
+> TypeScript, JavaScript and Python. The first release is in progress; the rest of the plan is below.
 
 ## How it works
 
@@ -30,8 +30,8 @@ module is for. The same files always give the same graph.
 | --- | --- | --- |
 | `loomgraph build [folder]` | Builds the graph of a folder, in `loomgraph-out/graph.json` | Works |
 | `loomgraph query "<question>"` | The nodes and links that answer a question | Works |
-| `loomgraph path <a> <b>` | How two nodes connect | Planned |
-| `loomgraph explain <node>` | A node, its neighbours and where it is defined | Planned |
+| `loomgraph explain <node>` | A node, where it is defined and every edge it has | Works |
+| `loomgraph path <a> <b>` | The shortest chain of edges from one node to another | Works |
 | `loomgraph status` | What the graph holds and what is still missing | Planned |
 
 `build` reads the files git would track, so `.gitignore` applies. Every file
@@ -44,6 +44,18 @@ is never a guess.
 walks two steps from the best ones. Name things as the code spells them:
 `SellerClient`, `company_requisites`. The answer is cut to about 2000 tokens
 (`--budget`); `--json` gives all of it.
+
+`explain` and `path` take a node by its id, by its name as in the code
+(`Store::save`, `save`), qualified by its file or folder as code names it
+from elsewhere (`flags::parse`, `usn.Rate`), or by a file's path. A name
+that fits several nodes lists them and exits with status 3; a name that
+fits none lists close ones and exits with status 4. `explain` groups the
+edges by kind (called by, calls, contained in and so on), and when a group
+is too long for the budget, it counts the rest by file. `path` follows the
+edges' direction, as a call or an import goes, and may step from a
+definition up to the file that holds it; when no such path exists, it says
+so and gives the shortest path in any direction. It never passes through a
+library from outside the tree.
 
 The graph is built the same way on every run: the same files give the same
 bytes in `graph.json`.

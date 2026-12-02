@@ -308,6 +308,15 @@ fn degrees(graph: &Graph) -> Vec<usize> {
     degree
 }
 
+/// The degree from which a node is a hub: more edges than 99% of the
+/// graph, and at least 50.
+pub(crate) fn hub_limit(degree: &[usize]) -> usize {
+    let mut sorted = degree.to_vec();
+    sorted.sort_unstable();
+    let p99 = sorted.get(sorted.len() * 99 / 100).copied().unwrap_or(0);
+    p99.max(50)
+}
+
 /// The steps from the nearest seed to each node within `depth`. A hub (a
 /// node with more edges than 99% of the graph, and at least 50) is reached
 /// but not walked through, unless it is a seed: through a hub everything is
@@ -325,10 +334,8 @@ fn walk(graph: &Graph, seeds: &[usize], depth: usize) -> HashMap<usize, usize> {
         list.sort_unstable();
         list.dedup();
     }
-    let mut sorted: Vec<usize> = adjacent.iter().map(Vec::len).collect();
-    sorted.sort_unstable();
-    let p99 = sorted.get(sorted.len() * 99 / 100).copied().unwrap_or(0);
-    let hub = p99.max(50);
+    let degree: Vec<usize> = adjacent.iter().map(Vec::len).collect();
+    let hub = hub_limit(&degree);
     let mut distance: HashMap<usize, usize> = seeds.iter().map(|&s| (s, 0)).collect();
     let mut queue: VecDeque<usize> = seeds.iter().copied().collect();
     while let Some(n) = queue.pop_front() {
