@@ -1,6 +1,6 @@
 # One pinned release for every machine and CI: lints change between releases,
 # and a machine with no default toolchain still builds
 [toolchain]
-channel = "1.99.1"
+channel = "1.100.1"
 components = ["rustfmt", "clippy", "rust-analyzer"]
 profile = "minimal"
