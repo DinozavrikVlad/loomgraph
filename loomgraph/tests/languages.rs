@@ -104,6 +104,13 @@ fn dart() {
     check("dart");
 }
 
+/// C and C++ together: a header found by its path, a method defined out of
+/// its class, a call to an inherited method without `this->`.
+#[test]
+fn cpp() {
+    check("cpp");
+}
+
 /// Headings nest by level; a link points to a heading when its anchor
 /// names one, else to the file.
 #[test]

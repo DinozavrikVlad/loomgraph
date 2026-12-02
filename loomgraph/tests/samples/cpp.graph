@@ -1,0 +1,47 @@
+node file include/net/socket.h
+node constant include/net/socket.h::PORT L2
+node module include/net/socket.h::net L4
+node type include/net/socket.h::net::Socket L5
+node method include/net/socket.h::net::Socket::close L8
+node file src/log.c
+node type src/log.c::LogConfig L13
+node function src/log.c::bump L11
+node function src/log.c::log_line L6
+node file src/log.h
+node file src/server.cpp
+node type src/server.cpp::Server L4
+node method src/server.cpp::Server::start L6
+node function src/server.cpp::main L13
+node file src/socket.cpp
+node method src/socket.cpp::Socket::open L5
+node method src/socket.cpp::Socket::reset L10
+node module src/socket.cpp::net L4
+node function src/socket.cpp::net::connect L12
+edge contains include/net/socket.h -> include/net/socket.h::PORT
+edge contains include/net/socket.h -> include/net/socket.h::net
+edge contains include/net/socket.h::net -> include/net/socket.h::net::Socket
+edge contains include/net/socket.h::net::Socket -> include/net/socket.h::net::Socket::close
+edge contains include/net/socket.h::net::Socket -> src/socket.cpp::Socket::open
+edge contains include/net/socket.h::net::Socket -> src/socket.cpp::Socket::reset
+edge calls include/net/socket.h::net::Socket::close -> src/socket.cpp::Socket::reset
+edge contains src/log.c -> src/log.c::LogConfig
+edge contains src/log.c -> src/log.c::bump
+edge contains src/log.c -> src/log.c::log_line
+edge imports src/log.c -> src/log.h
+edge calls src/log.c::log_line -> src/log.c::bump
+edge contains src/server.cpp -> src/server.cpp::Server
+edge contains src/server.cpp -> src/server.cpp::main
+edge imports src/server.cpp -> include/net/socket.h
+edge imports src/server.cpp -> src/log.h
+edge contains src/server.cpp::Server -> src/server.cpp::Server::start
+edge inherits src/server.cpp::Server -> include/net/socket.h::net::Socket
+edge calls src/server.cpp::Server::start -> src/log.c::log_line
+edge calls src/server.cpp::Server::start -> src/socket.cpp::Socket::open
+edge calls src/server.cpp::main -> src/server.cpp::Server
+edge calls src/server.cpp::main -> src/server.cpp::Server::start
+edge calls src/server.cpp::main -> src/socket.cpp::net::connect
+edge contains src/socket.cpp -> src/socket.cpp::net
+edge imports src/socket.cpp -> include/net/socket.h
+edge calls src/socket.cpp::Socket::open -> src/socket.cpp::Socket::reset
+edge calls src/socket.cpp::Socket::open -> src/socket.cpp::net::connect
+edge contains src/socket.cpp::net -> src/socket.cpp::net::connect

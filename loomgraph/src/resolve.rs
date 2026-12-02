@@ -678,9 +678,10 @@ impl<'a> Resolver<'a> {
         if !of_type.is_empty() {
             return Through::Module(self.tiers(fi, &of_type, imported));
         }
-        // A Rust path never names a value: `std::fs::write()` is outside
-        // the tree, not a method of something in it.
-        if self.sources[fi].lang == Some(Lang::Rust) && call.qualifier.is_some() {
+        // A path never names a value: `std::fs::write()` in Rust,
+        // `std::move()` in C++, is outside the tree, not a method of
+        // something in it.
+        if call.qualifier.is_some() {
             return Through::Module(None);
         }
         // `Peer.fromJson()`, `Provider.of()`: a capitalized name is a type,
@@ -803,6 +804,7 @@ impl<'a> Resolver<'a> {
             Some(Lang::Python) => vec![self.python_import(&s.path, i)],
             Some(Lang::Bash) => vec![self.bash_import(&s.path, i)],
             Some(Lang::Dart) => vec![self.dart_import(&s.path, i)],
+            Some(Lang::C | Lang::Cpp) => vec![self.c_include(&s.path, i)],
             Some(Lang::Sql) | None => vec![],
         };
         for b in &mut found {
@@ -869,6 +871,31 @@ impl<'a> Resolver<'a> {
         Binding {
             alias: i.alias.clone(),
             target,
+            ..Binding::default()
+        }
+    }
+
+    // C and C++
+
+    /// `#include "x.h"`: next to the file, from the root, or the one file in
+    /// the tree whose path ends so. The include path of the build is
+    /// unknown.
+    fn c_include(&self, path: &str, i: &Import) -> Binding {
+        let spec = i.path.as_str();
+        let near = [join(dir_of(path), spec), spec.to_owned()]
+            .into_iter()
+            .filter_map(|p| normalize(&p))
+            .find(|p| self.exists(p));
+        let target = near.or_else(|| {
+            let tail = format!("/{}", spec.trim_start_matches("./"));
+            let found: Vec<&&str> = self.by_path.keys().filter(|p| p.ends_with(&tail)).collect();
+            match found.as_slice() {
+                [one] => Some((**one).to_owned()),
+                _ => None,
+            }
+        });
+        Binding {
+            target: target.map_or(Target::Nowhere, Target::File),
             ..Binding::default()
         }
     }

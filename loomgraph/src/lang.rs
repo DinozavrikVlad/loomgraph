@@ -15,10 +15,12 @@ pub enum Lang {
     Astro,
     Sql,
     Dart,
+    C,
+    Cpp,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 10] = [
+    pub const ALL: [Lang; 12] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -29,6 +31,8 @@ impl Lang {
         Lang::Astro,
         Lang::Sql,
         Lang::Dart,
+        Lang::C,
+        Lang::Cpp,
     ];
 
     /// The language of a file, by its extension.
@@ -46,13 +50,17 @@ impl Lang {
             "astro" => Lang::Astro,
             "sql" => Lang::Sql,
             "dart" => Lang::Dart,
+            "c" => Lang::C,
+            // A header can be either; C++ reads C.
+            "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" => Lang::Cpp,
             _ => return None,
         })
     }
 
     /// The name stored in the graph.
     /// Whether code in `self` can call into code in `other`: TypeScript and
-    /// JavaScript import each other, other languages stay apart.
+    /// JavaScript import each other, so do C and C++; other languages stay
+    /// apart.
     #[must_use]
     pub fn reaches(self, other: Lang) -> bool {
         let ecma = |l| {
@@ -61,14 +69,15 @@ impl Lang {
                 Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Astro
             )
         };
-        self == other || (ecma(self) && ecma(other))
+        let c = |l| matches!(l, Lang::C | Lang::Cpp);
+        self == other || (ecma(self) && ecma(other)) || (c(self) && c(other))
     }
 
     /// Whether a bare call inside a method can name another method of the
     /// same type, without `this.`.
     #[must_use]
     pub fn implicit_this(self) -> bool {
-        matches!(self, Lang::Dart)
+        matches!(self, Lang::Dart | Lang::Cpp)
     }
 
     #[must_use]
@@ -83,6 +92,8 @@ impl Lang {
             Lang::Astro => "astro",
             Lang::Sql => "sql",
             Lang::Dart => "dart",
+            Lang::C => "c",
+            Lang::Cpp => "cpp",
         }
     }
 
@@ -98,6 +109,8 @@ impl Lang {
             Lang::Bash => tree_sitter_bash::LANGUAGE.into(),
             Lang::Sql => tree_sitter_sequel::LANGUAGE.into(),
             Lang::Dart => tree_sitter_dart::LANGUAGE.into(),
+            Lang::C => tree_sitter_c::LANGUAGE.into(),
+            Lang::Cpp => tree_sitter_cpp::LANGUAGE.into(),
         }
     }
 
@@ -105,6 +118,7 @@ impl Lang {
         const ECMA: &str = include_str!("../queries/ecma.scm");
         const JSX: &str = include_str!("../queries/jsx.scm");
         const TS: &str = include_str!("../queries/typescript.scm");
+        const C: &str = include_str!("../queries/c.scm");
         match self {
             Lang::Rust => include_str!("../queries/rust.scm").to_owned(),
             Lang::Go => include_str!("../queries/go.scm").to_owned(),
@@ -115,6 +129,8 @@ impl Lang {
             Lang::Bash => include_str!("../queries/bash.scm").to_owned(),
             Lang::Sql => include_str!("../queries/sql.scm").to_owned(),
             Lang::Dart => include_str!("../queries/dart.scm").to_owned(),
+            Lang::C => C.to_owned(),
+            Lang::Cpp => [C, include_str!("../queries/cpp.scm")].concat(),
         }
     }
 
