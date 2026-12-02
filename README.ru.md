@@ -9,7 +9,8 @@
 Одинаковые файлы всегда дают одинаковый граф.
 
 > Ранняя версия: `build`, `query`, `explain` и `path` работают для Rust,
-> Go, TypeScript, JavaScript, Python, скриптов оболочки и документов Markdown. Первый выпуск в работе, остальное по плану ниже.
+> Go, TypeScript, JavaScript, Python, скриптов оболочки, компонентов Astro и документов
+> Markdown. Первый выпуск в работе, остальное по плану ниже.
 
 ## Как устроен
 
@@ -72,7 +73,7 @@
 
 ## Языки
 
-Rust, Go, TypeScript и TSX, JavaScript и JSX, Python, Bash; для документов
+Rust, Go, TypeScript и TSX, JavaScript и JSX, Python, Bash, Astro; для документов
 Markdown. У каждого есть
 образец проекта и граф, который он должен дать, в `loomgraph/tests/samples/`.
 Цель: все языки, которые читает [Graphify](https://github.com/Graphify-Labs/graphify).

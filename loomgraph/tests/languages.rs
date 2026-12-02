@@ -83,6 +83,13 @@ fn bash() {
     check("bash");
 }
 
+/// The frontmatter, scripts and template expressions read as TSX; markup,
+/// comments and styles give nothing.
+#[test]
+fn astro() {
+    check("astro");
+}
+
 /// Headings nest by level; a link points to a heading when its anchor
 /// names one, else to the file.
 #[test]

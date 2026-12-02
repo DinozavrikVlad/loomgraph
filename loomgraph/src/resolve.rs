@@ -665,7 +665,7 @@ impl<'a> Resolver<'a> {
         let mut found = match s.lang {
             Some(Lang::Rust) => self.rust_import(&s.path, i),
             Some(Lang::Go) => vec![self.go_import(i)],
-            Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript) => {
+            Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Astro) => {
                 vec![self.ecma_import(&s.path, i)]
             }
             Some(Lang::Python) => vec![self.python_import(&s.path, i)],

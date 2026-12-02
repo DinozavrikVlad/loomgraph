@@ -12,10 +12,11 @@ pub enum Lang {
     JavaScript,
     Python,
     Bash,
+    Astro,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 7] = [
+    pub const ALL: [Lang; 8] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -23,6 +24,7 @@ impl Lang {
         Lang::JavaScript,
         Lang::Python,
         Lang::Bash,
+        Lang::Astro,
     ];
 
     /// The language of a file, by its extension.
@@ -37,6 +39,7 @@ impl Lang {
             "js" | "jsx" | "mjs" | "cjs" => Lang::JavaScript,
             "py" | "pyi" => Lang::Python,
             "sh" | "bash" => Lang::Bash,
+            "astro" => Lang::Astro,
             _ => return None,
         })
     }
@@ -46,7 +49,12 @@ impl Lang {
     /// JavaScript import each other, other languages stay apart.
     #[must_use]
     pub fn reaches(self, other: Lang) -> bool {
-        let ecma = |l| matches!(l, Lang::TypeScript | Lang::Tsx | Lang::JavaScript);
+        let ecma = |l| {
+            matches!(
+                l,
+                Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Astro
+            )
+        };
         self == other || (ecma(self) && ecma(other))
     }
 
@@ -59,6 +67,7 @@ impl Lang {
             Lang::JavaScript => "javascript",
             Lang::Python => "python",
             Lang::Bash => "bash",
+            Lang::Astro => "astro",
         }
     }
 
@@ -68,7 +77,7 @@ impl Lang {
             Lang::Rust => tree_sitter_rust::LANGUAGE.into(),
             Lang::Go => tree_sitter_go::LANGUAGE.into(),
             Lang::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
-            Lang::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
+            Lang::Tsx | Lang::Astro => tree_sitter_typescript::LANGUAGE_TSX.into(),
             Lang::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
             Lang::Python => tree_sitter_python::LANGUAGE.into(),
             Lang::Bash => tree_sitter_bash::LANGUAGE.into(),
@@ -83,7 +92,7 @@ impl Lang {
             Lang::Rust => include_str!("../queries/rust.scm").to_owned(),
             Lang::Go => include_str!("../queries/go.scm").to_owned(),
             Lang::TypeScript => [ECMA, TS].concat(),
-            Lang::Tsx => [ECMA, TS, JSX].concat(),
+            Lang::Tsx | Lang::Astro => [ECMA, TS, JSX].concat(),
             Lang::JavaScript => [ECMA, include_str!("../queries/javascript.scm"), JSX].concat(),
             Lang::Python => include_str!("../queries/python.scm").to_owned(),
             Lang::Bash => include_str!("../queries/bash.scm").to_owned(),

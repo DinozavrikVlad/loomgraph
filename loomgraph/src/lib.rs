@@ -1,5 +1,6 @@
 //! loomgraph: a graph of a codebase and its documents.
 
+mod astro;
 pub mod build;
 pub mod doc;
 pub mod extract;

@@ -163,6 +163,25 @@ struct Hit<'t> {
 /// gives what its readable parts hold: tree-sitter recovers from errors.
 #[must_use]
 pub fn extract(lang: Lang, source: &str) -> FileFacts {
+    if lang == Lang::Astro {
+        let (code, tags) = crate::astro::script(source);
+        let mut facts = parse(lang, &code);
+        facts.calls.extend(tags.into_iter().map(|t| Call {
+            name: t.name,
+            owner: t.owner,
+            qualifier: None,
+            member: false,
+            from: None,
+            nesting: 0,
+            line: t.line,
+        }));
+        facts.calls.sort_by_key(|c| c.line);
+        return facts;
+    }
+    parse(lang, source)
+}
+
+fn parse(lang: Lang, source: &str) -> FileFacts {
     let mut parser = Parser::new();
     if parser.set_language(&lang.grammar()).is_err() {
         return FileFacts::default();
