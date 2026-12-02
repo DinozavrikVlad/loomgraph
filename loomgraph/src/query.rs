@@ -141,8 +141,8 @@ fn is_test(path: &str) -> bool {
 /// Two words are the same name when they are equal or one is the other
 /// with an ending: `requisite` and `requisites`, `store` and `storage` don't.
 /// A Russian word changes its ending rather than adding one, so two
-/// non-ASCII words also match when they differ only in the last two letters:
-/// `сессию` and `сессии`.
+/// non-ASCII words also match when they differ only in the last two letters,
+/// as one noun does in two cases.
 fn close(a: &str, b: &str) -> bool {
     let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
     if short.len() >= 4 && long.starts_with(short) && long.len() - short.len() <= 3 {
