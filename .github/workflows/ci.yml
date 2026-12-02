@@ -26,9 +26,9 @@ jobs:
           # the repository check reads every commit message
           fetch-depth: 0
           persist-credentials: false
-      # rustup is on the runner image, so no third-party action is needed
-      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
-      - run: rustup default stable
+      # rustup is on the runner image, so no third-party action is needed;
+      # with no argument it installs the release in rust-toolchain.toml
+      - run: rustup toolchain install
       - if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all --check
       - if: matrix.os == 'ubuntu-latest'
