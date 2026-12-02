@@ -164,6 +164,15 @@ impl<'a> Resolver<'a> {
         &self.sources[d.file].facts.defs[d.def]
     }
 
+    /// Whether code in file `fi` can use the definition at `at`: a name
+    /// shared across languages is not a link.
+    fn reaches(&self, fi: usize, at: usize) -> bool {
+        match (self.sources[fi].lang, self.sources[self.defs[at].file].lang) {
+            (Some(a), Some(b)) => a.reaches(b),
+            _ => false,
+        }
+    }
+
     fn run(&self) -> (Vec<Node>, Vec<Edge>) {
         let mut nodes = vec![];
         let mut edges = vec![];
@@ -343,7 +352,7 @@ impl<'a> Resolver<'a> {
             .get(name.as_str())?
             .iter()
             .copied()
-            .filter(|&c| self.def(c).kind.is_type())
+            .filter(|&c| self.def(c).kind.is_type() && self.reaches(d.file, c))
             .collect();
         let dir = dir_of(&self.sources[d.file].path);
         let same_dir: Vec<usize> = types
@@ -389,7 +398,7 @@ impl<'a> Resolver<'a> {
             .into_iter()
             .flatten()
             .copied()
-            .filter(|&c| self.def(c).kind.callable())
+            .filter(|&c| self.def(c).kind.callable() && self.reaches(fi, c))
             .collect();
         let mut member = call.member;
         if let Some(owner) = &call.owner {
@@ -474,7 +483,7 @@ impl<'a> Resolver<'a> {
             .get(name)?
             .iter()
             .copied()
-            .filter(|&c| self.def(c).kind.is_type())
+            .filter(|&c| self.def(c).kind.is_type() && self.reaches(fi, c))
             .collect();
         if let Some(b) = bindings.iter().find(|b| b.alias.as_deref() == Some(name)) {
             let files = self.target_files(&b.target);

@@ -39,6 +39,14 @@ impl Lang {
     }
 
     /// The name stored in the graph.
+    /// Whether code in `self` can call into code in `other`: TypeScript and
+    /// JavaScript import each other, other languages stay apart.
+    #[must_use]
+    pub fn reaches(self, other: Lang) -> bool {
+        let ecma = |l| matches!(l, Lang::TypeScript | Lang::Tsx | Lang::JavaScript);
+        self == other || (ecma(self) && ecma(other))
+    }
+
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
