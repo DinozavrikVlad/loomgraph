@@ -89,11 +89,16 @@ pub struct Call {
     pub name: String,
     /// The qualifier written before the name, last segment only.
     pub owner: Option<String>,
+    /// A Rust path before the name, whole: `crate::store` in
+    /// `crate::store::open()`.
+    pub qualifier: Option<String>,
     /// Made through a receiver (`x.save()`), so it can only land on a method.
     pub member: bool,
     /// The innermost definition the call sits in, as an index into `defs`;
     /// `None` at the top level of the file.
     pub from: Option<usize>,
+    /// How many inline module definitions the call sits in.
+    pub nesting: u32,
     pub line: u32,
 }
 
@@ -322,9 +327,14 @@ fn uses(hits: &[Hit], spans: &[Span], out: &mut FileFacts) {
                     .and_then(|s| s.def);
                 out.calls.push(Call {
                     name: name.clone(),
-                    owner: c.get("owner").map(|o| last_segment(o)),
+                    owner: c
+                        .get("owner")
+                        .or(c.get("qualifier"))
+                        .map(|o| last_segment(o)),
+                    qualifier: c.get("qualifier").cloned(),
                     member: c.contains_key("receiver"),
                     from,
+                    nesting: nesting(spans, &out.defs, start, end),
                     line,
                 });
             }
@@ -346,23 +356,28 @@ fn uses(hits: &[Hit], spans: &[Span], out: &mut FileFacts) {
             "import" | "import.mod" => {
                 let Some(path) = c.get("path") else { continue };
                 let (start, end) = (hit.node.start_byte(), hit.node.end_byte());
-                let nesting = spans
-                    .iter()
-                    .filter(|s| s.start <= start && end <= s.end)
-                    .filter(|s| s.def.is_some_and(|d| out.defs[d].kind == DefKind::Module))
-                    .count();
                 out.imports.push(Import {
                     path: path.trim_matches(['"', '\'', '`']).to_owned(),
                     alias: c.get("alias").cloned(),
                     item: c.get("item").cloned(),
                     module_decl: hit.category == "import.mod",
-                    nesting: u32::try_from(nesting).unwrap_or(u32::MAX),
+                    nesting: nesting(spans, &out.defs, start, end),
                     line,
                 });
             }
             _ => {}
         }
     }
+}
+
+/// How many inline module definitions hold the bytes `start..end`.
+fn nesting(spans: &[Span], defs: &[Def], start: usize, end: usize) -> u32 {
+    let n = spans
+        .iter()
+        .filter(|s| s.start <= start && end <= s.end)
+        .filter(|s| s.def.is_some_and(|d| defs[d].kind == DefKind::Module))
+        .count();
+    u32::try_from(n).unwrap_or(u32::MAX)
 }
 
 /// The owner names of a definition whose parent span is `parent`.

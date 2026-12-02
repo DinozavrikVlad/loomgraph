@@ -34,12 +34,12 @@
 (call_expression
   function: (field_expression value: (_) @receiver field: (field_identifier) @name)) @reference.call
 (call_expression
-  function: (scoped_identifier path: (_) @owner name: (identifier) @name)) @reference.call
+  function: (scoped_identifier path: (_) @qualifier name: (identifier) @name)) @reference.call
 (call_expression
   function: (generic_function function: (identifier) @name)) @reference.call
 (call_expression
   function: (generic_function
-    function: (scoped_identifier path: (_) @owner name: (identifier) @name))) @reference.call
+    function: (scoped_identifier path: (_) @qualifier name: (identifier) @name))) @reference.call
 (macro_invocation macro: (identifier) @name) @reference.call
 (struct_expression name: (type_identifier) @name) @reference.call
 

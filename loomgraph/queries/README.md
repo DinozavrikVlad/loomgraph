@@ -8,6 +8,7 @@ The program reads only these capture names:
 | `@definition.<kind>` | the defining node | A node of kind `function`, `method`, `type`, `interface`, `module`, `macro` or `constant`, named by `@name` |
 | `@scope` | a block | Definitions inside belong to `@name`, which is not defined here (a Rust `impl`) |
 | `@owner` | a name | With a definition, the type it belongs to (a Go receiver). With a call, the qualifier before the name (`store` in `store.save()`) |
+| `@qualifier` | a path | With a call, the whole path before the name, read like a `use` (`shop_tax` in `shop_tax::rate()`); also gives `@owner`, its last segment. Rust only |
 | `@reference.call` | a call | A call of `@name` |
 | `@relation.implements`, `@relation.inherits` | a declaration | `@owner` implements or extends `@name` |
 | `@import` | an import | Imports `@path`. `@alias` alone binds a name to the imported module itself; with `@item`, the alias names the item `@item` taken from it |

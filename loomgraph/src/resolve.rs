@@ -400,6 +400,10 @@ impl<'a> Resolver<'a> {
             .copied()
             .filter(|&c| self.def(c).kind.callable() && self.reaches(fi, c))
             .collect();
+        let rust = self.sources[fi].lang == Some(Lang::Rust);
+        if rust && let Through::Module(found) = self.rust_path_call(fi, call, bindings, &all) {
+            return found;
+        }
         let mut member = call.member;
         if let Some(owner) = &call.owner {
             let owner = match owner.as_str() {
@@ -437,6 +441,11 @@ impl<'a> Resolver<'a> {
                     .collect();
                 if !of_type.is_empty() {
                     return self.tiers(fi, &of_type, imported);
+                }
+                // A Rust path never names a value: `std::fs::write()` is
+                // outside the tree, not a method of something in it.
+                if rust && call.qualifier.is_some() {
+                    return None;
                 }
                 // A value, not a type: `user.save()`.
                 member = true;
@@ -538,6 +547,48 @@ impl<'a> Resolver<'a> {
     }
 
     // Rust
+
+    /// A call through a module path, `shop_tax::rate()`,
+    /// `crate::store::open()` or `super::helper()`, read like a `use`.
+    fn rust_path_call(
+        &self,
+        fi: usize,
+        call: &Call,
+        bindings: &[Binding],
+        all: &[usize],
+    ) -> Through {
+        // `Vec::<u8>` is the module path `Vec`.
+        let head = call.qualifier.as_deref().unwrap_or_default();
+        let head = head.split('<').next().unwrap_or_default();
+        let segs: Vec<String> = segments(head).collect();
+        let Some(first) = segs.first().map(String::as_str) else {
+            return Through::Other;
+        };
+        if first == "Self" || bindings.iter().any(|b| b.alias.as_deref() == Some(first)) {
+            return Through::Other;
+        }
+        let path = &self.sources[fi].path;
+        if segs.iter().all(|s| s == "super") && segs.len() <= call.nesting as usize {
+            // Out of an inline module, into the same file.
+            let found: Vec<usize> = all
+                .iter()
+                .copied()
+                .filter(|&c| self.defs[c].file == fi && self.def(c).kind != DefKind::Method)
+                .collect();
+            return Through::Module(one(&found));
+        }
+        let b = self.rust_use(path, &segs, None, call.nesting);
+        if b.item.is_some() || (matches!(b.target, Target::External(_)) && segs.len() == 1) {
+            return Through::Other;
+        }
+        let files = self.target_files(&b.target);
+        let found: Vec<usize> = all
+            .iter()
+            .copied()
+            .filter(|&c| files.contains(&self.defs[c].file) && self.def(c).owners.is_empty())
+            .collect();
+        Through::Module(one(&found))
+    }
 
     /// The directory that holds the submodules of the module in `path`.
     fn rust_module_dir(path: &str) -> String {
@@ -899,6 +950,15 @@ impl<'a> Resolver<'a> {
             },
         }
     }
+}
+
+/// What the path before a Rust call names.
+enum Through {
+    /// A module, in the tree or outside it: it alone decides the link.
+    Module(Option<usize>),
+    /// Something the other rules read: a name this file imports, or a type
+    /// (`Store::new()`).
+    Other,
 }
 
 fn one(found: &[usize]) -> Option<usize> {
