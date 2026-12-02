@@ -77,6 +77,12 @@ fn python() {
     check("python");
 }
 
+/// `source` makes a file's functions callable; running a script does not.
+#[test]
+fn bash() {
+    check("bash");
+}
+
 /// Headings nest by level; a link points to a heading when its anchor
 /// names one, else to the file.
 #[test]

@@ -1,0 +1,19 @@
+node file check.sh
+node function check.sh::check L1
+node file lib/log.sh
+node function lib/log.sh::die L5
+node function lib/log.sh::log L1
+node file scripts/deploy.sh
+node function scripts/deploy.sh::build L6
+node file scripts/notify.sh
+edge contains check.sh -> check.sh::check
+edge contains lib/log.sh -> lib/log.sh::die
+edge contains lib/log.sh -> lib/log.sh::log
+edge calls lib/log.sh::die -> lib/log.sh::log
+edge calls scripts/deploy.sh -> scripts/deploy.sh::build
+edge contains scripts/deploy.sh -> scripts/deploy.sh::build
+edge imports scripts/deploy.sh -> lib/log.sh
+edge runs scripts/deploy.sh -> scripts/notify.sh
+edge calls scripts/deploy.sh::build -> lib/log.sh::log
+edge calls scripts/notify.sh -> lib/log.sh::log
+edge imports scripts/notify.sh -> lib/log.sh

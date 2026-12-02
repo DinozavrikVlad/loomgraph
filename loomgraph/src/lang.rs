@@ -11,16 +11,18 @@ pub enum Lang {
     Tsx,
     JavaScript,
     Python,
+    Bash,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 6] = [
+    pub const ALL: [Lang; 7] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
         Lang::Tsx,
         Lang::JavaScript,
         Lang::Python,
+        Lang::Bash,
     ];
 
     /// The language of a file, by its extension.
@@ -34,6 +36,7 @@ impl Lang {
             "tsx" => Lang::Tsx,
             "js" | "jsx" | "mjs" | "cjs" => Lang::JavaScript,
             "py" | "pyi" => Lang::Python,
+            "sh" | "bash" => Lang::Bash,
             _ => return None,
         })
     }
@@ -55,6 +58,7 @@ impl Lang {
             Lang::TypeScript | Lang::Tsx => "typescript",
             Lang::JavaScript => "javascript",
             Lang::Python => "python",
+            Lang::Bash => "bash",
         }
     }
 
@@ -67,6 +71,7 @@ impl Lang {
             Lang::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
             Lang::JavaScript => tree_sitter_javascript::LANGUAGE.into(),
             Lang::Python => tree_sitter_python::LANGUAGE.into(),
+            Lang::Bash => tree_sitter_bash::LANGUAGE.into(),
         }
     }
 
@@ -81,6 +86,7 @@ impl Lang {
             Lang::Tsx => [ECMA, TS, JSX].concat(),
             Lang::JavaScript => [ECMA, include_str!("../queries/javascript.scm"), JSX].concat(),
             Lang::Python => include_str!("../queries/python.scm").to_owned(),
+            Lang::Bash => include_str!("../queries/bash.scm").to_owned(),
         }
     }
 
@@ -90,7 +96,8 @@ impl Lang {
     /// # Panics
     /// The query doesn't compile against the grammar: a bug in loomgraph.
     pub fn query(self) -> &'static Query {
-        static QUERIES: [OnceLock<Query>; 6] = [const { OnceLock::new() }; 6];
+        static QUERIES: [OnceLock<Query>; Lang::ALL.len()] =
+            [const { OnceLock::new() }; Lang::ALL.len()];
         let at = Lang::ALL
             .iter()
             .position(|l| *l == self)

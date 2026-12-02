@@ -1,0 +1,3 @@
+check() {
+  return 0
+}

@@ -134,6 +134,8 @@ pub struct Import {
     pub item: Option<String>,
     /// A Rust `mod name;`.
     pub module_decl: bool,
+    /// A shell script run as a program: nothing it defines is visible here.
+    pub run: bool,
     /// How many inline module definitions the import sits in.
     pub nesting: u32,
     pub line: u32,
@@ -361,7 +363,7 @@ fn uses(hits: &[Hit], spans: &[Span], out: &mut FileFacts) {
                     line,
                 });
             }
-            "import" | "import.mod" => {
+            "import" | "import.mod" | "import.run" => {
                 let Some(path) = c.get("path") else { continue };
                 let (start, end) = (hit.node.start_byte(), hit.node.end_byte());
                 out.imports.push(Import {
@@ -369,6 +371,7 @@ fn uses(hits: &[Hit], spans: &[Span], out: &mut FileFacts) {
                     alias: c.get("alias").cloned(),
                     item: c.get("item").cloned(),
                     module_decl: hit.category == "import.mod",
+                    run: hit.category == "import.run",
                     nesting: nesting(spans, &out.defs, start, end),
                     line,
                 });

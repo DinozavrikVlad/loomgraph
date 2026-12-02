@@ -48,6 +48,8 @@ struct Binding {
     line: u32,
     /// From a Rust `mod name;`: the target is part of the file, not a use.
     module_decl: bool,
+    /// A script the file runs: its definitions stay out of reach.
+    run: bool,
 }
 
 struct DefRef {
@@ -259,7 +261,14 @@ impl<'a> Resolver<'a> {
                 edges.push(Edge {
                     source: s.path.clone(),
                     target,
-                    relation: if b.module_decl { "contains" } else { "imports" }.to_owned(),
+                    relation: if b.module_decl {
+                        "contains"
+                    } else if b.run {
+                        "runs"
+                    } else {
+                        "imports"
+                    }
+                    .to_owned(),
                     file: s.path.clone(),
                     line: b.line,
                 });
@@ -492,6 +501,7 @@ impl<'a> Resolver<'a> {
     fn imported_files(&self, bindings: &[Binding]) -> BTreeSet<usize> {
         bindings
             .iter()
+            .filter(|b| !b.run)
             .flat_map(|b| self.target_files(&b.target))
             .collect()
     }
@@ -636,7 +646,13 @@ impl<'a> Resolver<'a> {
         let in_imports = |c: &usize| imported.contains(&self.defs[*c].file);
         let in_dir = |c: &usize| dir_of(&self.sources[self.defs[*c].file].path) == dir;
         let tiers: [&dyn Fn(&usize) -> bool; 4] = [&in_file, &in_imports, &in_dir, &|_| true];
-        for tier in tiers {
+        // A shell function exists only once its file is sourced.
+        let reach = if self.sources[fi].lang == Some(Lang::Bash) {
+            2
+        } else {
+            tiers.len()
+        };
+        for tier in &tiers[..reach] {
             let found: Vec<usize> = candidates.iter().copied().filter(|c| tier(c)).collect();
             if !found.is_empty() {
                 return one(&found);
@@ -653,13 +669,42 @@ impl<'a> Resolver<'a> {
                 vec![self.ecma_import(&s.path, i)]
             }
             Some(Lang::Python) => vec![self.python_import(&s.path, i)],
+            Some(Lang::Bash) => vec![self.bash_import(&s.path, i)],
             None => vec![],
         };
         for b in &mut found {
             b.line = i.line;
             b.module_decl = i.module_decl;
+            b.run = i.run;
         }
         found
+    }
+
+    // Shell
+
+    /// `source lib.sh`, `. "$DIR/lib.sh"`, `./deploy.sh`, `bash x.sh`. A
+    /// leading variable is taken for the script's own directory, the usual
+    /// `$(dirname "$0")`; then the root is tried.
+    fn bash_import(&self, path: &str, i: &Import) -> Binding {
+        let spec: String = i
+            .path
+            .chars()
+            .filter(|c| !matches!(c, '"' | '\''))
+            .collect();
+        let rest = strip_expansions(&spec);
+        let target = if rest.contains('$') || rest.starts_with(['/', '~']) || rest.is_empty() {
+            Target::Nowhere
+        } else {
+            [join(dir_of(path), rest), rest.to_owned()]
+                .iter()
+                .filter_map(|p| normalize(p))
+                .find(|p| self.exists(p))
+                .map_or(Target::Nowhere, Target::File)
+        };
+        Binding {
+            target,
+            ..Binding::default()
+        }
     }
 
     // Rust
@@ -1091,6 +1136,37 @@ enum Through {
     /// Something the other rules read: a name this file imports, or a type
     /// (`Store::new()`).
     Other,
+}
+
+/// `${DIR}/lib/x.sh`, `$(dirname "$0")/x.sh` → `lib/x.sh`, `x.sh`: drops
+/// the expansions a path starts with.
+fn strip_expansions(mut s: &str) -> &str {
+    loop {
+        let end = if let Some(rest) = s.strip_prefix("${") {
+            rest.find('}').map(|e| e + 3)
+        } else if let Some(rest) = s.strip_prefix("$(") {
+            let mut depth = 1;
+            rest.char_indices()
+                .find(|&(_, c)| {
+                    depth += match c {
+                        '(' => 1,
+                        ')' => -1,
+                        _ => 0,
+                    };
+                    depth == 0
+                })
+                .map(|(e, _)| e + 3)
+        } else if let Some(rest) = s.strip_prefix('$') {
+            let e = rest
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(rest.len());
+            (e > 0).then_some(e + 1)
+        } else {
+            None
+        };
+        let Some(end) = end else { return s };
+        s = s[end..].trim_start_matches('/');
+    }
 }
 
 fn one(found: &[usize]) -> Option<usize> {

@@ -146,6 +146,8 @@ const GROUPS: &[(&str, bool, &str)] = &[
     ("inherits", false, "Inherited by"),
     ("imports", true, "Imports"),
     ("imports", false, "Imported by"),
+    ("runs", true, "Runs"),
+    ("runs", false, "Run by"),
     ("links", true, "Links to"),
     ("links", false, "Linked from"),
     ("mentions", true, "Mentions"),
