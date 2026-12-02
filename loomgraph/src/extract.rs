@@ -143,6 +143,8 @@ pub struct Import {
 pub struct FileFacts {
     pub defs: Vec<Def>,
     pub calls: Vec<Call>,
+    /// Reads of a constant, shaped like calls: `usn.Rate`, `crate::LIMIT`.
+    pub reads: Vec<Call>,
     pub relations: Vec<Relation>,
     pub imports: Vec<Import>,
 }
@@ -248,6 +250,7 @@ fn facts(hits: &[Hit]) -> FileFacts {
     let spans = definitions(hits, &mut out);
     uses(hits, &spans, &mut out);
     out.calls.sort_by_key(|c| c.line);
+    out.reads.sort_by_key(|c| c.line);
     out.relations.sort_by_key(|r| r.line);
     out.imports.sort_by_key(|i| i.line);
     out
@@ -317,15 +320,20 @@ fn uses(hits: &[Hit], spans: &[Span], out: &mut FileFacts) {
         let line = line_of(hit.node);
         let c = &hit.captures;
         match hit.category.as_str() {
-            "reference.call" => {
+            "reference.call" | "reference.read" => {
                 let Some(name) = c.get("name") else { continue };
+                let read = hit.category == "reference.read";
+                if read && !is_read(hit.node, c.contains_key("qualifier")) {
+                    continue;
+                }
                 let (start, end) = (hit.node.start_byte(), hit.node.end_byte());
                 let from = spans
                     .iter()
                     .rev()
                     .find(|s| s.def.is_some() && s.start <= start && end <= s.end)
                     .and_then(|s| s.def);
-                out.calls.push(Call {
+                let list = if read { &mut out.reads } else { &mut out.calls };
+                list.push(Call {
                     name: name.clone(),
                     owner: c
                         .get("owner")
@@ -368,6 +376,27 @@ fn uses(hits: &[Hit], spans: &[Span], out: &mut FileFacts) {
             _ => {}
         }
     }
+}
+
+/// Whether the name at `node` is read where it stands: not imported, not
+/// the name a definition gives, not a segment of a longer path.
+fn is_read(node: Node, qualified: bool) -> bool {
+    if let Some(parent) = node.parent() {
+        if parent.child_by_field_name("name") == Some(node) && !qualified {
+            return false;
+        }
+        if parent.kind() == "scoped_identifier" && !qualified {
+            return false;
+        }
+    }
+    let mut at = node.parent();
+    while let Some(n) = at {
+        if matches!(n.kind(), "use_declaration" | "import_declaration") {
+            return false;
+        }
+        at = n.parent();
+    }
+    true
 }
 
 /// How many inline module definitions hold the bytes `start..end`.

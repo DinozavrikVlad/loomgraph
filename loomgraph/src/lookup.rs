@@ -136,6 +136,8 @@ const GROUPS: &[(&str, bool, &str)] = &[
     ("contains", false, "Contained in"),
     ("calls", true, "Calls"),
     ("calls", false, "Called by"),
+    ("references", true, "References"),
+    ("references", false, "Referenced by"),
     ("implements", true, "Implements"),
     ("implements", false, "Implemented by"),
     ("inherits", true, "Inherits from"),

@@ -300,13 +300,7 @@ impl<'a> Resolver<'a> {
                 let Some(target) = self.call(fi, call, &bindings[fi], &imported) else {
                     continue;
                 };
-                let source = match call.from {
-                    Some(d) => match self.local[fi].get(&s.facts.defs[d].qualified()) {
-                        Some(&at) => self.defs[at].id.clone(),
-                        None => s.path.clone(),
-                    },
-                    None => s.path.clone(),
-                };
+                let source = self.source_of(fi, call);
                 if source == self.defs[target].id {
                     continue;
                 }
@@ -317,6 +311,21 @@ impl<'a> Resolver<'a> {
                     file: s.path.clone(),
                     line: call.line,
                 });
+            }
+            for read in &s.facts.reads {
+                let Some(target) = self.read(fi, read, &bindings[fi], &imported) else {
+                    continue;
+                };
+                let source = self.source_of(fi, read);
+                if source != self.defs[target].id {
+                    edges.push(Edge {
+                        source,
+                        target: self.defs[target].id.clone(),
+                        relation: "references".to_owned(),
+                        file: s.path.clone(),
+                        line: read.line,
+                    });
+                }
             }
             for rel in &s.facts.relations {
                 let from = self.type_named(fi, &rel.from, &bindings[fi], &imported);
@@ -332,6 +341,115 @@ impl<'a> Resolver<'a> {
                 }
             }
         }
+    }
+
+    /// The node a call or a read comes from: the definition it sits in, or
+    /// the file.
+    fn source_of(&self, fi: usize, call: &Call) -> String {
+        let s = &self.sources[fi];
+        call.from
+            .and_then(|d| self.local[fi].get(&s.facts.defs[d].qualified()))
+            .map_or_else(|| s.path.clone(), |&at| self.defs[at].id.clone())
+    }
+
+    /// The type that `self` or `Self` names where `call` sits.
+    fn own_type(&self, fi: usize, call: &Call) -> Option<String> {
+        call.from.and_then(|d| {
+            let def = &self.sources[fi].facts.defs[d];
+            if def.kind.is_type() {
+                Some(def.name.clone())
+            } else {
+                def.owners.last().cloned()
+            }
+        })
+    }
+
+    /// The constant a read lands on. Like a call, but a bare name is never
+    /// looked up across the tree: in Go a local can carry the same name.
+    fn read(
+        &self,
+        fi: usize,
+        read: &Call,
+        bindings: &[Binding],
+        imported: &BTreeSet<usize>,
+    ) -> Option<usize> {
+        let constant = |c: &usize| self.def(*c).kind == DefKind::Constant && self.reaches(fi, *c);
+        let named = |name: &str| -> Vec<usize> {
+            self.by_name
+                .get(name)
+                .into_iter()
+                .flatten()
+                .copied()
+                .filter(constant)
+                .collect()
+        };
+        let Some(owner) = &read.owner else {
+            if let Some(b) = bindings
+                .iter()
+                .find(|b| b.alias.as_deref() == Some(&read.name))
+            {
+                let files = self.target_files(&b.target);
+                let item = b.item.as_deref().unwrap_or(&read.name);
+                let found: Vec<usize> = named(item)
+                    .into_iter()
+                    .filter(|&c| files.contains(&self.defs[c].file))
+                    .collect();
+                return one(&found);
+            }
+            if self.sources[fi].lang != Some(Lang::Rust) {
+                return None;
+            }
+            let top: Vec<usize> = named(&read.name)
+                .into_iter()
+                .filter(|&c| self.def(c).owners.is_empty())
+                .collect();
+            let in_file: Vec<usize> = top
+                .iter()
+                .copied()
+                .filter(|&c| self.defs[c].file == fi)
+                .collect();
+            if !in_file.is_empty() {
+                return one(&in_file);
+            }
+            let in_imports: Vec<usize> = top
+                .into_iter()
+                .filter(|&c| imported.contains(&self.defs[c].file))
+                .collect();
+            return one(&in_imports);
+        };
+        let all = named(&read.name);
+        if all.is_empty() {
+            return None;
+        }
+        if self.sources[fi].lang == Some(Lang::Rust)
+            && let Through::Module(found) = self.rust_path_call(fi, read, bindings, &all)
+        {
+            return found;
+        }
+        let owner = match owner.as_str() {
+            "self" | "Self" => self.own_type(fi, read)?,
+            o => o.to_owned(),
+        };
+        if let Some(b) = bindings
+            .iter()
+            .find(|b| b.item.is_none() && b.alias.as_deref() == Some(&owner))
+        {
+            let files = self.target_files(&b.target);
+            let found: Vec<usize> = all
+                .iter()
+                .copied()
+                .filter(|&c| files.contains(&self.defs[c].file) && self.def(c).owners.is_empty())
+                .collect();
+            return one(&found);
+        }
+        let of_type: Vec<usize> = all
+            .into_iter()
+            .filter(|&c| self.def(c).owners.last() == Some(&owner))
+            .collect();
+        if of_type.is_empty() {
+            return None;
+        }
+        self.tiers(fi, &of_type, imported)
     }
 
     /// The definition a definition belongs to: the one its owner names, in
@@ -409,14 +527,7 @@ impl<'a> Resolver<'a> {
             let owner = match owner.as_str() {
                 "self" | "Self" | "this" | "cls" => {
                     member = true;
-                    call.from.and_then(|d| {
-                        let def = &self.sources[fi].facts.defs[d];
-                        if def.kind.is_type() {
-                            Some(def.name.clone())
-                        } else {
-                            def.owners.last().cloned()
-                        }
-                    })
+                    self.own_type(fi, call)
                 }
                 o => Some(o.to_owned()),
             };

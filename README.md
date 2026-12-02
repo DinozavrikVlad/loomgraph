@@ -36,9 +36,9 @@ module is for. The same files always give the same graph.
 
 `build` reads the files git would track, so `.gitignore` applies. Every file
 is a node; code also gives its functions, methods, types and constants, and
-links for what contains, calls, imports, implements and extends what. A call
-is linked only when exactly one definition fits it, so a link in the graph
-is never a guess.
+links for what contains, calls, imports, implements and extends what, and
+which constants a function reads. A call or a read is linked only when
+exactly one definition fits it, so a link in the graph is never a guess.
 
 `query` scores nodes by the words of the question found in their names, then
 walks two steps from the best ones. Name things as the code spells them:

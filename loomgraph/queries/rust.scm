@@ -41,6 +41,12 @@
   function: (generic_function
     function: (scoped_identifier path: (_) @qualifier name: (identifier) @name))) @reference.call
 (macro_invocation macro: (identifier) @name) @reference.call
+
+; A constant is read by its name, which Rust writes in capitals.
+((identifier) @name @reference.read (#match? @name "^[A-Z][A-Z0-9_]+$"))
+(scoped_identifier
+  path: (_) @qualifier
+  name: (identifier) @name (#match? @name "^[A-Z][A-Z0-9_]+$")) @reference.read
 (struct_expression name: (type_identifier) @name) @reference.call
 
 (use_declaration argument: (_) @path) @import
