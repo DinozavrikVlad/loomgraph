@@ -1,0 +1,35 @@
+node file README.md
+node section README.md#api L15
+node section README.md#sample L7
+node section README.md#usage L9
+node section README.md#usage-1 L17
+node file docs/README.md
+node section docs/README.md#docs L1
+node section docs/README.md#run-the-sample L5
+node file docs/guide.md
+node section docs/guide.md#guide L1
+node section docs/guide.md#install--setup L5
+node file docs/my notes.md
+node section docs/my notes.md#notes L1
+node file src/lib.rs
+node function src/lib.rs::run L1
+edge contains README.md -> README.md#sample
+edge links README.md -> docs/guide.md
+edge links README.md -> docs/guide.md#install--setup
+edge contains README.md#api -> README.md#usage-1
+edge contains README.md#sample -> README.md#api
+edge contains README.md#sample -> README.md#usage
+edge links README.md#usage -> README.md#api
+edge links README.md#usage -> docs/README.md
+edge links README.md#usage -> src/lib.rs
+edge contains docs/README.md -> docs/README.md#docs
+edge contains docs/README.md#docs -> docs/README.md#run-the-sample
+edge links docs/README.md#docs -> docs/guide.md
+edge contains docs/guide.md -> docs/guide.md#guide
+edge contains docs/guide.md#guide -> docs/guide.md#install--setup
+edge links docs/guide.md#guide -> README.md
+edge links docs/guide.md#guide -> README.md#usage-1
+edge links docs/guide.md#install--setup -> docs/guide.md
+edge links docs/guide.md#install--setup -> docs/my notes.md
+edge contains docs/my notes.md -> docs/my notes.md#notes
+edge contains src/lib.rs -> src/lib.rs::run

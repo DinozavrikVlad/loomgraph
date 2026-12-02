@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use crate::doc::DocFacts;
 use crate::extract::{Call, DefKind, FileFacts, Import};
 use crate::graph::{Edge, Node};
 use crate::lang::Lang;
@@ -19,6 +20,8 @@ pub struct Source {
     pub path: String,
     pub lang: Option<Lang>,
     pub facts: FileFacts,
+    /// `Some` for a Markdown document that was read.
+    pub doc: Option<DocFacts>,
 }
 
 /// What an import points to.
@@ -183,6 +186,7 @@ impl<'a> Resolver<'a> {
         self.definitions(&mut nodes, &mut edges);
         self.imports(&self.bindings, &mut nodes, &mut edges);
         self.uses(&self.bindings, &mut edges);
+        self.documents(&mut nodes, &mut edges);
         (nodes, edges)
     }
 
@@ -1171,6 +1175,133 @@ fn split_top(text: &str) -> Vec<&str> {
     }
     parts.push(&text[start..]);
     parts.into_iter().filter(|p| !p.trim().is_empty()).collect()
+}
+
+/// Documents: a node for each heading, nested as the headings are, and an
+/// edge for each link to a file or heading in the tree. A link that leads
+/// outside the tree or to nothing is no edge.
+impl Resolver<'_> {
+    fn documents(&self, nodes: &mut Vec<Node>, edges: &mut Vec<Edge>) {
+        for s in self.sources {
+            let Some(doc) = &s.doc else {
+                continue;
+            };
+            let id = |at: Option<usize>| {
+                at.map_or_else(
+                    || s.path.clone(),
+                    |at| section_id(&s.path, &doc.sections[at].slug),
+                )
+            };
+            for (at, section) in doc.sections.iter().enumerate() {
+                nodes.push(Node {
+                    id: id(Some(at)),
+                    label: section.title.clone(),
+                    kind: "section".to_owned(),
+                    file: s.path.clone(),
+                    line: section.line,
+                });
+                edges.push(Edge {
+                    source: id(section.parent),
+                    target: id(Some(at)),
+                    relation: "contains".to_owned(),
+                    file: s.path.clone(),
+                    line: section.line,
+                });
+            }
+            for link in &doc.links {
+                let Some(target) = self.link_target(&s.path, &link.dest) else {
+                    continue;
+                };
+                let source = id(link.from);
+                if source != target {
+                    edges.push(Edge {
+                        source,
+                        target,
+                        relation: "links".to_owned(),
+                        file: s.path.clone(),
+                        line: link.line,
+                    });
+                }
+            }
+        }
+    }
+
+    /// The node a link in the document at `from` points to: a heading when
+    /// the anchor names one, else the file. A folder stands for its
+    /// `README.md`, as on GitHub, and `/` starts at the root of the tree.
+    fn link_target(&self, from: &str, dest: &str) -> Option<String> {
+        if has_scheme(dest) || dest.starts_with("//") {
+            return None;
+        }
+        let (path, anchor) = dest.split_once('#').unwrap_or((dest, ""));
+        let path = decode(path.split_once('?').map_or(path, |(p, _)| p));
+        let file = if path.is_empty() {
+            from.to_owned()
+        } else if let Some(rooted) = path.strip_prefix('/') {
+            normalize(rooted)?
+        } else {
+            normalize(&join(dir_of(from), &path))?
+        };
+        let file = if self.exists(&file) {
+            file
+        } else {
+            let readme = join(&file, "README.md");
+            if !self.exists(&readme) {
+                return None;
+            }
+            readme
+        };
+        let anchor = decode(anchor).to_lowercase();
+        let named = !anchor.is_empty()
+            && self.sources[self.by_path[file.as_str()]]
+                .doc
+                .as_ref()
+                .is_some_and(|d| d.sections.iter().any(|s| s.slug == anchor));
+        Some(if named {
+            section_id(&file, &anchor)
+        } else {
+            file
+        })
+    }
+}
+
+/// `docs/plan.md#open`: the file and the heading's anchor, as a link writes it.
+fn section_id(path: &str, slug: &str) -> String {
+    format!("{path}#{slug}")
+}
+
+/// `https:`, `mailto:` and the like: the link leaves the tree.
+fn has_scheme(dest: &str) -> bool {
+    dest.split_once(':').is_some_and(|(scheme, _)| {
+        scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    })
+}
+
+/// `%20` → ` `; text that doesn't decode to UTF-8 stays as written.
+fn decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let hex = bytes
+            .get(at + 1..at + 3)
+            .and_then(|h| std::str::from_utf8(h).ok())
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
+        match (bytes[at], hex) {
+            (b'%', Some(b)) => {
+                out.push(b);
+                at += 3;
+            }
+            (b, _) => {
+                out.push(b);
+                at += 1;
+            }
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| text.to_owned())
 }
 
 #[cfg(test)]

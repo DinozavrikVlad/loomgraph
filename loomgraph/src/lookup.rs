@@ -62,7 +62,9 @@ pub fn find(graph: &Graph, name: &str) -> Found {
 
 fn same(a: &str, b: &str, fold: bool) -> bool {
     if fold {
-        a.eq_ignore_ascii_case(b)
+        a.chars()
+            .flat_map(char::to_lowercase)
+            .eq(b.chars().flat_map(char::to_lowercase))
     } else {
         a == b
     }
@@ -88,7 +90,7 @@ fn qualified(node: &Node, name: &str, fold: bool) -> bool {
     let Some((qualifier, last)) = name.rsplit_once("::").or_else(|| name.rsplit_once('.')) else {
         return false;
     };
-    if node.kind == "file" || qualifier.is_empty() || last.is_empty() {
+    if matches!(node.kind.as_str(), "file" | "section") || qualifier.is_empty() || last.is_empty() {
         return false;
     }
     if name.contains('.') && ends_with(&node.id, &name.replace('.', "::"), fold) {
@@ -144,6 +146,8 @@ const GROUPS: &[(&str, bool, &str)] = &[
     ("inherits", false, "Inherited by"),
     ("imports", true, "Imports"),
     ("imports", false, "Imported by"),
+    ("links", true, "Links to"),
+    ("links", false, "Linked from"),
     ("contains", true, "Contains"),
 ];
 

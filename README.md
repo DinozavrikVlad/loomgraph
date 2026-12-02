@@ -9,7 +9,7 @@ reading files: what calls this, how these two parts connect, what this
 module is for. The same files always give the same graph.
 
 > Early: `build`, `query`, `explain` and `path` work for Rust, Go,
-> TypeScript, JavaScript and Python. The first release is in progress; the rest of the plan is below.
+> TypeScript, JavaScript, Python and Markdown documents. The first release is in progress; the rest of the plan is below.
 
 ## How it works
 
@@ -39,6 +39,10 @@ is a node; code also gives its functions, methods, types and constants, and
 links for what contains, calls, imports, implements and extends what, and
 which constants a function reads. A call or a read is linked only when
 exactly one definition fits it, so a link in the graph is never a guess.
+A Markdown document gives a node for each heading, nested as the headings
+are, and an edge for each link to a file or heading in the tree. A heading
+is named by its file and the anchor GitHub gives it:
+`docs/guide.md#install--setup`.
 
 `query` scores nodes by the words of the question found in their names, then
 walks two steps from the best ones. Name things as the code spells them:
@@ -62,7 +66,8 @@ bytes in `graph.json`.
 
 ## Languages
 
-Rust, Go, TypeScript and TSX, JavaScript and JSX, Python. Each comes with a
+Rust, Go, TypeScript and TSX, JavaScript and JSX, Python; Markdown for
+documents. Each comes with a
 sample project and the graph it must give, in `loomgraph/tests/samples/`.
 The goal is every language [Graphify](https://github.com/Graphify-Labs/graphify)
 reads. A language is a tree-sitter grammar and a query; see

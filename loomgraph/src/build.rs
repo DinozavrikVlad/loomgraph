@@ -1,11 +1,13 @@
 //! Builds the graph of a folder: walks it, parses every file it has a
-//! grammar for, and resolves names across files.
+//! grammar for and every Markdown document, and resolves names and links
+//! across files.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use rayon::prelude::*;
 
+use crate::doc;
 use crate::extract::{FileFacts, extract};
 use crate::graph::{FORMAT, Graph};
 use crate::lang::Lang;
@@ -81,8 +83,9 @@ pub fn build(root: &Path) -> Result<(Graph, Summary), String> {
                 .rsplit('/')
                 .next()
                 .is_some_and(|n| n == "Cargo.toml" || n == "go.mod");
+            let markdown = doc::is_markdown(path);
             let small = std::fs::metadata(&full).is_ok_and(|m| m.len() <= MAX_PARSE);
-            let text = if (lang.is_some() || manifest) && small {
+            let text = if (lang.is_some() || manifest || markdown) && small {
                 std::fs::read_to_string(&full).ok()
             } else {
                 None
@@ -91,11 +94,16 @@ pub fn build(root: &Path) -> Result<(Graph, Summary), String> {
                 (Some(lang), Some(text)) => extract(lang, text),
                 _ => FileFacts::default(),
             };
-            let skipped = lang.is_some() && text.is_none();
+            let doc = match &text {
+                Some(text) if markdown => Some(doc::read(text)),
+                _ => None,
+            };
+            let skipped = (lang.is_some() || markdown) && text.is_none();
             let source = Source {
                 path: path.clone(),
                 lang: if skipped { None } else { lang },
                 facts,
+                doc,
             };
             (source, text.filter(|_| manifest), skipped)
         })
@@ -111,6 +119,8 @@ pub fn build(root: &Path) -> Result<(Graph, Summary), String> {
             summary.skipped.push(source.path.clone());
         } else if let Some(lang) = source.lang {
             *summary.parsed.entry(lang.name()).or_default() += 1;
+        } else if source.doc.is_some() {
+            *summary.parsed.entry("markdown").or_default() += 1;
         }
         if let Some(text) = manifest {
             manifests.insert(source.path.clone(), text);

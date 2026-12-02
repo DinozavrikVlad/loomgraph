@@ -77,6 +77,34 @@ fn python() {
     check("python");
 }
 
+/// Headings nest by level; a link points to a heading when its anchor
+/// names one, else to the file.
+#[test]
+fn markdown() {
+    check("markdown");
+}
+
+#[test]
+fn a_query_finds_a_heading() {
+    let (graph, _) = build(&samples().join("markdown")).expect("the sample builds");
+    let answer = query(&graph, "how to install and set up", Options::default());
+    let first = answer.found.first().map(|&i| graph.nodes[i].id.as_str());
+    assert_eq!(first, Some("docs/guide.md#install--setup"));
+}
+
+#[test]
+fn code_ranks_above_a_heading_with_the_same_word() {
+    let (graph, _) = build(&samples().join("markdown")).expect("the sample builds");
+    let answer = query(&graph, "run", Options::default());
+    let first: Vec<&str> = answer
+        .found
+        .iter()
+        .take(2)
+        .map(|&i| graph.nodes[i].id.as_str())
+        .collect();
+    assert_eq!(first, ["src/lib.rs::run", "docs/README.md#run-the-sample"]);
+}
+
 /// A call is linked only to a definition in its own language: a Rust
 /// `tx.commit()` never lands on a Go method, wherever it sits.
 #[test]
@@ -86,7 +114,14 @@ fn mixed() {
 
 #[test]
 fn the_same_files_give_the_same_bytes() {
-    for lang in ["rust", "go", "typescript", "javascript", "python"] {
+    for lang in [
+        "rust",
+        "go",
+        "typescript",
+        "javascript",
+        "python",
+        "markdown",
+    ] {
         let root = samples().join(lang);
         let (a, _) = build(&root).expect("the sample builds");
         let (b, _) = build(&root).expect("the sample builds");

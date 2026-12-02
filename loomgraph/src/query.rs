@@ -37,6 +37,9 @@ const STOPWORDS: &[&str] = &[
     "what", "when", "where", "which", "who", "why", "with",
 ];
 
+/// Russian, for questions asked of Russian documents: one word a line.
+const STOPWORDS_RU: &str = include_str!("stopwords-ru.txt");
+
 /// The lower-case words of an identifier or a path: `SellerClient`,
 /// `seller_client` and `seller-client.ts` all give `seller`, `client`.
 #[must_use]
@@ -88,13 +91,16 @@ struct Fields {
     path: Vec<String>,
     test: bool,
     /// A file named like the question is a broader answer than a
-    /// definition named like it, so it ranks just below on a tie.
+    /// definition named like it, so it ranks just below on a tie. A heading
+    /// is prose and shares the question's plain words, so it ranks well
+    /// below code: at 1.0 headings pushed the code a question asked about
+    /// out of the answer (measured on 22 questions, 3 of them lost).
     weight: f64,
 }
 
 fn fields(node: &Node) -> Fields {
     let (owner, name) = match node.kind.as_str() {
-        "file" | "package" | "module" => ("", node.label.as_str()),
+        "file" | "package" | "module" | "section" => ("", node.label.as_str()),
         _ => node.label.rsplit_once("::").unwrap_or(("", &node.label)),
     };
     let name = name
@@ -113,7 +119,11 @@ fn fields(node: &Node) -> Fields {
         owner: words(owner),
         path: words(path),
         test: is_test(path),
-        weight: if node.kind == "file" { 0.9 } else { 1.0 },
+        weight: match node.kind.as_str() {
+            "file" => 0.9,
+            "section" => 0.3,
+            _ => 1.0,
+        },
     }
 }
 
@@ -130,9 +140,23 @@ fn is_test(path: &str) -> bool {
 
 /// Two words are the same name when they are equal or one is the other
 /// with an ending: `requisite` and `requisites`, `store` and `storage` don't.
+/// A Russian word changes its ending rather than adding one, so two
+/// non-ASCII words also match when they differ only in the last two letters:
+/// `сессию` and `сессии`.
 fn close(a: &str, b: &str) -> bool {
     let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
-    short.len() >= 4 && long.starts_with(short) && long.len() - short.len() <= 3
+    if short.len() >= 4 && long.starts_with(short) && long.len() - short.len() <= 3 {
+        return true;
+    }
+    if short.is_ascii() || long.is_ascii() {
+        return false;
+    }
+    let stem = short
+        .chars()
+        .zip(long.chars())
+        .take_while(|(x, y)| x == y)
+        .count();
+    stem >= 4 && short.chars().count() - stem <= 2 && long.chars().count() - stem <= 2
 }
 
 #[derive(Debug, Serialize)]
@@ -171,7 +195,11 @@ fn score(graph: &Graph, question: &str) -> Scored {
     let mut terms: Vec<String> = vec![];
     for w in &asked {
         for t in words(w) {
-            if t.chars().count() >= 2 && !STOPWORDS.contains(&t.as_str()) && !terms.contains(&t) {
+            if t.chars().count() >= 2
+                && !STOPWORDS.contains(&t.as_str())
+                && !STOPWORDS_RU.lines().any(|w| w == t)
+                && !terms.contains(&t)
+            {
                 terms.push(t);
             }
         }
@@ -485,5 +513,8 @@ mod tests {
         assert!(close("requisite", "requisites"));
         assert!(!close("store", "storage"));
         assert!(!close("go", "gone"));
+        assert!(close("сессию", "сессии"));
+        assert!(close("проекты", "проектов"));
+        assert!(!close("решает", "решение"));
     }
 }

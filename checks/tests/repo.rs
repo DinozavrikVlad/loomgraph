@@ -6,12 +6,24 @@
 use std::path::Path;
 use std::process::Command;
 
-/// The only files written in Russian.
-const RUSSIAN: &[&str] = &["README.ru.md"];
+/// The only files written in Russian: the Russian README, and the words a
+/// Russian question is searched without.
+const RUSSIAN: &[&str] = &["README.ru.md", "loomgraph/src/stopwords-ru.txt"];
 
 /// Cyrillic that belongs where it is: `(file, text)`. The link to the
-/// Russian README.
-const CYRILLIC_DATA: &[(&str, &str)] = &[("README.md", "Русский")];
+/// Russian README, and Russian words the tests of word matching and
+/// anchors take as examples.
+const CYRILLIC_DATA: &[(&str, &str)] = &[
+    ("README.md", "Русский"),
+    ("loomgraph/src/query.rs", "сессию"),
+    ("loomgraph/src/query.rs", "сессии"),
+    ("loomgraph/src/query.rs", "проекты"),
+    ("loomgraph/src/query.rs", "проектов"),
+    ("loomgraph/src/query.rs", "решает"),
+    ("loomgraph/src/query.rs", "решение"),
+    ("loomgraph/src/doc.rs", "Что берём и что нет"),
+    ("loomgraph/src/doc.rs", "что-берём-и-что-нет"),
+];
 
 /// Home folders the examples and the test data are allowed to name.
 const SAMPLE_USERS: &[&str] = &["ana", "you", "user", "runner"];

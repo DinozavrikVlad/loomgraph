@@ -5,7 +5,8 @@ Notable changes, newest first.
 ## Unreleased
 
 - `loomgraph build`: the graph of a folder from tree-sitter parsing, for
-  Rust, Go, TypeScript, JavaScript and Python.
+  Rust, Go, TypeScript, JavaScript and Python, and of Markdown documents:
+  their headings and links.
 - `loomgraph query`: the part of the graph that answers a question.
 - `loomgraph explain`: a node and every edge it has, grouped by kind.
 - `loomgraph path`: the shortest chain of edges between two nodes.

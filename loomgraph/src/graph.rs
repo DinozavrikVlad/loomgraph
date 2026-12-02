@@ -12,13 +12,16 @@ pub const FORMAT: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Node {
-    /// A file's path from the root, a definition's `path::Owner::name`, a Go
-    /// package's directory with a trailing `/`, or `module:<lang>:<name>`
-    /// for something imported from outside the tree.
+    /// A file's path from the root, a definition's `path::Owner::name`, a
+    /// heading's `path#anchor`, a Go package's directory with a trailing
+    /// `/`, or `module:<lang>:<name>` for something imported from outside
+    /// the tree.
     pub id: String,
-    /// The name as an agent would type it: `Store::save`, `main.rs`.
+    /// The name as an agent would type it: `Store::save`, `main.rs`; a
+    /// heading's text.
     pub label: String,
-    /// `file`, `package`, `module` or a definition's kind.
+    /// `file`, `package`, `module`, `section` (a heading) or a definition's
+    /// kind.
     pub kind: String,
     /// The file the node is defined in; empty for a module from outside.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -32,7 +35,8 @@ pub struct Node {
 pub struct Edge {
     pub source: String,
     pub target: String,
-    /// `contains`, `calls`, `imports`, `implements` or `inherits`.
+    /// `contains`, `calls`, `imports`, `implements`, `inherits`,
+    /// `references` (a read of a constant) or `links` (a document's link).
     pub relation: String,
     /// Where the edge was read; empty for a package's `contains`.
     #[serde(default, skip_serializing_if = "String::is_empty")]

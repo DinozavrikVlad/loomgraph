@@ -171,3 +171,46 @@ fn a_path_never_passes_through_an_outside_module() {
         "{steps:#?}"
     );
 }
+
+/// A heading is found by its text, in any case, or by its file and anchor,
+/// and `explain` shows the links to it.
+#[test]
+fn a_heading_is_found_and_explained() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/samples/markdown");
+    let graph = build(&root).expect("the sample builds").0;
+    for name in [
+        "Install & setup",
+        "install & SETUP",
+        "guide.md#install--setup",
+    ] {
+        assert_eq!(
+            id(&graph, &find(&graph, name)),
+            "docs/guide.md#install--setup",
+            "{name}"
+        );
+    }
+    let Found::One(at) = find(&graph, "Install & setup") else {
+        unreachable!("found above");
+    };
+    let groups: Vec<(String, Vec<&str>)> = explain(&graph, at)
+        .into_iter()
+        .map(|(title, links)| {
+            let ids = links
+                .iter()
+                .map(|l| graph.nodes[l.other].id.as_str())
+                .collect();
+            (title, ids)
+        })
+        .collect();
+    assert_eq!(
+        groups,
+        [
+            ("Contained in".to_owned(), vec!["docs/guide.md#guide"]),
+            (
+                "Links to".to_owned(),
+                vec!["docs/guide.md", "docs/my notes.md"]
+            ),
+            ("Linked from".to_owned(), vec!["README.md"]),
+        ]
+    );
+}
