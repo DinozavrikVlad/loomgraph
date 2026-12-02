@@ -17,6 +17,8 @@ node module src/store.rs::tests L24
 node function src/store.rs::tests::saves L28
 node file src/util.rs
 node function src/util.rs::clean L1
+node file tests/smoke.rs
+node function tests/smoke.rs::opens L2
 edge contains src/lib.rs -> src/lib.rs::LIMIT
 edge contains src/lib.rs -> src/lib.rs::Named
 edge contains src/lib.rs -> src/lib.rs::both
@@ -42,3 +44,6 @@ edge contains src/store.rs::tests -> src/store.rs::tests::saves
 edge calls src/store.rs::tests::saves -> src/store.rs::Store::new
 edge calls src/store.rs::tests::saves -> src/store.rs::Store::save
 edge contains src/util.rs -> src/util.rs::clean
+edge contains tests/smoke.rs -> tests/smoke.rs::opens
+edge calls tests/smoke.rs::opens -> src/lib.rs::open
+edge calls tests/smoke.rs::opens -> src/util.rs::clean
