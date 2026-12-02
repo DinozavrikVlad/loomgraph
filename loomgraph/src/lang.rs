@@ -20,10 +20,12 @@ pub enum Lang {
     Kotlin,
     Swift,
     PowerShell,
+    /// The scripts of a `package.json`.
+    Npm,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 15] = [
+    pub const ALL: [Lang; 16] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -39,11 +41,15 @@ impl Lang {
         Lang::Kotlin,
         Lang::Swift,
         Lang::PowerShell,
+        Lang::Npm,
     ];
 
     /// The language of a file, by its extension.
     #[must_use]
     pub fn of(path: &str) -> Option<Lang> {
+        if path.rsplit('/').next() == Some("package.json") {
+            return Some(Lang::Npm);
+        }
         let ext = path.rsplit_once('.')?.1;
         Some(match ext {
             "rs" => Lang::Rust,
@@ -113,6 +119,7 @@ impl Lang {
             Lang::Kotlin => "kotlin",
             Lang::Swift => "swift",
             Lang::PowerShell => "powershell",
+            Lang::Npm => "npm",
         }
     }
 
@@ -133,6 +140,7 @@ impl Lang {
             Lang::Kotlin => tree_sitter_kotlin_ng::LANGUAGE.into(),
             Lang::Swift => tree_sitter_swift::LANGUAGE.into(),
             Lang::PowerShell => tree_sitter_powershell::LANGUAGE.into(),
+            Lang::Npm => tree_sitter_json::LANGUAGE.into(),
         }
     }
 
@@ -156,6 +164,7 @@ impl Lang {
             Lang::Kotlin => include_str!("../queries/kotlin.scm").to_owned(),
             Lang::Swift => include_str!("../queries/swift.scm").to_owned(),
             Lang::PowerShell => include_str!("../queries/powershell.scm").to_owned(),
+            Lang::Npm => include_str!("../queries/npm.scm").to_owned(),
         }
     }
 

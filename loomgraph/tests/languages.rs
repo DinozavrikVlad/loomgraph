@@ -129,6 +129,13 @@ fn powershell() {
     check("powershell");
 }
 
+/// Each script of `package.json` is a node: it runs the files it names and
+/// calls the scripts it runs with `npm run`.
+#[test]
+fn npm() {
+    check("npm");
+}
+
 /// Headings nest by level; a link points to a heading when its anchor
 /// names one, else to the file.
 #[test]

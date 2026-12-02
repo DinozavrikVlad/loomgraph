@@ -50,6 +50,8 @@ struct Binding {
     module_decl: bool,
     /// A script the file runs: its definitions stay out of reach.
     run: bool,
+    /// For a run, the definition of the file it is run from.
+    from: Option<usize>,
 }
 
 struct DefRef {
@@ -278,11 +280,16 @@ impl<'a> Resolver<'a> {
                     }
                     Target::Nowhere => continue,
                 };
-                if target == s.path || !seen.insert(target.clone()) {
+                // A run from inside a definition starts at it.
+                let source = b
+                    .from
+                    .and_then(|d| self.local[fi].get(&s.facts.defs[d].qualified()))
+                    .map_or_else(|| s.path.clone(), |&at| self.defs[at].id.clone());
+                if target == s.path || !seen.insert((source.clone(), target.clone())) {
                     continue;
                 }
                 edges.push(Edge {
-                    source: s.path.clone(),
+                    source,
                     target,
                     relation: if b.module_decl {
                         "contains"
@@ -802,7 +809,7 @@ impl<'a> Resolver<'a> {
                 vec![self.ecma_import(&s.path, i)]
             }
             Some(Lang::Python) => vec![self.python_import(&s.path, i)],
-            Some(Lang::Bash | Lang::PowerShell) => vec![self.bash_import(&s.path, i)],
+            Some(Lang::Bash | Lang::PowerShell | Lang::Npm) => vec![self.bash_import(&s.path, i)],
             Some(Lang::Dart) => vec![self.dart_import(&s.path, i)],
             Some(Lang::C | Lang::Cpp) => vec![self.c_include(&s.path, i)],
             Some(Lang::Kotlin) => vec![self.kotlin_import(i)],
@@ -816,6 +823,7 @@ impl<'a> Resolver<'a> {
             b.line = i.line;
             b.module_decl = i.module_decl;
             b.run = i.run;
+            b.from = i.from;
         }
         found
     }

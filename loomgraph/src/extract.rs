@@ -18,6 +18,8 @@ pub enum DefKind {
     Module,
     Macro,
     Constant,
+    /// A script of `package.json`.
+    Script,
 }
 
 impl DefKind {
@@ -30,6 +32,7 @@ impl DefKind {
             "module" => DefKind::Module,
             "macro" => DefKind::Macro,
             "constant" => DefKind::Constant,
+            "script" => DefKind::Script,
             _ => return None,
         })
     }
@@ -44,6 +47,7 @@ impl DefKind {
             DefKind::Module => "module",
             DefKind::Macro => "macro",
             DefKind::Constant => "constant",
+            DefKind::Script => "script",
         }
     }
 
@@ -53,7 +57,7 @@ impl DefKind {
     pub fn callable(self) -> bool {
         matches!(
             self,
-            DefKind::Function | DefKind::Method | DefKind::Type | DefKind::Macro
+            DefKind::Function | DefKind::Method | DefKind::Type | DefKind::Macro | DefKind::Script
         )
     }
 
@@ -136,6 +140,8 @@ pub struct Import {
     pub module_decl: bool,
     /// A shell script run as a program: nothing it defines is visible here.
     pub run: bool,
+    /// For a run, the definition it is run from, as an index into `defs`.
+    pub from: Option<usize>,
     /// How many inline module definitions the import sits in.
     pub nesting: u32,
     pub line: u32,
@@ -179,6 +185,9 @@ pub fn extract(lang: Lang, source: &str) -> FileFacts {
         return facts;
     }
     let mut facts = parse(lang, source);
+    if lang == Lang::Npm {
+        npm_scripts(source, &mut facts);
+    }
     if lang == Lang::Sql {
         for d in &mut facts.defs {
             d.name = sql_name(&d.name);
@@ -188,6 +197,65 @@ pub fn extract(lang: Lang, source: &str) -> FileFacts {
         }
     }
     facts
+}
+
+/// What each script of a `package.json` runs: `npm run other` is a call,
+/// a file it names (`node scripts/check.mjs`) is a run.
+fn npm_scripts(source: &str, facts: &mut FileFacts) {
+    const CODE: [&str; 10] = [
+        "js", "mjs", "cjs", "ts", "mts", "cts", "sh", "py", "ps1", "bash",
+    ];
+    let Ok(json) = serde_json::from_str::<serde_json::Value>(source) else {
+        return;
+    };
+    let Some(scripts) = json.get("scripts").and_then(|s| s.as_object()) else {
+        return;
+    };
+    for (di, def) in facts.defs.iter().enumerate() {
+        let Some(command) = scripts.get(&def.name).and_then(|c| c.as_str()) else {
+            continue;
+        };
+        let words: Vec<&str> = command
+            .split(|c: char| c.is_whitespace() || matches!(c, ';' | '|' | '&'))
+            .map(|w| w.trim_matches(['"', '\'']))
+            .filter(|w| !w.is_empty())
+            .collect();
+        for (i, word) in words.iter().enumerate() {
+            let next = |k: usize| words.get(i + k).copied().unwrap_or_default();
+            let called = match (*word, next(1)) {
+                ("npm" | "pnpm" | "yarn" | "bun", "run" | "run-script") => Some(next(2)),
+                ("npm", "test" | "t") => Some("test"),
+                ("npm", n @ ("start" | "stop" | "restart")) => Some(n),
+                _ => None,
+            };
+            if let Some(name) = called.filter(|n| !n.is_empty() && !n.starts_with('-')) {
+                facts.calls.push(Call {
+                    name: name.to_owned(),
+                    owner: None,
+                    qualifier: None,
+                    member: false,
+                    from: Some(di),
+                    nesting: 0,
+                    line: def.line,
+                });
+            }
+            let file = word.rsplit_once('.').is_some_and(|(stem, ext)| {
+                CODE.contains(&ext) && !stem.is_empty() && !word.starts_with('-')
+            });
+            if file && !word.contains(['$', '*']) {
+                facts.imports.push(Import {
+                    path: (*word).to_owned(),
+                    alias: None,
+                    item: None,
+                    module_decl: false,
+                    run: true,
+                    from: Some(di),
+                    nesting: 0,
+                    line: def.line,
+                });
+            }
+        }
+    }
 }
 
 /// `"Users"` → `Users`, `Users` → `users`: an unquoted SQL name is folded
@@ -405,12 +473,22 @@ fn uses(hits: &[Hit], spans: &[Span], out: &mut FileFacts) {
             "import" | "import.mod" | "import.run" => {
                 let Some(path) = c.get("path") else { continue };
                 let (start, end) = (hit.node.start_byte(), hit.node.end_byte());
+                let from = (hit.category == "import.run")
+                    .then(|| {
+                        spans
+                            .iter()
+                            .rev()
+                            .find(|s| s.def.is_some() && s.start <= start && end <= s.end)
+                            .and_then(|s| s.def)
+                    })
+                    .flatten();
                 out.imports.push(Import {
                     path: path.trim_matches(['"', '\'', '`']).to_owned(),
                     alias: c.get("alias").cloned(),
                     item: c.get("item").cloned(),
                     module_decl: hit.category == "import.mod",
                     run: hit.category == "import.run",
+                    from,
                     nesting: nesting(spans, &out.defs, start, end),
                     line,
                 });

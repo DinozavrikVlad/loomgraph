@@ -73,8 +73,8 @@ bytes in `graph.json`.
 ## Languages
 
 Rust, Go, TypeScript and TSX, JavaScript and JSX, Python, Dart, C and C++,
-Kotlin, Swift, Bash, PowerShell, Astro, SQL; Markdown for documents. Each
-comes with a sample project and the graph it must give, in `loomgraph/tests/samples/`.
+Kotlin, Swift, Bash, PowerShell, Astro, SQL, the scripts of `package.json`;
+Markdown for documents. Each comes with a sample project and the graph it must give, in `loomgraph/tests/samples/`.
 The goal is every language [Graphify](https://github.com/Graphify-Labs/graphify)
 reads. A language is a tree-sitter grammar and a query; see
 `loomgraph/queries/README.md`.

@@ -1,0 +1,20 @@
+node file package.json
+node script package.json::build L4
+node script package.json::check:tasks L5
+node script package.json::lint L6
+node script package.json::test L7
+node file scripts/check-tasks.mjs
+node function scripts/check-tasks.mjs::check L1
+node file scripts/lint.ts
+node function scripts/lint.ts::lint L1
+edge contains package.json -> package.json::build
+edge contains package.json -> package.json::check:tasks
+edge contains package.json -> package.json::lint
+edge contains package.json -> package.json::test
+edge runs package.json::check:tasks -> scripts/check-tasks.mjs
+edge runs package.json::lint -> scripts/lint.ts
+edge calls package.json::test -> package.json::check:tasks
+edge calls package.json::test -> package.json::lint
+edge calls scripts/check-tasks.mjs -> scripts/check-tasks.mjs::check
+edge contains scripts/check-tasks.mjs -> scripts/check-tasks.mjs::check
+edge contains scripts/lint.ts -> scripts/lint.ts::lint
