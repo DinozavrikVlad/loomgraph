@@ -805,6 +805,11 @@ impl<'a> Resolver<'a> {
             Some(Lang::Bash) => vec![self.bash_import(&s.path, i)],
             Some(Lang::Dart) => vec![self.dart_import(&s.path, i)],
             Some(Lang::C | Lang::Cpp) => vec![self.c_include(&s.path, i)],
+            Some(Lang::Kotlin) => vec![self.kotlin_import(i)],
+            Some(Lang::Swift) => vec![Binding {
+                target: Target::External(format!("module:swift:{}", i.path)),
+                ..Binding::default()
+            }],
             Some(Lang::Sql) | None => vec![],
         };
         for b in &mut found {
@@ -870,6 +875,53 @@ impl<'a> Resolver<'a> {
         };
         Binding {
             alias: i.alias.clone(),
+            target,
+            ..Binding::default()
+        }
+    }
+
+    // Kotlin
+
+    /// `import a.b.Name`: the file `a/b/Name.kt` if the tree has exactly
+    /// one, as the usual layout puts it; else the one Kotlin file that
+    /// defines `Name` at its top; else a library outside.
+    fn kotlin_import(&self, i: &Import) -> Binding {
+        let spec = i.path.trim_end_matches(".*");
+        let tail = format!("/{}.kt", spec.replace('.', "/"));
+        let by_path: Vec<String> = self
+            .by_path
+            .keys()
+            .filter(|p| p.ends_with(&tail))
+            .map(|p| (*p).to_owned())
+            .collect();
+        let name = spec.rsplit('.').next().unwrap_or(spec);
+        let by_name: Vec<String> = self
+            .by_name
+            .get(name)
+            .into_iter()
+            .flatten()
+            .filter(|&&c| {
+                self.sources[self.defs[c].file].lang == Some(Lang::Kotlin)
+                    && self.def(c).owners.is_empty()
+            })
+            .map(|&c| self.sources[self.defs[c].file].path.clone())
+            .collect();
+        let target = if let [one] = by_path.as_slice() {
+            Target::File(one.clone())
+        } else if let [one] = by_name.as_slice() {
+            Target::File(one.clone())
+        } else {
+            let mut parts = spec.split('.');
+            let first = parts.next().unwrap_or(spec);
+            let module = match (first, parts.next()) {
+                ("com" | "org" | "io" | "net" | "dev" | "me", Some(second)) => {
+                    format!("{first}.{second}")
+                }
+                _ => first.to_owned(),
+            };
+            Target::External(format!("module:kotlin:{module}"))
+        };
+        Binding {
             target,
             ..Binding::default()
         }

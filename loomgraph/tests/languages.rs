@@ -111,6 +111,17 @@ fn cpp() {
     check("cpp");
 }
 
+#[test]
+fn kotlin() {
+    check("kotlin");
+}
+
+/// An extension adds methods to the type it names.
+#[test]
+fn swift() {
+    check("swift");
+}
+
 /// Headings nest by level; a link points to a heading when its anchor
 /// names one, else to the file.
 #[test]

@@ -17,10 +17,12 @@ pub enum Lang {
     Dart,
     C,
     Cpp,
+    Kotlin,
+    Swift,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 12] = [
+    pub const ALL: [Lang; 14] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -33,6 +35,8 @@ impl Lang {
         Lang::Dart,
         Lang::C,
         Lang::Cpp,
+        Lang::Kotlin,
+        Lang::Swift,
     ];
 
     /// The language of a file, by its extension.
@@ -51,6 +55,8 @@ impl Lang {
             "sql" => Lang::Sql,
             "dart" => Lang::Dart,
             "c" => Lang::C,
+            "kt" | "kts" => Lang::Kotlin,
+            "swift" => Lang::Swift,
             // A header can be either; C++ reads C.
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" => Lang::Cpp,
             _ => return None,
@@ -77,7 +83,7 @@ impl Lang {
     /// same type, without `this.`.
     #[must_use]
     pub fn implicit_this(self) -> bool {
-        matches!(self, Lang::Dart | Lang::Cpp)
+        matches!(self, Lang::Dart | Lang::Cpp | Lang::Kotlin | Lang::Swift)
     }
 
     #[must_use]
@@ -94,6 +100,8 @@ impl Lang {
             Lang::Dart => "dart",
             Lang::C => "c",
             Lang::Cpp => "cpp",
+            Lang::Kotlin => "kotlin",
+            Lang::Swift => "swift",
         }
     }
 
@@ -111,6 +119,8 @@ impl Lang {
             Lang::Dart => tree_sitter_dart::LANGUAGE.into(),
             Lang::C => tree_sitter_c::LANGUAGE.into(),
             Lang::Cpp => tree_sitter_cpp::LANGUAGE.into(),
+            Lang::Kotlin => tree_sitter_kotlin_ng::LANGUAGE.into(),
+            Lang::Swift => tree_sitter_swift::LANGUAGE.into(),
         }
     }
 
@@ -131,6 +141,8 @@ impl Lang {
             Lang::Dart => include_str!("../queries/dart.scm").to_owned(),
             Lang::C => C.to_owned(),
             Lang::Cpp => [C, include_str!("../queries/cpp.scm")].concat(),
+            Lang::Kotlin => include_str!("../queries/kotlin.scm").to_owned(),
+            Lang::Swift => include_str!("../queries/swift.scm").to_owned(),
         }
     }
 

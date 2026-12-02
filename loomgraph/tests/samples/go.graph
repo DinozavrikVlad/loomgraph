@@ -21,6 +21,7 @@ edge imports main.go -> store/
 edge calls main.go::main -> main.go::helper
 edge calls main.go::main -> store/store.go::New
 edge calls main.go::main -> store/store.go::Store::Save
+edge references main.go::main -> store/store.go::Max
 edge contains store/ -> store/store.go
 edge contains store/ -> store/write.go
 edge contains store/store.go -> store/store.go::Max
@@ -31,4 +32,3 @@ edge calls store/store.go::New -> store/store.go::Store
 edge contains store/store.go::Store -> store/store.go::Store::Save
 edge contains store/store.go::Store -> store/write.go::Store::write
 edge calls store/store.go::Store::Save -> store/write.go::Store::write
-edge references main.go::main -> store/store.go::Max
