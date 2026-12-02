@@ -20,6 +20,8 @@ impl Store {
     }
 }
 
+pub fn wipe() {}
+
 #[cfg(test)]
 mod tests {
     use super::Store;

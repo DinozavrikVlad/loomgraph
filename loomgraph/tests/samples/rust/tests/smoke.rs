@@ -8,6 +8,12 @@ fn opens() {
 }
 
 #[test]
+fn reexports() {
+    sample::clean("b");
+    sample::wipe();
+}
+
+#[test]
 fn limits() {
     let _ = LIMIT + 1;
 }
