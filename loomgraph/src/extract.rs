@@ -661,7 +661,13 @@ fn definitions(lang: Lang, hits: &[Hit], out: &mut FileFacts, source: &[u8]) -> 
         let Some(name) = hit.captures.get("name") else {
             continue;
         };
-        let (start, end) = (hit.node.start_byte(), hit.node.end_byte());
+        // A Python decorator's calls belong to what it decorates.
+        let start = hit
+            .node
+            .parent()
+            .filter(|p| p.kind() == "decorated_definition")
+            .map_or(hit.node.start_byte(), |p| p.start_byte());
+        let end = hit.node.end_byte();
         let parent = spans
             .iter()
             .rev()
