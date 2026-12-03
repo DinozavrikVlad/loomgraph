@@ -3,16 +3,24 @@ node package namespace:csharp:App.Util
 node file src/App/Core/Base.cs
 node type src/App/Core/Base.cs::Base L3
 node method src/App/Core/Base.cs::Base::Log L7
-node interface src/App/Core/Base.cs::INamed L18
-node interface src/App/Core/Base.cs::IPlugin L13
+node type src/App/Core/Base.cs::Clock L14
+node method src/App/Core/Base.cs::Clock::Tick L16
+node interface src/App/Core/Base.cs::INamed L24
+node interface src/App/Core/Base.cs::IPlugin L19
 node file src/App/Core/Runner.cs
+node type src/App/Core/Runner.cs::Clock L50
+node method src/App/Core/Runner.cs::Clock::Reset L52
 node type src/App/Core/Runner.cs::Runner L8
-node type src/App/Core/Runner.cs::Runner::Helper L24
-node method src/App/Core/Runner.cs::Runner::Helper::Help L26
-node method src/App/Core/Runner.cs::Runner::Name L18
-node method src/App/Core/Runner.cs::Runner::Run L10
-node method src/App/Core/Runner.cs::Runner::Start L20
-node method src/App/Core/Runner.cs::Runner::Stop L22
+node method src/App/Core/Runner.cs::Runner::Assist L26
+node method src/App/Core/Runner.cs::Runner::AssistField L32
+node method src/App/Core/Runner.cs::Runner::Halt L36
+node type src/App/Core/Runner.cs::Runner::Helper L44
+node method src/App/Core/Runner.cs::Runner::Helper::Help L46
+node method src/App/Core/Runner.cs::Runner::Name L22
+node method src/App/Core/Runner.cs::Runner::Run L14
+node method src/App/Core/Runner.cs::Runner::Start L24
+node method src/App/Core/Runner.cs::Runner::Stop L42
+node method src/App/Core/Runner.cs::Runner::Wait L34
 node file src/App/Util/Strings.cs
 node type src/App/Util/Strings.cs::Strings L3
 node constant src/App/Util/Strings.cs::Strings::Max L5
@@ -20,20 +28,31 @@ node method src/App/Util/Strings.cs::Strings::Trim L9
 node method src/App/Util/Strings.cs::Strings::Upper L7
 edge contains namespace:csharp:App.Util -> src/App/Util/Strings.cs
 edge contains src/App/Core/Base.cs -> src/App/Core/Base.cs::Base
+edge contains src/App/Core/Base.cs -> src/App/Core/Base.cs::Clock
 edge contains src/App/Core/Base.cs -> src/App/Core/Base.cs::INamed
 edge contains src/App/Core/Base.cs -> src/App/Core/Base.cs::IPlugin
 edge contains src/App/Core/Base.cs::Base -> src/App/Core/Base.cs::Base::Log
+edge contains src/App/Core/Base.cs::Clock -> src/App/Core/Base.cs::Clock::Tick
 edge implements src/App/Core/Base.cs::IPlugin -> src/App/Core/Base.cs::INamed
+edge contains src/App/Core/Runner.cs -> src/App/Core/Runner.cs::Clock
 edge contains src/App/Core/Runner.cs -> src/App/Core/Runner.cs::Runner
 edge imports src/App/Core/Runner.cs -> module:csharp:Serilog
 edge imports src/App/Core/Runner.cs -> namespace:csharp:App.Util
+edge contains src/App/Core/Runner.cs::Clock -> src/App/Core/Runner.cs::Clock::Reset
+edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Assist
+edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::AssistField
+edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Halt
 edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Helper
 edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Name
 edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Run
 edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Start
 edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Stop
+edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Wait
 edge implements src/App/Core/Runner.cs::Runner -> src/App/Core/Base.cs::IPlugin
 edge inherits src/App/Core/Runner.cs::Runner -> src/App/Core/Base.cs::Base
+edge calls src/App/Core/Runner.cs::Runner::Assist -> src/App/Core/Runner.cs::Runner::Helper
+edge calls src/App/Core/Runner.cs::Runner::Assist -> src/App/Core/Runner.cs::Runner::Helper::Help
+edge calls src/App/Core/Runner.cs::Runner::AssistField -> src/App/Core/Runner.cs::Runner::Helper::Help
 edge contains src/App/Core/Runner.cs::Runner::Helper -> src/App/Core/Runner.cs::Runner::Helper::Help
 edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Base.cs::Base::Log
 edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Helper
@@ -43,6 +62,7 @@ edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner
 edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Util/Strings.cs::Strings::Trim
 edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Util/Strings.cs::Strings::Upper
 edge references src/App/Core/Runner.cs::Runner::Run -> src/App/Util/Strings.cs::Strings::Max
+edge calls src/App/Core/Runner.cs::Runner::Wait -> src/App/Core/Base.cs::Clock::Tick
 edge contains src/App/Util/Strings.cs -> src/App/Util/Strings.cs::Strings
 edge contains src/App/Util/Strings.cs::Strings -> src/App/Util/Strings.cs::Strings::Max
 edge contains src/App/Util/Strings.cs::Strings -> src/App/Util/Strings.cs::Strings::Trim

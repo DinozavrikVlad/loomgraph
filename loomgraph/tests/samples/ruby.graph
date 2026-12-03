@@ -8,13 +8,17 @@ node type lib/app/logging.rb::App::Logging L2
 node method lib/app/logging.rb::App::Logging::log L3
 node file lib/app/runner.rb
 node type lib/app/runner.rb::App L6
-node type lib/app/runner.rb::App::Helper L28
-node method lib/app/runner.rb::App::Helper::help L29
+node type lib/app/runner.rb::App::Helper L46
+node method lib/app/runner.rb::App::Helper::help L47
 node type lib/app/runner.rb::App::Runner L7
-node method lib/app/runner.rb::App::Runner::run L10
-node method lib/app/runner.rb::App::Runner::shared L17
-node method lib/app/runner.rb::App::Runner::start L23
-node method lib/app/runner.rb::App::Runner::stop L25
+node method lib/app/runner.rb::App::Runner::assist L21
+node method lib/app/runner.rb::App::Runner::assist_field L26
+node method lib/app/runner.rb::App::Runner::initialize L10
+node method lib/app/runner.rb::App::Runner::report L30
+node method lib/app/runner.rb::App::Runner::run L14
+node method lib/app/runner.rb::App::Runner::shared L35
+node method lib/app/runner.rb::App::Runner::start L41
+node method lib/app/runner.rb::App::Runner::stop L43
 node file lib/app/util/strings.rb
 node type lib/app/util/strings.rb::App L1
 node type lib/app/util/strings.rb::App::Util L2
@@ -36,12 +40,20 @@ edge imports lib/app/runner.rb -> module:ruby:json
 edge contains lib/app/runner.rb::App -> lib/app/runner.rb::App::Helper
 edge contains lib/app/runner.rb::App -> lib/app/runner.rb::App::Runner
 edge contains lib/app/runner.rb::App::Helper -> lib/app/runner.rb::App::Helper::help
+edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::assist
+edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::assist_field
+edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::initialize
+edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::report
 edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::run
 edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::shared
 edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::start
 edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::stop
 edge inherits lib/app/runner.rb::App::Runner -> lib/app/base.rb::App::Base
 edge inherits lib/app/runner.rb::App::Runner -> lib/app/logging.rb::App::Logging
+edge calls lib/app/runner.rb::App::Runner::assist -> lib/app/runner.rb::App::Helper
+edge calls lib/app/runner.rb::App::Runner::assist -> lib/app/runner.rb::App::Helper::help
+edge calls lib/app/runner.rb::App::Runner::assist_field -> lib/app/runner.rb::App::Helper::help
+edge calls lib/app/runner.rb::App::Runner::initialize -> lib/app/runner.rb::App::Helper
 edge calls lib/app/runner.rb::App::Runner::run -> lib/app/logging.rb::App::Logging::log
 edge calls lib/app/runner.rb::App::Runner::run -> lib/app/runner.rb::App::Helper
 edge calls lib/app/runner.rb::App::Runner::run -> lib/app/runner.rb::App::Helper::help

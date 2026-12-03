@@ -5,13 +5,16 @@ node method src/Core/Base.php::Base::log L9
 node interface src/Core/Base.php::Named L20
 node interface src/Core/Base.php::Plugin L15
 node file src/Core/Runner.php
-node type src/Core/Runner.php::Helper L35
-node method src/Core/Runner.php::Helper::help L37
+node type src/Core/Runner.php::Helper L53
+node method src/Core/Runner.php::Helper::help L55
 node type src/Core/Runner.php::Runner L11
-node method src/Core/Runner.php::Runner::make L29
-node method src/Core/Runner.php::Runner::name L20
-node method src/Core/Runner.php::Runner::run L13
-node method src/Core/Runner.php::Runner::start L25
+node method src/Core/Runner.php::Runner::assist L22
+node method src/Core/Runner.php::Runner::assistField L28
+node method src/Core/Runner.php::Runner::make L47
+node method src/Core/Runner.php::Runner::name L38
+node method src/Core/Runner.php::Runner::report L33
+node method src/Core/Runner.php::Runner::run L15
+node method src/Core/Runner.php::Runner::start L43
 node file src/Util/Strings.php
 node type src/Util/Strings.php::Strings L5
 node constant src/Util/Strings.php::Strings::MAX L7
@@ -29,15 +32,20 @@ edge imports src/Core/Runner.php -> module:php:Psr
 edge imports src/Core/Runner.php -> src/Util/Strings.php
 edge imports src/Core/Runner.php -> src/Util/functions.php
 edge contains src/Core/Runner.php::Helper -> src/Core/Runner.php::Helper::help
+edge contains src/Core/Runner.php::Runner -> src/Core/Runner.php::Runner::assist
+edge contains src/Core/Runner.php::Runner -> src/Core/Runner.php::Runner::assistField
 edge contains src/Core/Runner.php::Runner -> src/Core/Runner.php::Runner::make
 edge contains src/Core/Runner.php::Runner -> src/Core/Runner.php::Runner::name
+edge contains src/Core/Runner.php::Runner -> src/Core/Runner.php::Runner::report
 edge contains src/Core/Runner.php::Runner -> src/Core/Runner.php::Runner::run
 edge contains src/Core/Runner.php::Runner -> src/Core/Runner.php::Runner::start
 edge implements src/Core/Runner.php::Runner -> src/Core/Base.php::Plugin
 edge inherits src/Core/Runner.php::Runner -> src/Core/Base.php::Base
+edge calls src/Core/Runner.php::Runner::assist -> src/Core/Runner.php::Helper
+edge calls src/Core/Runner.php::Runner::assist -> src/Core/Runner.php::Helper::help
+edge calls src/Core/Runner.php::Runner::assistField -> src/Core/Runner.php::Helper::help
 edge calls src/Core/Runner.php::Runner::make -> src/Core/Runner.php::Helper
 edge calls src/Core/Runner.php::Runner::run -> src/Core/Base.php::Base::log
-edge calls src/Core/Runner.php::Runner::run -> src/Core/Runner.php::Helper::help
 edge calls src/Core/Runner.php::Runner::run -> src/Core/Runner.php::Runner::make
 edge calls src/Core/Runner.php::Runner::run -> src/Core/Runner.php::Runner::start
 edge calls src/Core/Runner.php::Runner::run -> src/Util/Strings.php::Strings::upper

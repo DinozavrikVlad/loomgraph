@@ -10,6 +10,12 @@ public abstract class Base
     }
 }
 
+// One class in two files: the call through `Runner._clock` still lands.
+public partial class Clock
+{
+    public void Tick() { }
+}
+
 public interface IPlugin : INamed
 {
     void Run();

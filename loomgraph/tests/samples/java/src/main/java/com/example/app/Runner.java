@@ -8,6 +8,8 @@ import org.slf4j.Logger;
 
 public class Runner extends Base implements Plugin {
     private final List<String> lines = List.of();
+    private final Helper helper = new Helper();
+    private final Thread worker = new Thread();
 
     @Override
     public void run() {
@@ -23,6 +25,23 @@ public class Runner extends Base implements Plugin {
     }
 
     void start(int width) {}
+
+    // A method of the declared type, of a local and of a field.
+    void assist() {
+        var local = new Helper();
+        local.help(2);
+    }
+
+    void assistField() {
+        this.helper.help(3);
+    }
+
+    // Methods named like the tree's, on a type from outside it and on a
+    // literal: no edge.
+    void halt() {
+        worker.stop();
+        " go ".trim();
+    }
 
     private void stop() {}
 
