@@ -912,6 +912,12 @@ impl<'a> Resolver<'a> {
                 .map(|(file, _, ty)| (file, ty)),
             Receiver::Field(base, name) => {
                 let (file, ty) = self.value_type(fi, base, bindings, imported)?;
+                // What a Go slice or map of a written type holds.
+                if name == "[]"
+                    && let Some(held) = ty.strip_prefix("[]")
+                {
+                    return Some((file, held.to_owned()));
+                }
                 let name_of = ty.rsplit("::").next().unwrap_or(&ty);
                 let structs: Vec<usize> = self
                     .by_name

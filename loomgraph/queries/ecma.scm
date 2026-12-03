@@ -15,9 +15,13 @@
 (call_expression
   function: (member_expression object: (identifier) @owner property: (property_identifier) @name)) @reference.call
 (call_expression
-  function: (member_expression object: (this) @owner property: (property_identifier) @name)) @reference.call
+  function: (member_expression
+    object: (this) @owner
+    property: [(property_identifier) (private_property_identifier)] @name)) @reference.call
 (call_expression
-  function: (member_expression object: (_) @receiver property: (property_identifier) @name)) @reference.call
+  function: (member_expression
+    object: (_) @receiver
+    property: [(property_identifier) (private_property_identifier)] @name)) @reference.call
 (new_expression constructor: (identifier) @name) @reference.call
 (new_expression
   constructor: (member_expression object: (identifier) @owner property: (property_identifier) @name)) @reference.call

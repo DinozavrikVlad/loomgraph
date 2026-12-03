@@ -1,5 +1,6 @@
 //! The type of the value a method is called on, in languages whose
-//! variables say it: Java, C#, PHP, Ruby and Rust. `writer.write()` lands on a
+//! variables say it: Java, C#, PHP, Ruby, Rust, Python, Go and TypeScript.
+//! `writer.write()` lands on a
 //! method of `writer`'s declared type, or nowhere: a method of the same name
 //! on some other type is a guess.
 
@@ -7,6 +8,12 @@ use tree_sitter::Node;
 
 use crate::extract::{Field, Receiver};
 use crate::lang::Lang;
+
+mod go;
+mod python;
+mod typescript;
+
+pub(crate) use go::fields as go_fields;
 
 /// What the call at `call` is made on.
 pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
@@ -38,6 +45,18 @@ pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
             .child_by_field_name("function")
             .filter(|f| f.kind() == "field_expression")
             .and_then(|f| f.child_by_field_name("value")),
+        Lang::Python if call.kind() == "call" => call
+            .child_by_field_name("function")
+            .filter(|f| f.kind() == "attribute")
+            .and_then(|f| f.child_by_field_name("object")),
+        Lang::Go if call.kind() == "call_expression" => call
+            .child_by_field_name("function")
+            .filter(|f| f.kind() == "selector_expression")
+            .and_then(|f| f.child_by_field_name("operand")),
+        Lang::TypeScript | Lang::Tsx if call.kind() == "call_expression" => call
+            .child_by_field_name("function")
+            .filter(|f| f.kind() == "member_expression")
+            .and_then(|f| f.child_by_field_name("object")),
         _ => None,
     };
     let Some(value) = value else {
@@ -91,6 +110,9 @@ pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
             "self" => Receiver::Unchecked,
             _ => rust_value(value, source, 0),
         },
+        Lang::Python => python::value(value, source, 0),
+        Lang::Go => go::value(value, source, 0),
+        Lang::TypeScript | Lang::Tsx => typescript::value(value, source, 0),
         _ => Receiver::Unchecked,
     }
 }
@@ -1078,6 +1100,9 @@ pub(crate) fn signature(lang: Lang, def: Node, source: &[u8]) -> (Option<String>
             .child_by_field_name("return_type")
             .and_then(|t| rust_type(t, source))
             .map(|t| if t == "Self" { "self".to_owned() } else { t }),
+        (Lang::Python, _) => python::returns(def, source),
+        (Lang::Go, _) => go::returns(def, source),
+        (Lang::TypeScript | Lang::Tsx, _) => typescript::returns(def, source),
         _ => None,
     };
     let extends = (lang == Lang::CSharp && def.kind() == "method_declaration")

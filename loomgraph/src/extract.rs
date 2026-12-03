@@ -142,7 +142,8 @@ pub enum Receiver {
     Field(Box<Receiver>, String),
 }
 
-/// A field a struct declares, with the type it is declared with: Rust.
+/// A field a struct declares, with the type it is declared with: Rust and
+/// Go.
 #[derive(Debug, Clone)]
 pub struct Field {
     pub owner: String,
@@ -583,8 +584,10 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
         })
         .collect();
     let mut out = facts(lang, &hits, bytes);
-    if lang == Lang::Rust {
-        out.fields = crate::receiver::rust_fields(tree.root_node(), bytes);
+    match lang {
+        Lang::Rust => out.fields = crate::receiver::rust_fields(tree.root_node(), bytes),
+        Lang::Go => out.fields = crate::receiver::go_fields(tree.root_node(), bytes),
+        _ => {}
     }
     out
 }
@@ -930,23 +933,25 @@ fn last_segment(path: &str) -> String {
 }
 
 /// Replaces each pending receiver with the call it names, once that call's
-/// own receiver is settled: `a.b().c().d()` settles `c` before `d`.
+/// own receiver is settled: `a.b().c().d()` settles `c` before `d`. A
+/// pending call may sit under fields: `f().items[0].run()`.
 fn settle(calls: &mut [Call], bytes: &[(usize, usize)]) {
     for _ in 0..16 {
         let mut changed = false;
         for i in 0..calls.len() {
-            let Receiver::Pending(start, end) = calls[i].receiver else {
+            let Some((start, end)) = pending(&calls[i].receiver) else {
                 continue;
             };
             let at = bytes.iter().position(|&b| b == (start, end));
             match at {
-                Some(j) if j != i && !matches!(calls[j].receiver, Receiver::Pending(..)) => {
-                    calls[i].receiver = Receiver::Result(Box::new(calls[j].clone()));
+                Some(j) if j != i && pending(&calls[j].receiver).is_none() => {
+                    let done = Receiver::Result(Box::new(calls[j].clone()));
+                    *innermost(&mut calls[i].receiver) = done;
                     changed = true;
                 }
                 Some(j) if j != i => {}
                 _ => {
-                    calls[i].receiver = Receiver::Unknown;
+                    *innermost(&mut calls[i].receiver) = Receiver::Unknown;
                     changed = true;
                 }
             }
@@ -956,8 +961,25 @@ fn settle(calls: &mut [Call], bytes: &[(usize, usize)]) {
         }
     }
     for call in calls {
-        if matches!(call.receiver, Receiver::Pending(..)) {
-            call.receiver = Receiver::Unknown;
+        if pending(&call.receiver).is_some() {
+            *innermost(&mut call.receiver) = Receiver::Unknown;
         }
+    }
+}
+
+/// The call a receiver waits on, under any fields.
+fn pending(receiver: &Receiver) -> Option<(usize, usize)> {
+    match receiver {
+        Receiver::Pending(start, end) => Some((*start, *end)),
+        Receiver::Field(base, _) => pending(base),
+        _ => None,
+    }
+}
+
+/// The receiver under all the fields of `receiver`.
+fn innermost(receiver: &mut Receiver) -> &mut Receiver {
+    match receiver {
+        Receiver::Field(base, _) => innermost(base),
+        other => other,
     }
 }
