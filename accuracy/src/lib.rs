@@ -502,6 +502,83 @@ mod tests {
 }
 
 #[cfg(test)]
+mod python {
+    use loomgraph::graph::{Edge, Graph, Node};
+    use scip::types::{Document, Index, Occurrence};
+
+    use super::compare;
+
+    fn node(id: &str, kind: &str, line: u32) -> Node {
+        Node {
+            id: format!("a.py::{id}"),
+            label: id.to_owned(),
+            kind: kind.to_owned(),
+            file: "a.py".to_owned(),
+            line,
+        }
+    }
+
+    /// `Foo()` names the class in the index and calls its `__init__`;
+    /// `isinstance(x, Foo)` names it too and calls nothing.
+    #[test]
+    fn a_class_called_is_a_call_of_its_init() {
+        let foo = "scip-python python x 1 `a`/Foo#";
+        let init = "scip-python python x 1 `a`/Foo#__init__().";
+        let f = "scip-python python x 1 `a`/f().";
+        let occ = |symbol: &str, range: &[i32], enclosing: &[i32], roles: i32| Occurrence {
+            symbol: symbol.to_owned(),
+            range: range.to_vec(),
+            enclosing_range: enclosing.to_vec(),
+            symbol_roles: roles,
+            ..Occurrence::default()
+        };
+        let index = Index {
+            documents: vec![Document {
+                relative_path: "a.py".to_owned(),
+                text: [
+                    "class Foo:",
+                    "    def __init__(self):",
+                    "        pass",
+                    "def f(x):",
+                    "    isinstance(x, Foo)",
+                    "    return Foo()",
+                ]
+                .join("\n"),
+                occurrences: vec![
+                    occ(foo, &[0, 6, 9], &[0, 0, 2, 12], 1),
+                    occ(init, &[1, 8, 16], &[1, 4, 2, 12], 1),
+                    occ(f, &[3, 4, 5], &[3, 0, 5, 16], 1),
+                    occ(foo, &[4, 18, 21], &[], 0),
+                    occ(foo, &[5, 11, 14], &[], 0),
+                ],
+                ..Document::default()
+            }],
+            ..Index::default()
+        };
+        let graph = Graph {
+            format: 1,
+            nodes: vec![
+                node("Foo", "class", 1),
+                node("Foo::__init__", "method", 2),
+                node("f", "function", 4),
+            ],
+            edges: vec![Edge {
+                source: "a.py::f".to_owned(),
+                target: "a.py::Foo".to_owned(),
+                relation: "calls".to_owned(),
+                file: "a.py".to_owned(),
+                line: 6,
+            }],
+        };
+        let score = compare(&index, &graph, "", std::path::Path::new("."));
+        let pair = ("a.py::f".to_owned(), "a.py::Foo::__init__".to_owned());
+        assert_eq!(score.truth.iter().collect::<Vec<_>>(), [&pair]);
+        assert_eq!(score.both(), 1);
+        assert_eq!(score.unmapped.get("not a call"), Some(&1));
+    }
+}
+
+#[cfg(test)]
 mod typed {
     use scip::types::occurrence::{Typed_enclosing_range, Typed_range};
     use scip::types::{MultiLineRange, Occurrence, SingleLineRange};
