@@ -66,6 +66,14 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Write the graph as one HTML page that opens offline, next to the
+    /// graph: loomgraph-out/graph.html
+    View {
+        /// The graph to read [default: loomgraph-out/graph.json here or in a
+        /// folder above]
+        #[arg(long)]
+        graph: Option<PathBuf>,
+    },
     /// Show the shortest chain of edges from one node to another
     Path {
         /// The node to start from, named as for `explain`
@@ -112,6 +120,7 @@ fn main() -> ExitCode {
             budget,
             json,
         } => run_explain(&name, graph, budget, json),
+        Command::View { graph } => run_view(graph).map_err(Failure::from),
         Command::Path {
             from,
             to,
@@ -165,6 +174,26 @@ fn run_build(root: &Path) -> Result<(), String> {
             summary.skipped.join(", ")
         );
     }
+    Ok(())
+}
+
+fn run_view(graph: Option<PathBuf>) -> Result<(), String> {
+    let path = match graph {
+        Some(p) => p,
+        None => find_graph()?,
+    };
+    let loaded = Graph::load(&path)?;
+    let path = std::path::absolute(&path).unwrap_or(path);
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    // The project's folder: the one that holds loomgraph-out/.
+    let project = dir
+        .parent()
+        .and_then(Path::file_name)
+        .map_or_else(|| "graph".to_owned(), |n| n.to_string_lossy().into_owned());
+    let out = dir.join("graph.html");
+    std::fs::write(&out, loomgraph::view::page(&loaded, &project))
+        .map_err(|e| format!("can't write {}: {e}", out.display()))?;
+    println!("{}", out.display());
     Ok(())
 }
 

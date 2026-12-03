@@ -33,6 +33,7 @@ module is for. The same files always give the same graph.
 | `loomgraph query "<question>"` | The nodes and links that answer a question | Works |
 | `loomgraph explain <node>` | A node, where it is defined and every edge it has | Works |
 | `loomgraph path <a> <b>` | The shortest chain of edges from one node to another | Works |
+| `loomgraph view` | The graph as a page to browse, in `loomgraph-out/graph.html` | Works |
 | `loomgraph status` | What the graph holds and what is still missing | Planned |
 
 `build` reads the files git would track, so `.gitignore` applies. Every file
@@ -79,6 +80,14 @@ edges' direction, as a call or an import goes, and may step from a
 definition up to the file that holds it; when no such path exists, it says
 so and gives the shortest path in any direction. It never passes through a
 library from outside the tree.
+
+`view` writes the graph next to `graph.json` as one HTML file that opens
+offline, with no server and nothing loaded from the network. Nodes are
+colored by folder and laid out so that linked ones sit together; the least
+certain links, by `folder` or `tree`, are dashed. Find a node by name,
+select it to list its links, or keep only it and its neighbors; the filters
+hide kinds of links and nodes. The page follows the system's light or dark
+theme, or keeps the one you pick.
 
 The graph is built the same way on every run: the same files give the same
 bytes in `graph.json`.

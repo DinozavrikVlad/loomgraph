@@ -74,6 +74,17 @@ pub enum Via {
 }
 
 impl Via {
+    /// Every kind, most certain first.
+    pub const ALL: [Via; 7] = [
+        Via::Type,
+        Via::Path,
+        Via::Import,
+        Via::File,
+        Via::ImportedFile,
+        Via::Folder,
+        Via::Tree,
+    ];
+
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {

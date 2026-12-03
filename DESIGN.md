@@ -1,0 +1,74 @@
+# Design
+
+The look of the page `loomgraph view` writes. The tokens live in
+`loomgraph/src/view/view.css`, in `:root` and `:root[data-theme="dark"]`;
+this file names their roles and the rules around them.
+
+## Colors
+
+| Token | Light | Dark | Role |
+| --- | --- | --- | --- |
+| `--surface` | `#ffffff` | `#191919` | The canvas and fields |
+| `--panel` | `#ffffff` | `#222222` | The bar, sheets, the legend, the details panel |
+| `--panel-raised` | `#f4f4f4` | `#2c2c2c` | Hover, the picked segment, an open sheet's button |
+| `--line` | `#d6d6d6` | `#3d3d3d` | Edges of panels and the bar |
+| `--control-line` | `#858585` | `#737373` | Edges of fields and buttons, 3:1 against `--panel` and `--surface` |
+| `--text` | `#191919` | `#efefef` | Text |
+| `--text-2` | `#5c5c5c` | `#a8a8a8` | Counts, places, labels of fields |
+| `--focus` | `#1757ac` | `#84b9f3` | The focus ring |
+| `--selected` | `#1757ac` | `#84b9f3` | Checked boxes, selected text |
+| `--edge`, `--edge-strong` | text at 16% and 62% | text at 14% and 60% | Links, and the links of the node in focus |
+| `--halo` | surface at 85% | surface at 85% | The ring behind a label on the canvas |
+| `--g1` to `--g7` | the palette below | the palette below | Folders, by size |
+| `--g8` | `#8c8c8c` | `#8c8c8c` | "Other": folders past the seventh |
+
+Folders take hues in a fixed order, largest folder first, and never cycle:
+past seven they fold into "Other". The hues come from a palette checked for
+color-blind readers in both themes; text never takes a folder's color.
+
+## Scales
+
+- Space, on a 4 px step: `--space-1` 4, `--space-2` 8, `--space-3` 12,
+  `--space-4` 16, `--space-6` 24.
+- Type: `--text-s` 12, `--text-m` 14 (body), `--text-l` 16 (fields, the
+  node's name), `--text-xl` 18 (the title). The system font; places in the
+  system monospace.
+- Radius: `--radius-1` 6 (controls), `--radius-2` 10 (sheets and panels).
+- Controls: `--control` 32 high, 44 under a coarse pointer.
+- Motion: `--fast` 120 ms for hover; the camera flies 240 ms. With reduced
+  motion the layout settles before the first paint and the camera jumps.
+
+## Parts
+
+- **Bar**: title with counts, the search field with its visible label
+  "Find", then Filters, the theme segments and Fit. Below 768 px the search
+  takes its own row. `mod.rs`, `view.css` `.lg-bar`.
+- **Search**: a combobox; arrows move through the matches, Enter selects,
+  Esc closes, `/` focuses it. Up to 40 matches, names that start with the
+  words first. `view.js` "search".
+- **Filters**: a `details` sheet with check boxes for kinds of links and of
+  nodes, each with its count. Esc or a click outside closes it.
+- **Legend**: the folders with their color and size, bottom left; a folder
+  pressed lights only its nodes (`aria-pressed`).
+- **Details**: the selected node's kind and place, a switch to show only it
+  and its links, and its links grouped by kind, each a button to the other
+  end with how sure the link is (`via`). A side panel on a wide screen, a
+  sheet from the bottom below 768 px; the camera keeps the node in the part
+  it leaves free.
+- **Canvas**: node size grows with the root of its links; labels go to the
+  most linked first and never overlap; the node in focus draws its links
+  with arrows and dims the rest.
+
+## Do not
+
+- No color outside the token blocks, except the folder dots, which the
+  script paints from the tokens.
+- No left stripe, no `·` separator, no arrows or chevrons to mean "click".
+- No `outline: none`; focus is a 2 px outline, inside the edge of a control
+  that has one.
+- No script, style or font from the network: the page's policy allows only
+  its own inline code, by hash.
+
+## Departures from the shared principles
+
+None.
