@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 
 use serde::Serialize;
 
-use crate::graph::{Edge, Graph, Node};
+use crate::graph::{Edge, Graph, Node, Via};
 use crate::query::{self, Options, hub_limit};
 
 /// What a name given on the command line points at.
@@ -201,6 +201,9 @@ fn link_line(graph: &Graph, link: &Link) -> String {
     if link.edge.line > 0 {
         let _ = write!(text, " at {}:{}", link.edge.file, link.edge.line);
     }
+    if let Some(via) = link.edge.via {
+        let _ = write!(text, " (via {})", via.name());
+    }
     text.push('\n');
     text
 }
@@ -264,6 +267,13 @@ pub fn render_explain(graph: &Graph, at: usize, graph_name: &str, budget: usize)
         .map(|(title, links)| format!("{} {}", title.to_lowercase(), links.len()))
         .collect();
     let _ = writeln!(out, "Edges: {}", counts.join(", "));
+    if groups
+        .iter()
+        .flat_map(|(_, l)| l)
+        .any(|l| l.edge.via.is_some())
+    {
+        out.push_str(query::VIA_LEGEND);
+    }
     let mut left = budget.saturating_mul(3).saturating_sub(out.len());
     for (n, (title, links)) in groups.iter().enumerate() {
         let share = left / (groups.len() - n);
@@ -295,6 +305,8 @@ struct JsonLink<'g> {
     file: &'g str,
     #[serde(skip_serializing_if = "is_zero")]
     line: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    via: Option<Via>,
 }
 
 #[expect(
@@ -312,6 +324,7 @@ fn json_link<'g>(graph: &'g Graph, edge: &'g Edge, node: usize, out: bool) -> Js
         node: &graph.nodes[node],
         file: &edge.file,
         line: edge.line,
+        via: edge.via,
     }
 }
 
@@ -479,11 +492,14 @@ fn step_line(graph: &Graph, step: &Step) -> String {
     } else {
         format!("<--{}--", edge.relation)
     };
-    let place = if edge.line > 0 {
+    let mut place = if edge.line > 0 {
         format!(" at {}:{}", edge.file, edge.line)
     } else {
         String::new()
     };
+    if let Some(via) = edge.via {
+        let _ = write!(place, " (via {})", via.name());
+    }
     format!("  {arrow} {node}{place}\n")
 }
 

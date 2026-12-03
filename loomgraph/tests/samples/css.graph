@@ -16,16 +16,16 @@ node constant src/styles/tokens.css::--brand L2
 node constant src/styles/tokens.css::--gap L3
 edge contains src/components/Card.tsx -> src/components/Card.tsx::Card
 edge contains src/components/Card.tsx -> src/components/Card.tsx::dismiss
-edge references src/components/Card.tsx::Card -> src/styles/global.css::.card
-edge references src/components/Card.tsx::dismiss -> src/styles/global.css::.card
-edge references src/components/Card.tsx::dismiss -> src/styles/global.css::.hint-dismissed
-edge references src/components/Card.tsx::dismiss -> src/styles/global.css::.wide
+edge references src/components/Card.tsx::Card -> src/styles/global.css::.card via tree
+edge references src/components/Card.tsx::dismiss -> src/styles/global.css::.card via tree
+edge references src/components/Card.tsx::dismiss -> src/styles/global.css::.hint-dismissed via tree
+edge references src/components/Card.tsx::dismiss -> src/styles/global.css::.wide via tree
 edge contains src/legacy/old.css -> src/legacy/old.css::.shared
-edge calls src/pages/index.astro -> src/components/Card.tsx::Card
+edge calls src/pages/index.astro -> src/components/Card.tsx::Card via import
 edge imports src/pages/index.astro -> src/components/Card.tsx
 edge imports src/pages/index.astro -> src/styles/global.css
-edge references src/pages/index.astro -> src/styles/global.css::.card
-edge references src/pages/index.astro -> src/styles/global.css::.hint
+edge references src/pages/index.astro -> src/styles/global.css::.card via imported-file
+edge references src/pages/index.astro -> src/styles/global.css::.hint via imported-file
 edge contains src/styles/global.css -> src/styles/global.css::--hint-shift
 edge contains src/styles/global.css -> src/styles/global.css::.card
 edge contains src/styles/global.css -> src/styles/global.css::.hint
@@ -33,8 +33,8 @@ edge contains src/styles/global.css -> src/styles/global.css::.hint-dismissed
 edge contains src/styles/global.css -> src/styles/global.css::.shared
 edge contains src/styles/global.css -> src/styles/global.css::.wide
 edge imports src/styles/global.css -> src/styles/tokens.css
-edge references src/styles/global.css -> src/styles/global.css::--hint-shift
-edge references src/styles/global.css -> src/styles/tokens.css::--brand
-edge references src/styles/global.css -> src/styles/tokens.css::--gap
+edge references src/styles/global.css -> src/styles/global.css::--hint-shift via file
+edge references src/styles/global.css -> src/styles/tokens.css::--brand via imported-file
+edge references src/styles/global.css -> src/styles/tokens.css::--gap via imported-file
 edge contains src/styles/tokens.css -> src/styles/tokens.css::--brand
 edge contains src/styles/tokens.css -> src/styles/tokens.css::--gap

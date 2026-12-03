@@ -30,13 +30,13 @@ edge contains app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity 
 edge contains app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::label
 edge contains app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::onCreate
 edge contains app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start
-edge implements app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity -> app/src/main/kotlin/com/example/app/Base.kt::Named
-edge inherits app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity -> app/src/main/kotlin/com/example/app/Base.kt::Base
-edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::create -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity
-edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::label -> app/src/main/kotlin/com/example/app/util/Strings.kt::Strings::clean
-edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::onCreate -> app/src/main/kotlin/com/example/app/Base.kt::Base::validate
-edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::onCreate -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start
-edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start -> app/src/main/kotlin/com/example/app/MainActivity.kt::Helper
-edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start -> app/src/main/kotlin/com/example/app/MainActivity.kt::Helper::run
+edge implements app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity -> app/src/main/kotlin/com/example/app/Base.kt::Named via folder
+edge inherits app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity -> app/src/main/kotlin/com/example/app/Base.kt::Base via folder
+edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::create -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity via file
+edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::label -> app/src/main/kotlin/com/example/app/util/Strings.kt::Strings::clean via path
+edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::onCreate -> app/src/main/kotlin/com/example/app/Base.kt::Base::validate via type
+edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::onCreate -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start via type
+edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start -> app/src/main/kotlin/com/example/app/MainActivity.kt::Helper via file
+edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start -> app/src/main/kotlin/com/example/app/MainActivity.kt::Helper::run via file
 edge contains app/src/main/kotlin/com/example/app/util/Strings.kt -> app/src/main/kotlin/com/example/app/util/Strings.kt::Strings
 edge contains app/src/main/kotlin/com/example/app/util/Strings.kt::Strings -> app/src/main/kotlin/com/example/app/util/Strings.kt::Strings::clean

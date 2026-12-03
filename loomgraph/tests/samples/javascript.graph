@@ -11,14 +11,14 @@ node module module:javascript:node:path
 edge contains lib/base.js -> lib/base.js::Base
 edge imports lib/base.js -> lib/format.js
 edge contains lib/base.js::Base -> lib/base.js::Base::title
-edge calls lib/base.js::Base::title -> lib/format.js::format
+edge calls lib/base.js::Base::title -> lib/format.js::format via imported-file
 edge contains lib/format.js -> lib/format.js::format
 edge contains lib/main.mjs -> lib/main.mjs::Report
 edge contains lib/main.mjs -> lib/main.mjs::run
 edge imports lib/main.mjs -> lib/base.js
 edge imports lib/main.mjs -> module:javascript:node:path
 edge contains lib/main.mjs::Report -> lib/main.mjs::Report::render
-edge inherits lib/main.mjs::Report -> lib/base.js::Base
-edge calls lib/main.mjs::Report::render -> lib/base.js::Base::title
-edge calls lib/main.mjs::run -> lib/main.mjs::Report
-edge calls lib/main.mjs::run -> lib/main.mjs::Report::render
+edge inherits lib/main.mjs::Report -> lib/base.js::Base via import
+edge calls lib/main.mjs::Report::render -> lib/base.js::Base::title via type
+edge calls lib/main.mjs::run -> lib/main.mjs::Report via file
+edge calls lib/main.mjs::run -> lib/main.mjs::Report::render via file

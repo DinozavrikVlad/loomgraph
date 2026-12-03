@@ -25,7 +25,7 @@ edge imports hosts/laptop/default.nix -> hosts/laptop/hardware.nix
 edge imports hosts/laptop/default.nix -> module:nix:git
 edge imports hosts/laptop/default.nix -> module:nix:ripgrep
 edge imports hosts/laptop/default.nix -> modules/backup.nix
-edge references hosts/laptop/default.nix -> hosts/laptop/default.nix::ripgrep-all
+edge references hosts/laptop/default.nix -> hosts/laptop/default.nix::ripgrep-all via file
 edge contains lib/units.nix -> lib/units.nix::daily
 edge contains modules/backup.nix -> modules/backup.nix::backup-notify.service
 edge contains modules/backup.nix -> modules/backup.nix::backup.service
@@ -37,9 +37,9 @@ edge contains modules/backup.nix -> modules/backup.nix::units
 edge imports modules/backup.nix -> lib/units.nix
 edge imports modules/backup.nix -> module:nix:python3
 edge imports modules/backup.nix -> module:nix:rsync
-edge calls modules/backup.nix::backup-notify.service -> lib/units.nix::daily
-edge calls modules/backup.nix::backup.service -> modules/backup.nix::command
-edge calls modules/backup.nix::backup.timer -> lib/units.nix::daily
-edge references modules/backup.nix::command -> modules/backup.nix::run
-edge references modules/backup.nix::command -> modules/backup.nix::target
+edge calls modules/backup.nix::backup-notify.service -> lib/units.nix::daily via path
+edge calls modules/backup.nix::backup.service -> modules/backup.nix::command via file
+edge calls modules/backup.nix::backup.timer -> lib/units.nix::daily via import
+edge references modules/backup.nix::command -> modules/backup.nix::run via file
+edge references modules/backup.nix::command -> modules/backup.nix::target via file
 edge runs modules/backup.nix::run -> modules/backup.sh

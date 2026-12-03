@@ -43,6 +43,49 @@ pub struct Edge {
     pub file: String,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub line: u32,
+    /// What decided a `calls`, `references`, `implements` or `inherits`
+    /// edge; `None` for the others, which parsing alone gives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<Via>,
+}
+
+/// What a link between definitions rests on, the most certain first. An
+/// agent trusts a `tree` edge less than a `type` edge: it holds only
+/// because the tree has one definition by that name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Via {
+    /// The type of the value it is called on: written, inferred from an
+    /// assignment, or `self`.
+    Type,
+    /// A qualifier that names a module, a package or a type:
+    /// `Store::save()`, `pkg.Run()`, `crate::db::open()`.
+    Path,
+    /// A name the file imports.
+    Import,
+    /// The one definition by that name in the same file.
+    File,
+    /// The one in the files this file imports.
+    ImportedFile,
+    /// The one in the same folder.
+    Folder,
+    /// The one in the whole tree.
+    Tree,
+}
+
+impl Via {
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Via::Type => "type",
+            Via::Path => "path",
+            Via::Import => "import",
+            Via::File => "file",
+            Via::ImportedFile => "imported-file",
+            Via::Folder => "folder",
+            Via::Tree => "tree",
+        }
+    }
 }
 
 #[expect(
@@ -62,7 +105,8 @@ pub struct Graph {
 
 impl Graph {
     /// Sorts nodes by id and edges by source, relation, target and place,
-    /// and drops repeated edges, keeping the first place each was read.
+    /// and drops repeated edges, keeping the first place each was read and
+    /// the most certain `via` of any.
     pub fn normalize(&mut self) {
         self.nodes.sort_by(|a, b| a.id.cmp(&b.id));
         self.nodes.dedup_by(|a, b| a.id == b.id);
@@ -76,7 +120,11 @@ impl Graph {
             ))
         });
         self.edges.dedup_by(|a, b| {
-            (&a.source, &a.relation, &a.target) == (&b.source, &b.relation, &b.target)
+            let same = (&a.source, &a.relation, &a.target) == (&b.source, &b.relation, &b.target);
+            if same && let (Some(x), Some(y)) = (a.via, b.via) {
+                b.via = Some(x.min(y));
+            }
+            same
         });
     }
 
@@ -115,5 +163,39 @@ impl Graph {
             .enumerate()
             .map(|(i, n)| (n.id.as_str(), i))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Edge, Graph, Via};
+
+    fn call(line: u32, via: Via) -> Edge {
+        Edge {
+            source: "a.rs::f".to_owned(),
+            target: "b.rs::g".to_owned(),
+            relation: "calls".to_owned(),
+            file: "a.rs".to_owned(),
+            line,
+            via: Some(via),
+        }
+    }
+
+    /// One call found by name alone and another through the value's type
+    /// make one edge, at the first place, as certain as the surer of them.
+    #[test]
+    fn a_repeated_edge_keeps_the_most_certain_via() {
+        let mut graph = Graph {
+            edges: vec![call(9, Via::Type), call(3, Via::Tree)],
+            ..Graph::default()
+        };
+        graph.normalize();
+        assert_eq!(
+            graph.edges,
+            [Edge {
+                line: 3,
+                ..call(3, Via::Type)
+            }]
+        );
     }
 }

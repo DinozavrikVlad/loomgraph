@@ -69,7 +69,12 @@ from elsewhere (`flags::parse`, `usn.Rate`), or by a file's path. A name
 that fits several nodes lists them and exits with status 3; a name that
 fits none lists close ones and exits with status 4. `explain` groups the
 edges by kind (called by, calls, contained in and so on), and when a group
-is too long for the budget, it counts the rest by file. `path` follows the
+is too long for the budget, it counts the rest by file. Each call, read
+or inheritance between definitions says what it rests on, `via`: the
+`type` of the value, a written qualifier (`path`), an `import`, or only
+the one definition by that name in the same `file`, an `imported-file`,
+the `folder` or the whole `tree`, which is where the graph errs most.
+`query` and `path` show it too, and `graph.json` keeps it. `path` follows the
 edges' direction, as a call or an import goes, and may step from a
 definition up to the file that holds it; when no such path exists, it says
 so and gives the shortest path in any direction. It never passes through a
@@ -98,7 +103,7 @@ and `accuracy/` compares the two on open projects pinned to a commit:
 
 | Project | Language | Precision | Recall |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 100.0% | 94.3% |
+| loomgraph | Rust | 100.0% | 93.7% |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 98.5% | 78.2% |
 | [cobra](https://github.com/spf13/cobra) | Go | 99.9% | 99.5% |
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100.0% | 100.0% |
@@ -111,7 +116,7 @@ called on a value lands on the type the code gives the value, or nowhere:
 most of what is missed is a value whose type only the compiler infers,
 such as `cli` that `@click.group()` makes. CI keeps every
 project at or above the floors in `accuracy/projects.toml`; `cargo run --release -p accuracy --
-run` measures them.
+run` measures them and gives the precision of each `via`.
 
 ## Credits
 

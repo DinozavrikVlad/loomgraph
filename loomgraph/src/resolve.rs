@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use crate::doc::DocFacts;
 use crate::extract::{Call, DefKind, FileFacts, Import, Receiver, RelationKind};
-use crate::graph::{Edge, Node};
+use crate::graph::{Edge, Node, Via};
 use crate::lang::Lang;
 
 pub struct Source {
@@ -313,6 +313,7 @@ impl<'a> Resolver<'a> {
                 relation: "contains".to_owned(),
                 file: path.clone(),
                 line: def.line,
+                via: None,
             });
         }
     }
@@ -363,6 +364,7 @@ impl<'a> Resolver<'a> {
                     .to_owned(),
                     file: s.path.clone(),
                     line: b.line,
+                    via: None,
                 });
             }
         }
@@ -383,6 +385,7 @@ impl<'a> Resolver<'a> {
                         relation: "contains".to_owned(),
                         file: String::new(),
                         line: 0,
+                        via: None,
                     });
                 }
             }
@@ -403,6 +406,7 @@ impl<'a> Resolver<'a> {
                     relation: "contains".to_owned(),
                     file: String::new(),
                     line: 0,
+                    via: None,
                 });
             }
         }
@@ -422,7 +426,7 @@ impl<'a> Resolver<'a> {
         for (fi, s) in self.sources.iter().enumerate() {
             let imported = self.imported_files(&bindings[fi]);
             for call in &s.facts.calls {
-                let Some(target) = self.call(fi, call, &bindings[fi], &imported) else {
+                let Some((target, via)) = self.call(fi, call, &bindings[fi], &imported) else {
                     continue;
                 };
                 let source = self.source_of(fi, call);
@@ -435,10 +439,11 @@ impl<'a> Resolver<'a> {
                     relation: "calls".to_owned(),
                     file: s.path.clone(),
                     line: call.line,
+                    via: Some(via),
                 });
             }
             for read in &s.facts.reads {
-                let Some(target) = self.read(fi, read, &bindings[fi], &imported) else {
+                let Some((target, via)) = self.read(fi, read, &bindings[fi], &imported) else {
                     continue;
                 };
                 let source = self.source_of(fi, read);
@@ -449,19 +454,21 @@ impl<'a> Resolver<'a> {
                         relation: "references".to_owned(),
                         file: s.path.clone(),
                         line: read.line,
+                        via: Some(via),
                     });
                 }
             }
             for rel in &s.facts.relations {
                 let from = self.type_named(fi, &rel.from, &bindings[fi], &imported);
                 let to = self.type_named(fi, &rel.to, &bindings[fi], &imported);
-                if let (Some(from), Some(to)) = (from, to) {
+                if let (Some((from, _)), Some((to, via))) = (from, to) {
                     edges.push(Edge {
                         source: self.defs[from].id.clone(),
                         target: self.defs[to].id.clone(),
                         relation: rel.kind.name().to_owned(),
                         file: s.path.clone(),
                         line: rel.line,
+                        via: Some(via),
                     });
                 }
             }
@@ -497,7 +504,8 @@ impl<'a> Resolver<'a> {
         read: &Call,
         bindings: &[Binding],
         imported: &BTreeSet<usize>,
-    ) -> Option<usize> {
+    ) -> Option<(usize, Via)> {
+        let placed = |found: Option<usize>| found.map(|c| (c, self.place(fi, c, imported)));
         // A SQL statement reads tables and views.
         let sql = self.sources[fi].lang == Some(Lang::Sql);
         let constant = |c: &usize| {
@@ -516,7 +524,7 @@ impl<'a> Resolver<'a> {
         };
         // A CSS class or custom property is global to the page.
         if read.name.starts_with('.') || read.name.starts_with("--") {
-            return self.tiers(fi, &named(&read.name), imported);
+            return placed(self.tiers(fi, &named(&read.name), imported));
         }
         let Some(owner) = &read.owner else {
             if let Some(b) = bindings
@@ -529,10 +537,10 @@ impl<'a> Resolver<'a> {
                     .into_iter()
                     .filter(|&c| files.contains(&self.defs[c].file))
                     .collect();
-                return one(&found);
+                return one(&found).map(|c| (c, Via::Import));
             }
             if sql {
-                return self.tiers(fi, &named(&read.name), imported);
+                return placed(self.tiers(fi, &named(&read.name), imported));
             }
             let lang = self.sources[fi].lang;
             if lang.is_some_and(Lang::reads_in_file) {
@@ -542,7 +550,7 @@ impl<'a> Resolver<'a> {
                     .into_iter()
                     .filter(|&c| self.defs[c].file == fi && self.def(c).owners.is_empty())
                     .collect();
-                return one(&in_file);
+                return one(&in_file).map(|c| (c, Via::File));
             }
             if lang != Some(Lang::Rust) {
                 return None;
@@ -557,13 +565,13 @@ impl<'a> Resolver<'a> {
                 .filter(|&c| self.defs[c].file == fi)
                 .collect();
             if !in_file.is_empty() {
-                return one(&in_file);
+                return one(&in_file).map(|c| (c, Via::File));
             }
             let in_imports: Vec<usize> = top
                 .into_iter()
                 .filter(|&c| imported.contains(&self.defs[c].file))
                 .collect();
-            return one(&in_imports);
+            return one(&in_imports).map(|c| (c, Via::ImportedFile));
         };
         let all = named(&read.name);
         if all.is_empty() {
@@ -572,11 +580,11 @@ impl<'a> Resolver<'a> {
         if self.sources[fi].lang == Some(Lang::Rust)
             && let Through::Module(found) = self.rust_path_call(fi, read, bindings, &all)
         {
-            return found;
+            return found.map(|c| (c, Via::Path));
         }
-        let owner = match owner.as_str() {
-            "self" | "Self" => self.own_type(fi, read)?,
-            o => o.to_owned(),
+        let (owner, via) = match owner.as_str() {
+            "self" | "Self" => (self.own_type(fi, read)?, Via::Type),
+            o => (o.to_owned(), Via::Path),
         };
         if let Some(b) = bindings
             .iter()
@@ -588,7 +596,7 @@ impl<'a> Resolver<'a> {
                 .copied()
                 .filter(|&c| files.contains(&self.defs[c].file) && self.def(c).owners.is_empty())
                 .collect();
-            return one(&found);
+            return one(&found).map(|c| (c, Via::Path));
         }
         let of_type: Vec<usize> = all
             .into_iter()
@@ -597,7 +605,7 @@ impl<'a> Resolver<'a> {
         if of_type.is_empty() {
             return None;
         }
-        self.tiers(fi, &of_type, imported)
+        self.tiers(fi, &of_type, imported).map(|c| (c, via))
     }
 
     /// The definition a definition belongs to: the one its owner names, in
@@ -676,13 +684,16 @@ impl<'a> Resolver<'a> {
         }
     }
 
+    /// The definition a call lands on, and what decided it.
     fn call(
         &self,
         fi: usize,
         call: &Call,
         bindings: &[Binding],
         imported: &BTreeSet<usize>,
-    ) -> Option<usize> {
+    ) -> Option<(usize, Via)> {
+        let typed = |found: Option<usize>| found.map(|c| (c, Via::Type));
+        let placed = |found: Option<usize>| found.map(|c| (c, self.place(fi, c, imported)));
         let all: Vec<usize> = self
             .by_name
             .get(call.name.as_str())
@@ -699,20 +710,20 @@ impl<'a> Resolver<'a> {
         match &call.receiver {
             Receiver::Unchecked => {}
             Receiver::Unknown | Receiver::Pending(..) => return None,
-            Receiver::Typed(ty) => return self.typed(fi, call.from, ty, &all, imported),
+            Receiver::Typed(ty) => return typed(self.typed(fi, call.from, ty, &all, imported)),
             // The type is written where the method is: its file names it.
             Receiver::Result(inner) => {
                 let (file, from, ty) = self.returned(fi, inner, bindings, imported)?;
-                return self.typed(file, from, &ty, &all, imported);
+                return typed(self.typed(file, from, &ty, &all, imported));
             }
             Receiver::Field(..) => {
                 let (file, ty) = self.value_type(fi, &call.receiver, bindings, imported)?;
-                return self.typed(file, None, &ty, &all, imported);
+                return typed(self.typed(file, None, &ty, &all, imported));
             }
         }
         let rust = self.sources[fi].lang == Some(Lang::Rust);
         if rust && let Through::Module(found) = self.rust_path_call(fi, call, bindings, &all) {
-            return found;
+            return found.map(|c| (c, Via::Path));
         }
         let mut member = call.member;
         if let Some(owner) = &call.owner {
@@ -724,12 +735,12 @@ impl<'a> Resolver<'a> {
             };
             if let Some(owner) = owner {
                 if own && let Through::Module(found) = self.inherited(fi, &owner, &all, imported) {
-                    return found;
+                    return typed(found);
                 }
                 if let Through::Module(found) =
                     self.through(fi, call, &owner, bindings, &all, imported)
                 {
-                    return found;
+                    return found.map(|c| (c, Via::Path));
                 }
             }
             // A value, not a type: `user.save()`.
@@ -741,7 +752,7 @@ impl<'a> Resolver<'a> {
             && let Some(own) = self.own_type(fi, call)
             && let Through::Module(found) = self.inherited(fi, &own, &all, imported)
         {
-            return found;
+            return typed(found);
         }
         let fits: Vec<usize> = all
             .iter()
@@ -775,15 +786,15 @@ impl<'a> Resolver<'a> {
                         })
                         .collect()
                 };
-                return one(&found);
+                return one(&found).map(|c| (c, Via::Import));
             }
             if call.owner.is_none()
                 && let Through::Module(found) = self.bare(fi, &fits, imported)
             {
-                return found;
+                return placed(found);
             }
         }
-        self.tiers(fi, &fits, imported)
+        placed(self.tiers(fi, &fits, imported))
     }
 
     /// A bare name is the file's own, an import's or, in Go, its package's:
@@ -993,7 +1004,7 @@ impl<'a> Resolver<'a> {
         bindings: &[Binding],
         imported: &BTreeSet<usize>,
     ) -> Option<(usize, Option<usize>, String)> {
-        let method = self.call(fi, call, bindings, imported)?;
+        let (method, _) = self.call(fi, call, bindings, imported)?;
         let at = &self.defs[method];
         let mut returns: BTreeSet<&str> =
             at.sigs.iter().filter_map(|(r, _)| r.as_deref()).collect();
@@ -1111,7 +1122,7 @@ impl<'a> Resolver<'a> {
         name: &str,
         bindings: &[Binding],
         imported: &BTreeSet<usize>,
-    ) -> Option<usize> {
+    ) -> Option<(usize, Via)> {
         let types: Vec<usize> = self
             .by_name
             .get(name)?
@@ -1132,9 +1143,26 @@ impl<'a> Resolver<'a> {
                 .copied()
                 .filter(|&c| files.contains(&self.defs[c].file) && self.def(c).kind.is_type())
                 .collect();
-            return one(&found);
+            return one(&found).map(|c| (c, Via::Import));
         }
         self.tiers(fi, &types, imported)
+            .map(|c| (c, self.place(fi, c, imported)))
+    }
+
+    /// The tier of `tiers` that definition `c` sits in, seen from file `fi`.
+    /// The first tier with a candidate decides, so the one the found
+    /// definition sits in is the one that decided.
+    fn place(&self, fi: usize, c: usize, imported: &BTreeSet<usize>) -> Via {
+        let file = self.defs[c].file;
+        if file == fi {
+            Via::File
+        } else if imported.contains(&file) {
+            Via::ImportedFile
+        } else if dir_of(&self.sources[file].path) == dir_of(&self.sources[fi].path) {
+            Via::Folder
+        } else {
+            Via::Tree
+        }
     }
 
     /// Same file, imported files, same directory, the whole tree: the first
@@ -2258,6 +2286,7 @@ impl Resolver<'_> {
                     relation: "contains".to_owned(),
                     file: s.path.clone(),
                     line: section.line,
+                    via: None,
                 });
             }
             for link in &doc.links {
@@ -2272,6 +2301,7 @@ impl Resolver<'_> {
                         relation: "links".to_owned(),
                         file: s.path.clone(),
                         line: link.line,
+                        via: None,
                     });
                 }
             }
@@ -2290,6 +2320,7 @@ impl Resolver<'_> {
                         relation: "mentions".to_owned(),
                         file: s.path.clone(),
                         line: mention.line,
+                        via: None,
                     });
                 }
             }

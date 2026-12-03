@@ -50,18 +50,18 @@ edge contains pkg/models.py -> pkg/models.py::Base
 edge contains pkg/models.py -> pkg/models.py::User
 edge contains pkg/models.py::Base -> pkg/models.py::Base::validate
 edge contains pkg/models.py::User -> pkg/models.py::User::save
-edge inherits pkg/models.py::User -> pkg/models.py::Base
-edge calls pkg/models.py::User::save -> pkg/models.py::Base::validate
+edge inherits pkg/models.py::User -> pkg/models.py::Base via file
+edge calls pkg/models.py::User::save -> pkg/models.py::Base::validate via type
 edge contains pkg/service.py -> pkg/service.py::TIMEOUT
 edge contains pkg/service.py -> pkg/service.py::create
 edge imports pkg/service.py -> module:python:os
 edge imports pkg/service.py -> pkg/models.py
 edge imports pkg/service.py -> pkg/util.py
-edge references pkg/service.py::TIMEOUT -> pkg/util.py::RETRIES
-edge calls pkg/service.py::create -> pkg/models.py::User
-edge calls pkg/service.py::create -> pkg/models.py::User::save
-edge calls pkg/service.py::create -> pkg/util.py::clean
-edge references pkg/service.py::create -> pkg/util.py::RETRIES
+edge references pkg/service.py::TIMEOUT -> pkg/util.py::RETRIES via import
+edge calls pkg/service.py::create -> pkg/models.py::User via import
+edge calls pkg/service.py::create -> pkg/models.py::User::save via type
+edge calls pkg/service.py::create -> pkg/util.py::clean via path
+edge references pkg/service.py::create -> pkg/util.py::RETRIES via path
 edge contains pkg/typed.py -> pkg/typed.py::Draft
 edge contains pkg/typed.py -> pkg/typed.py::Editor
 edge contains pkg/typed.py -> pkg/typed.py::Report
@@ -72,8 +72,8 @@ edge contains pkg/typed.py -> pkg/typed.py::reads
 edge imports pkg/typed.py -> module:python:typing
 edge imports pkg/typed.py -> pkg/models.py
 edge contains pkg/typed.py::Draft -> pkg/typed.py::Draft::save
-edge inherits pkg/typed.py::Draft -> pkg/typed.py::Report
-edge calls pkg/typed.py::Draft::save -> pkg/typed.py::Report::save
+edge inherits pkg/typed.py::Draft -> pkg/typed.py::Report via file
+edge calls pkg/typed.py::Draft::save -> pkg/typed.py::Report::save via type
 edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::__init__
 edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::annotated
 edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::by_class_annotation
@@ -84,25 +84,25 @@ edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::loop
 edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::optional
 edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::returned
 edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::untyped
-edge calls pkg/typed.py::Editor::__init__ -> pkg/models.py::User
-edge calls pkg/typed.py::Editor::__init__ -> pkg/typed.py::Report
-edge calls pkg/typed.py::Editor::annotated -> pkg/typed.py::Report::save
-edge calls pkg/typed.py::Editor::annotated -> pkg/typed.py::lookup
-edge calls pkg/typed.py::Editor::by_class_annotation -> pkg/models.py::Base::validate
-edge calls pkg/typed.py::Editor::by_field -> pkg/typed.py::Report::save
-edge calls pkg/typed.py::Editor::by_parameter -> pkg/models.py::User::save
-edge calls pkg/typed.py::Editor::optional -> pkg/typed.py::Report::save
-edge calls pkg/typed.py::Editor::optional -> pkg/typed.py::make
-edge calls pkg/typed.py::Editor::returned -> pkg/models.py::User::save
-edge calls pkg/typed.py::Editor::returned -> pkg/typed.py::Report
-edge calls pkg/typed.py::Editor::returned -> pkg/typed.py::Report::render
+edge calls pkg/typed.py::Editor::__init__ -> pkg/models.py::User via import
+edge calls pkg/typed.py::Editor::__init__ -> pkg/typed.py::Report via file
+edge calls pkg/typed.py::Editor::annotated -> pkg/typed.py::Report::save via type
+edge calls pkg/typed.py::Editor::annotated -> pkg/typed.py::lookup via file
+edge calls pkg/typed.py::Editor::by_class_annotation -> pkg/models.py::Base::validate via type
+edge calls pkg/typed.py::Editor::by_field -> pkg/typed.py::Report::save via type
+edge calls pkg/typed.py::Editor::by_parameter -> pkg/models.py::User::save via type
+edge calls pkg/typed.py::Editor::optional -> pkg/typed.py::Report::save via type
+edge calls pkg/typed.py::Editor::optional -> pkg/typed.py::make via file
+edge calls pkg/typed.py::Editor::returned -> pkg/models.py::User::save via type
+edge calls pkg/typed.py::Editor::returned -> pkg/typed.py::Report via file
+edge calls pkg/typed.py::Editor::returned -> pkg/typed.py::Report::render via type
 edge contains pkg/typed.py::Report -> pkg/typed.py::Report::render
 edge contains pkg/typed.py::Report -> pkg/typed.py::Report::save
-edge calls pkg/typed.py::Report::render -> pkg/models.py::User
+edge calls pkg/typed.py::Report::render -> pkg/models.py::User via import
 edge contains pkg/util.py -> pkg/util.py::RETRIES
 edge contains pkg/util.py -> pkg/util.py::clean
 edge contains pkg/util.py -> pkg/util.py::open
-edge references pkg/util.py::clean -> pkg/util.py::RETRIES
+edge references pkg/util.py::clean -> pkg/util.py::RETRIES via file
 edge imports src/lib/__init__.py -> src/lib/core.py
 edge contains src/lib/core.py -> src/lib/core.py::Runner
 edge contains src/lib/core.py -> src/lib/core.py::run
@@ -114,9 +114,9 @@ edge contains tests/test_lib.py -> tests/test_lib.py::test_module
 edge contains tests/test_lib.py -> tests/test_lib.py::test_names
 edge imports tests/test_lib.py -> src/lib/__init__.py
 edge contains tests/test_lib.py::test_decorated -> tests/test_lib.py::test_decorated::inner
-edge calls tests/test_lib.py::test_decorated::inner -> src/lib/core.py::wrap
-edge calls tests/test_lib.py::test_module -> src/lib/core.py::Runner
-edge calls tests/test_lib.py::test_module -> src/lib/core.py::Runner::start
-edge calls tests/test_lib.py::test_module -> src/lib/core.py::run
-edge calls tests/test_lib.py::test_names -> src/lib/core.py::run
-edge calls tests/test_lib.py::test_names -> src/lib/core.py::stop
+edge calls tests/test_lib.py::test_decorated::inner -> src/lib/core.py::wrap via path
+edge calls tests/test_lib.py::test_module -> src/lib/core.py::Runner via path
+edge calls tests/test_lib.py::test_module -> src/lib/core.py::Runner::start via type
+edge calls tests/test_lib.py::test_module -> src/lib/core.py::run via path
+edge calls tests/test_lib.py::test_names -> src/lib/core.py::run via import
+edge calls tests/test_lib.py::test_names -> src/lib/core.py::stop via import

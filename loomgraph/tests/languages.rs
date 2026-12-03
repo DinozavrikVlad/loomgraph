@@ -23,7 +23,17 @@ fn listing(graph: &Graph) -> String {
         };
     }
     for e in &graph.edges {
-        let _ = writeln!(out, "edge {} {} -> {}", e.relation, e.source, e.target);
+        let _ = match e.via {
+            None => writeln!(out, "edge {} {} -> {}", e.relation, e.source, e.target),
+            Some(via) => writeln!(
+                out,
+                "edge {} {} -> {} via {}",
+                e.relation,
+                e.source,
+                e.target,
+                via.name()
+            ),
+        };
     }
     out
 }

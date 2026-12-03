@@ -47,7 +47,7 @@ edge contains src/App/Core/Base.cs::Clock -> src/App/Core/Base.cs::Clock::Tick
 edge contains src/App/Core/Base.cs::ClockExtensions -> src/App/Core/Base.cs::ClockExtensions::Pause
 edge contains src/App/Core/Base.cs::ClockExtensions -> src/App/Core/Base.cs::ClockExtensions::Touch
 edge contains src/App/Core/Base.cs::Gauge -> src/App/Core/Base.cs::Gauge::Tick
-edge implements src/App/Core/Base.cs::IPlugin -> src/App/Core/Base.cs::INamed
+edge implements src/App/Core/Base.cs::IPlugin -> src/App/Core/Base.cs::INamed via file
 edge contains src/App/Core/Runner.cs -> src/App/Core/Runner.cs::Clock
 edge contains src/App/Core/Runner.cs -> src/App/Core/Runner.cs::Runner
 edge imports src/App/Core/Runner.cs -> module:csharp:Serilog
@@ -65,29 +65,29 @@ edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::
 edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Start
 edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Stop
 edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Wait
-edge implements src/App/Core/Runner.cs::Runner -> src/App/Core/Base.cs::IPlugin
-edge inherits src/App/Core/Runner.cs::Runner -> src/App/Core/Base.cs::Base
-edge calls src/App/Core/Runner.cs::Runner::Assist -> src/App/Core/Runner.cs::Runner::Helper
-edge calls src/App/Core/Runner.cs::Runner::Assist -> src/App/Core/Runner.cs::Runner::Helper::Help
-edge calls src/App/Core/Runner.cs::Runner::AssistField -> src/App/Core/Runner.cs::Runner::Helper::Help
-edge calls src/App/Core/Runner.cs::Runner::Chain -> src/App/Core/Runner.cs::Runner::Helper
-edge calls src/App/Core/Runner.cs::Runner::Chain -> src/App/Core/Runner.cs::Runner::Helper::Again
-edge calls src/App/Core/Runner.cs::Runner::Chain -> src/App/Core/Runner.cs::Runner::Helper::Help
+edge implements src/App/Core/Runner.cs::Runner -> src/App/Core/Base.cs::IPlugin via folder
+edge inherits src/App/Core/Runner.cs::Runner -> src/App/Core/Base.cs::Base via folder
+edge calls src/App/Core/Runner.cs::Runner::Assist -> src/App/Core/Runner.cs::Runner::Helper via file
+edge calls src/App/Core/Runner.cs::Runner::Assist -> src/App/Core/Runner.cs::Runner::Helper::Help via type
+edge calls src/App/Core/Runner.cs::Runner::AssistField -> src/App/Core/Runner.cs::Runner::Helper::Help via type
+edge calls src/App/Core/Runner.cs::Runner::Chain -> src/App/Core/Runner.cs::Runner::Helper via file
+edge calls src/App/Core/Runner.cs::Runner::Chain -> src/App/Core/Runner.cs::Runner::Helper::Again via type
+edge calls src/App/Core/Runner.cs::Runner::Chain -> src/App/Core/Runner.cs::Runner::Helper::Help via type
 edge contains src/App/Core/Runner.cs::Runner::Helper -> src/App/Core/Runner.cs::Runner::Helper::Again
 edge contains src/App/Core/Runner.cs::Runner::Helper -> src/App/Core/Runner.cs::Runner::Helper::Help
-edge calls src/App/Core/Runner.cs::Runner::Hold -> src/App/Core/Base.cs::ClockExtensions::Pause
-edge calls src/App/Core/Runner.cs::Runner::Measure -> src/App/Core/Base.cs::ClockExtensions::Touch
-edge calls src/App/Core/Runner.cs::Runner::Measure -> src/App/Core/Base.cs::Gauge
-edge calls src/App/Core/Runner.cs::Runner::Measure -> src/App/Core/Base.cs::Gauge::Tick
-edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Base.cs::Base::Log
-edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Helper
-edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Helper::Help
-edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Start
-edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Stop
-edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Util/Strings.cs::Strings::Trim
-edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Util/Strings.cs::Strings::Upper
-edge references src/App/Core/Runner.cs::Runner::Run -> src/App/Util/Strings.cs::Strings::Max
-edge calls src/App/Core/Runner.cs::Runner::Wait -> src/App/Core/Base.cs::Clock::Tick
+edge calls src/App/Core/Runner.cs::Runner::Hold -> src/App/Core/Base.cs::ClockExtensions::Pause via type
+edge calls src/App/Core/Runner.cs::Runner::Measure -> src/App/Core/Base.cs::ClockExtensions::Touch via type
+edge calls src/App/Core/Runner.cs::Runner::Measure -> src/App/Core/Base.cs::Gauge via folder
+edge calls src/App/Core/Runner.cs::Runner::Measure -> src/App/Core/Base.cs::Gauge::Tick via type
+edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Base.cs::Base::Log via type
+edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Helper via file
+edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Helper::Help via type
+edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Start via type
+edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Stop via type
+edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Util/Strings.cs::Strings::Trim via path
+edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Util/Strings.cs::Strings::Upper via path
+edge references src/App/Core/Runner.cs::Runner::Run -> src/App/Util/Strings.cs::Strings::Max via path
+edge calls src/App/Core/Runner.cs::Runner::Wait -> src/App/Core/Base.cs::Clock::Tick via type
 edge contains src/App/Util/Strings.cs -> src/App/Util/Strings.cs::Strings
 edge contains src/App/Util/Strings.cs::Strings -> src/App/Util/Strings.cs::Strings::Max
 edge contains src/App/Util/Strings.cs::Strings -> src/App/Util/Strings.cs::Strings::Trim

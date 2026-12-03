@@ -13,7 +13,7 @@ node module module:objc:UIKit
 edge contains Runner/Base.m -> Runner/Base.m::Base
 edge contains Runner/Base.m -> Runner/Base.m::log_line
 edge contains Runner/Base.m::Base -> Runner/Base.m::Base::run
-edge calls Runner/Base.m::Base::run -> Runner/Base.m::log_line
+edge calls Runner/Base.m::Base::run -> Runner/Base.m::log_line via file
 edge contains Runner/Plugin.h -> Runner/Plugin.h::Plugin
 edge contains Runner/Runner.m -> Runner/Runner.m::Runner
 edge imports Runner/Runner.m -> Runner/Plugin.h
@@ -21,9 +21,9 @@ edge imports Runner/Runner.m -> module:objc:UIKit
 edge contains Runner/Runner.m::Runner -> Runner/Runner.m::Runner::shared
 edge contains Runner/Runner.m::Runner -> Runner/Runner.m::Runner::start
 edge contains Runner/Runner.m::Runner -> Runner/Runner.m::Runner::stop
-edge implements Runner/Runner.m::Runner -> Runner/Plugin.h::Plugin
-edge inherits Runner/Runner.m::Runner -> Runner/Base.m::Base
-edge calls Runner/Runner.m::Runner::start -> Runner/Base.m::Base::run
-edge calls Runner/Runner.m::Runner::start -> Runner/Base.m::log_line
-edge calls Runner/Runner.m::Runner::start -> Runner/Runner.m::Runner::shared
-edge calls Runner/Runner.m::Runner::start -> Runner/Runner.m::Runner::stop
+edge implements Runner/Runner.m::Runner -> Runner/Plugin.h::Plugin via imported-file
+edge inherits Runner/Runner.m::Runner -> Runner/Base.m::Base via folder
+edge calls Runner/Runner.m::Runner::start -> Runner/Base.m::Base::run via type
+edge calls Runner/Runner.m::Runner::start -> Runner/Base.m::log_line via folder
+edge calls Runner/Runner.m::Runner::start -> Runner/Runner.m::Runner::shared via path
+edge calls Runner/Runner.m::Runner::start -> Runner/Runner.m::Runner::stop via type

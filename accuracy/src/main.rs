@@ -127,6 +127,21 @@ fn report(score: &Score, graph: &Graph, sample: usize) {
         score.duplicates,
         score.unmapped
     );
+    let by_via: Vec<String> = score
+        .by_via()
+        .into_iter()
+        .map(|(via, (all, right))| {
+            format!(
+                "{} {} of {}",
+                via.name(),
+                percent(accuracy::ratio(right, all)),
+                all
+            )
+        })
+        .collect();
+    if !by_via.is_empty() {
+        println!("precision by via: {}", by_via.join(", "));
+    }
     if sample == 0 {
         return;
     }

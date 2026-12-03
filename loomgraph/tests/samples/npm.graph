@@ -13,8 +13,8 @@ node file scripts/lint.ts
 node function scripts/lint.ts::lint L1
 edge contains .github/workflows/ci.yml -> .github/workflows/ci.yml::jobs::lint
 edge contains .github/workflows/ci.yml -> .github/workflows/ci.yml::jobs::test
-edge calls .github/workflows/ci.yml::jobs::lint -> package.json::scripts::lint
-edge calls .github/workflows/ci.yml::jobs::test -> package.json::scripts::check:tasks
+edge calls .github/workflows/ci.yml::jobs::lint -> package.json::scripts::lint via path
+edge calls .github/workflows/ci.yml::jobs::test -> package.json::scripts::check:tasks via path
 edge runs .github/workflows/ci.yml::jobs::test -> scripts/deploy.sh
 edge contains package.json -> package.json::scripts::build
 edge contains package.json -> package.json::scripts::check:tasks
@@ -22,8 +22,8 @@ edge contains package.json -> package.json::scripts::lint
 edge contains package.json -> package.json::scripts::test
 edge runs package.json::scripts::check:tasks -> scripts/check-tasks.mjs
 edge runs package.json::scripts::lint -> scripts/lint.ts
-edge calls package.json::scripts::test -> package.json::scripts::check:tasks
-edge calls package.json::scripts::test -> package.json::scripts::lint
-edge calls scripts/check-tasks.mjs -> scripts/check-tasks.mjs::check
+edge calls package.json::scripts::test -> package.json::scripts::check:tasks via path
+edge calls package.json::scripts::test -> package.json::scripts::lint via path
+edge calls scripts/check-tasks.mjs -> scripts/check-tasks.mjs::check via file
 edge contains scripts/check-tasks.mjs -> scripts/check-tasks.mjs::check
 edge contains scripts/lint.ts -> scripts/lint.ts::lint

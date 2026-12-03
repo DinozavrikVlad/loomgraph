@@ -403,6 +403,9 @@ fn shown_edges<'g>(graph: &'g Graph, shown: &[usize], seeds: &[usize]) -> Vec<&'
     edges
 }
 
+/// Says what `via` means, for an answer that shows one.
+pub(crate) const VIA_LEGEND: &str = "A link's `via` is what it rests on, most certain first: type (of the value), path (a written qualifier), import, file, imported-file, folder, tree (the one definition by that name there).\n";
+
 /// The answer as text for an agent, cut to about `budget` tokens. Nodes come
 /// first, best first, then the edges between them.
 #[must_use]
@@ -448,13 +451,18 @@ pub fn render(graph: &Graph, answer: &Answer, graph_name: &str, budget: usize) -
         shown.push(i);
     }
     let mut edges_cut = 0;
+    let mut via_shown = false;
     let edges = shown_edges(graph, &shown, &answer.seeds);
     for (n, e) in edges.iter().enumerate() {
-        let line = format!("EDGE {} --{}--> {}\n", e.source, e.relation, e.target);
+        let via = e
+            .via
+            .map_or_else(String::new, |v| format!(" (via {})", v.name()));
+        let line = format!("EDGE {} --{}--> {}{via}\n", e.source, e.relation, e.target);
         if body.len() + line.len() > chars {
             edges_cut = edges.len() - n;
             break;
         }
+        via_shown |= e.via.is_some();
         body.push_str(&line);
     }
     let cut = answer.found.len() - shown.len();
@@ -464,6 +472,10 @@ pub fn render(graph: &Graph, answer: &Answer, graph_name: &str, budget: usize) -
             "\nShowing {} nodes; {cut} nodes and {edges_cut} edges cut by the budget of ~{budget} tokens (--budget).",
             shown.len()
         );
+    }
+    if via_shown {
+        header.push('\n');
+        header.push_str(VIA_LEGEND.trim_end());
     }
     format!("{header}\n\n{body}")
 }

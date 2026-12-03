@@ -26,12 +26,12 @@ edge imports app/lib/main.dart -> app/lib/models/user.dart
 edge imports app/lib/main.dart -> app/lib/src/util.dart
 edge imports app/lib/main.dart -> module:dart:flutter
 edge contains app/lib/main.dart::App -> app/lib/main.dart::App::build
-edge calls app/lib/main.dart::App::build -> app/lib/main.dart::helper
-edge calls app/lib/main.dart::main -> app/lib/main.dart::App
-edge calls app/lib/main.dart::main -> app/lib/models/user.dart::User
-edge calls app/lib/main.dart::main -> app/lib/models/user.dart::User::save
-edge calls app/lib/main.dart::main -> app/lib/src/util.dart::clean
-edge calls app/lib/main.dart::main -> app/lib/src/util_part.dart::shout
+edge calls app/lib/main.dart::App::build -> app/lib/main.dart::helper via file
+edge calls app/lib/main.dart::main -> app/lib/main.dart::App via file
+edge calls app/lib/main.dart::main -> app/lib/models/user.dart::User via imported-file
+edge calls app/lib/main.dart::main -> app/lib/models/user.dart::User::save via imported-file
+edge calls app/lib/main.dart::main -> app/lib/src/util.dart::clean via path
+edge calls app/lib/main.dart::main -> app/lib/src/util_part.dart::shout via path
 edge contains app/lib/models/user.dart -> app/lib/models/user.dart::Base
 edge contains app/lib/models/user.dart -> app/lib/models/user.dart::Greets
 edge contains app/lib/models/user.dart -> app/lib/models/user.dart::Named
@@ -41,12 +41,12 @@ edge contains app/lib/models/user.dart::Base -> app/lib/models/user.dart::Base::
 edge contains app/lib/models/user.dart::Greets -> app/lib/models/user.dart::Greets::greet
 edge contains app/lib/models/user.dart::User -> app/lib/models/user.dart::User::label
 edge contains app/lib/models/user.dart::User -> app/lib/models/user.dart::User::save
-edge implements app/lib/models/user.dart::User -> app/lib/models/user.dart::Named
-edge inherits app/lib/models/user.dart::User -> app/lib/models/user.dart::Base
-edge inherits app/lib/models/user.dart::User -> app/lib/models/user.dart::Greets
-edge calls app/lib/models/user.dart::User::save -> app/lib/models/user.dart::Base::validate
-edge calls app/lib/models/user.dart::User::save -> app/lib/models/user.dart::Greets::greet
+edge implements app/lib/models/user.dart::User -> app/lib/models/user.dart::Named via file
+edge inherits app/lib/models/user.dart::User -> app/lib/models/user.dart::Base via file
+edge inherits app/lib/models/user.dart::User -> app/lib/models/user.dart::Greets via file
+edge calls app/lib/models/user.dart::User::save -> app/lib/models/user.dart::Base::validate via type
+edge calls app/lib/models/user.dart::User::save -> app/lib/models/user.dart::Greets::greet via type
 edge contains app/lib/src/util.dart -> app/lib/src/util.dart::clean
 edge contains app/lib/src/util.dart -> app/lib/src/util_part.dart
 edge contains app/lib/src/util_part.dart -> app/lib/src/util_part.dart::shout
-edge calls app/lib/src/util_part.dart::shout -> app/lib/src/util.dart::clean
+edge calls app/lib/src/util_part.dart::shout -> app/lib/src/util.dart::clean via folder

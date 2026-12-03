@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use loomgraph::graph::Graph;
+use loomgraph::graph::{Graph, Via};
 use protobuf::Message;
 use std::path::Path;
 
@@ -32,6 +32,9 @@ pub struct Score {
     pub unmapped: BTreeMap<&'static str, usize>,
     /// Where the index saw each of its pairs first, `file:line`.
     pub place: HashMap<Pair, String>,
+    /// What the most certain of the graph's edges behind each of its pairs
+    /// rests on.
+    pub via: HashMap<Pair, Via>,
 }
 
 impl Score {
@@ -46,6 +49,31 @@ impl Score {
         ratio(self.both(), self.ours.len())
     }
 
+    fn add_ours(&mut self, pairs: Vec<(Pair, Option<Via>)>) {
+        for (pair, via) in pairs {
+            if let Some(via) = via {
+                let at = self.via.entry(pair.clone()).or_insert(via);
+                *at = (*at).min(via);
+            }
+            self.ours.insert(pair);
+        }
+    }
+
+    /// Per `via`, the graph's pairs that rest on it and how many of them
+    /// the index confirms.
+    #[must_use]
+    pub fn by_via(&self) -> BTreeMap<Via, (usize, usize)> {
+        let mut out: BTreeMap<Via, (usize, usize)> = BTreeMap::new();
+        for pair in &self.ours {
+            if let Some(&via) = self.via.get(pair) {
+                let at = out.entry(via).or_default();
+                at.0 += 1;
+                at.1 += usize::from(self.truth.contains(pair));
+            }
+        }
+        out
+    }
+
     /// The share of the index's pairs the graph finds.
     #[must_use]
     pub fn recall(&self) -> f64 {
@@ -57,7 +85,8 @@ impl Score {
     clippy::cast_precision_loss,
     reason = "pair counts stay far below 2^52"
 )]
-fn ratio(part: usize, whole: usize) -> f64 {
+#[must_use]
+pub fn ratio(part: usize, whole: usize) -> f64 {
     if whole == 0 {
         return 0.0;
     }
@@ -343,7 +372,7 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Sco
         .values()
         .filter_map(|(file, line)| nodes.at(file, *line))
         .collect();
-    score.ours = graph_pairs(index, graph, prefix, &callees, &holders, &ambiguous);
+    score.add_ours(graph_pairs(index, graph, prefix, &callees, &holders, &ambiguous));
     score
 }
 
@@ -358,7 +387,7 @@ fn graph_pairs(
     callees: &HashSet<String>,
     holders: &HashSet<String>,
     ambiguous: &HashSet<String>,
-) -> BTreeSet<Pair> {
+) -> Vec<(Pair, Option<Via>)> {
     let parent: HashMap<&str, &str> = graph
         .edges
         .iter()
@@ -402,7 +431,7 @@ fn graph_pairs(
                 constructor_of(&edge.target, callees)?
             };
             let source = lift(&edge.source);
-            (source != target).then_some((source, target))
+            (source != target).then_some(((source, target), edge.via))
         })
         .collect()
 }
@@ -450,6 +479,7 @@ mod tests {
             relation: "calls".to_owned(),
             file: "src/lib.rs".to_owned(),
             line: 0,
+            via: None,
         }
     }
 
@@ -574,6 +604,7 @@ mod python {
                 relation: "calls".to_owned(),
                 file: "a.py".to_owned(),
                 line: 6,
+                via: None,
             }],
         };
         let score = compare(&index, &graph, "", std::path::Path::new("."));

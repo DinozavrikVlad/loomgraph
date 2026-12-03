@@ -37,8 +37,8 @@ node function src/util.ts::join L6
 edge contains src/App.tsx -> src/App.tsx::App
 edge contains src/App.tsx -> src/App.tsx::Panel
 edge imports src/App.tsx -> src/index.ts
-edge calls src/App.tsx::App -> src/App.tsx::Panel
-edge calls src/App.tsx::App -> src/index.ts::open
+edge calls src/App.tsx::App -> src/App.tsx::Panel via file
+edge calls src/App.tsx::App -> src/index.ts::open via import
 edge contains src/index.ts -> src/index.ts::FileStore
 edge contains src/index.ts -> src/index.ts::Named
 edge contains src/index.ts -> src/index.ts::open
@@ -46,23 +46,23 @@ edge imports src/index.ts -> module:javascript:express
 edge imports src/index.ts -> src/store.ts
 edge imports src/index.ts -> src/util.ts
 edge contains src/index.ts::FileStore -> src/index.ts::FileStore::name
-edge implements src/index.ts::FileStore -> src/index.ts::Named
-edge inherits src/index.ts::FileStore -> src/store.ts::Store
-edge calls src/index.ts::FileStore::name -> src/util.ts::clean
+edge implements src/index.ts::FileStore -> src/index.ts::Named via file
+edge inherits src/index.ts::FileStore -> src/store.ts::Store via import
+edge calls src/index.ts::FileStore::name -> src/util.ts::clean via path
 edge contains src/index.ts::Named -> src/index.ts::Named::name
-edge calls src/index.ts::open -> src/store.ts::Store
-edge calls src/index.ts::open -> src/store.ts::Store::save
-edge references src/index.ts::open -> src/util.ts::MAX_PATH
+edge calls src/index.ts::open -> src/store.ts::Store via import
+edge calls src/index.ts::open -> src/store.ts::Store::save via type
+edge references src/index.ts::open -> src/util.ts::MAX_PATH via path
 edge contains src/store.ts -> src/store.ts::Store
 edge contains src/store.ts::Store -> src/store.ts::Store::constructor
 edge contains src/store.ts::Store -> src/store.ts::Store::save
 edge contains src/store.ts::Store -> src/store.ts::Store::write
-edge calls src/store.ts::Store::save -> src/store.ts::Store::write
+edge calls src/store.ts::Store::save -> src/store.ts::Store::write via type
 edge contains src/typed.ts -> src/typed.ts::Cache
 edge contains src/typed.ts -> src/typed.ts::Repo
 edge contains src/typed.ts -> src/typed.ts::global
 edge imports src/typed.ts -> src/store.ts
-edge calls src/typed.ts::Cache -> src/store.ts::Store
+edge calls src/typed.ts::Cache -> src/store.ts::Store via import
 edge contains src/typed.ts::Cache -> src/typed.ts::Cache::#evict
 edge contains src/typed.ts::Cache -> src/typed.ts::Cache::awaited
 edge contains src/typed.ts::Cache -> src/typed.ts::Cache::byField
@@ -73,21 +73,21 @@ edge contains src/typed.ts::Cache -> src/typed.ts::Cache::constructor
 edge contains src/typed.ts::Cache -> src/typed.ts::Cache::fetch
 edge contains src/typed.ts::Cache -> src/typed.ts::Cache::privateMethod
 edge contains src/typed.ts::Cache -> src/typed.ts::Cache::untyped
-edge calls src/typed.ts::Cache::awaited -> src/store.ts::Store::save
-edge calls src/typed.ts::Cache::awaited -> src/typed.ts::Cache::fetch
-edge calls src/typed.ts::Cache::byField -> src/store.ts::Store::save
-edge calls src/typed.ts::Cache::byNew -> src/typed.ts::Repo
-edge calls src/typed.ts::Cache::byNew -> src/typed.ts::Repo::save
-edge calls src/typed.ts::Cache::byParameter -> src/typed.ts::Repo::save
-edge calls src/typed.ts::Cache::byResult -> src/store.ts::Store::save
-edge calls src/typed.ts::Cache::byResult -> src/typed.ts::Repo::find
-edge calls src/typed.ts::Cache::fetch -> src/store.ts::Store
-edge calls src/typed.ts::Cache::privateMethod -> src/typed.ts::Cache::#evict
+edge calls src/typed.ts::Cache::awaited -> src/store.ts::Store::save via type
+edge calls src/typed.ts::Cache::awaited -> src/typed.ts::Cache::fetch via type
+edge calls src/typed.ts::Cache::byField -> src/store.ts::Store::save via type
+edge calls src/typed.ts::Cache::byNew -> src/typed.ts::Repo via file
+edge calls src/typed.ts::Cache::byNew -> src/typed.ts::Repo::save via type
+edge calls src/typed.ts::Cache::byParameter -> src/typed.ts::Repo::save via type
+edge calls src/typed.ts::Cache::byResult -> src/store.ts::Store::save via type
+edge calls src/typed.ts::Cache::byResult -> src/typed.ts::Repo::find via type
+edge calls src/typed.ts::Cache::fetch -> src/store.ts::Store via import
+edge calls src/typed.ts::Cache::privateMethod -> src/typed.ts::Cache::#evict via type
 edge contains src/typed.ts::Repo -> src/typed.ts::Repo::find
 edge contains src/typed.ts::Repo -> src/typed.ts::Repo::save
-edge calls src/typed.ts::Repo::find -> src/store.ts::Store
+edge calls src/typed.ts::Repo::find -> src/store.ts::Store via import
 edge contains src/util.ts -> src/util.ts::MAX_PATH
 edge contains src/util.ts -> src/util.ts::SEP
 edge contains src/util.ts -> src/util.ts::clean
 edge contains src/util.ts -> src/util.ts::join
-edge references src/util.ts::join -> src/util.ts::SEP
+edge references src/util.ts::join -> src/util.ts::SEP via file

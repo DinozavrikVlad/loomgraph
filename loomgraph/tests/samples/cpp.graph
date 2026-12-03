@@ -23,25 +23,25 @@ edge contains include/net/socket.h::net -> include/net/socket.h::net::Socket
 edge contains include/net/socket.h::net::Socket -> include/net/socket.h::net::Socket::close
 edge contains include/net/socket.h::net::Socket -> src/socket.cpp::Socket::open
 edge contains include/net/socket.h::net::Socket -> src/socket.cpp::Socket::reset
-edge calls include/net/socket.h::net::Socket::close -> src/socket.cpp::Socket::reset
+edge calls include/net/socket.h::net::Socket::close -> src/socket.cpp::Socket::reset via type
 edge contains src/log.c -> src/log.c::LogConfig
 edge contains src/log.c -> src/log.c::bump
 edge contains src/log.c -> src/log.c::log_line
 edge imports src/log.c -> src/log.h
-edge calls src/log.c::log_line -> src/log.c::bump
+edge calls src/log.c::log_line -> src/log.c::bump via file
 edge contains src/server.cpp -> src/server.cpp::Server
 edge contains src/server.cpp -> src/server.cpp::main
 edge imports src/server.cpp -> include/net/socket.h
 edge imports src/server.cpp -> src/log.h
 edge contains src/server.cpp::Server -> src/server.cpp::Server::start
-edge inherits src/server.cpp::Server -> include/net/socket.h::net::Socket
-edge calls src/server.cpp::Server::start -> src/log.c::log_line
-edge calls src/server.cpp::Server::start -> src/socket.cpp::Socket::open
-edge calls src/server.cpp::main -> src/server.cpp::Server
-edge calls src/server.cpp::main -> src/server.cpp::Server::start
-edge calls src/server.cpp::main -> src/socket.cpp::net::connect
+edge inherits src/server.cpp::Server -> include/net/socket.h::net::Socket via imported-file
+edge calls src/server.cpp::Server::start -> src/log.c::log_line via folder
+edge calls src/server.cpp::Server::start -> src/socket.cpp::Socket::open via type
+edge calls src/server.cpp::main -> src/server.cpp::Server via file
+edge calls src/server.cpp::main -> src/server.cpp::Server::start via file
+edge calls src/server.cpp::main -> src/socket.cpp::net::connect via path
 edge contains src/socket.cpp -> src/socket.cpp::net
 edge imports src/socket.cpp -> include/net/socket.h
-edge calls src/socket.cpp::Socket::open -> src/socket.cpp::Socket::reset
-edge calls src/socket.cpp::Socket::open -> src/socket.cpp::net::connect
+edge calls src/socket.cpp::Socket::open -> src/socket.cpp::Socket::reset via type
+edge calls src/socket.cpp::Socket::open -> src/socket.cpp::net::connect via file
 edge contains src/socket.cpp::net -> src/socket.cpp::net::connect

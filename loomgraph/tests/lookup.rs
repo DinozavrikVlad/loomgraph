@@ -163,6 +163,7 @@ fn a_path_never_passes_through_an_outside_module() {
         relation: "imports".to_owned(),
         file: "src/util.rs".to_owned(),
         line: 1,
+        via: None,
     });
     graph.normalize();
     let (steps, _) = route(&graph, "util.rs", "store.rs");

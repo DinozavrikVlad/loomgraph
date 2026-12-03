@@ -11,6 +11,8 @@ Notable changes, newest first.
   spans name.
 - `loomgraph query`: the part of the graph that answers a question.
 - `loomgraph explain`: a node and every edge it has, grouped by kind.
+- Each call, read and inheritance says what it rests on, `via`, from the
+  value's type down to the one definition by that name in the tree.
 - `loomgraph path`: the shortest chain of edges between two nodes.
 - The repository: license, checks and CI.
 - `accuracy/`: the graph's calls measured against a compiler's SCIP index,

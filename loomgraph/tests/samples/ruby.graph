@@ -54,22 +54,22 @@ edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::
 edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::shared
 edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::start
 edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::stop
-edge inherits lib/app/runner.rb::App::Runner -> lib/app/base.rb::App::Base
-edge inherits lib/app/runner.rb::App::Runner -> lib/app/logging.rb::App::Logging
-edge calls lib/app/runner.rb::App::Runner::assist -> lib/app/runner.rb::App::Helper
-edge calls lib/app/runner.rb::App::Runner::assist -> lib/app/runner.rb::App::Helper::help
-edge calls lib/app/runner.rb::App::Runner::assist_built -> lib/app/runner.rb::App::Helper::help
-edge calls lib/app/runner.rb::App::Runner::assist_field -> lib/app/runner.rb::App::Helper::help
-edge calls lib/app/runner.rb::App::Runner::assist_reader -> lib/app/runner.rb::App::Helper::help
-edge calls lib/app/runner.rb::App::Runner::build -> lib/app/runner.rb::App::Helper
-edge calls lib/app/runner.rb::App::Runner::initialize -> lib/app/runner.rb::App::Helper
-edge calls lib/app/runner.rb::App::Runner::run -> lib/app/logging.rb::App::Logging::log
-edge calls lib/app/runner.rb::App::Runner::run -> lib/app/runner.rb::App::Helper
-edge calls lib/app/runner.rb::App::Runner::run -> lib/app/runner.rb::App::Helper::help
-edge calls lib/app/runner.rb::App::Runner::run -> lib/app/runner.rb::App::Runner::start
-edge calls lib/app/runner.rb::App::Runner::run -> lib/app/runner.rb::App::Runner::stop
-edge calls lib/app/runner.rb::App::Runner::run -> lib/app/util/strings.rb::App::Util::Strings::upper
-edge references lib/app/runner.rb::App::Runner::run -> lib/app/util/strings.rb::App::Util::Strings::MAX
+edge inherits lib/app/runner.rb::App::Runner -> lib/app/base.rb::App::Base via imported-file
+edge inherits lib/app/runner.rb::App::Runner -> lib/app/logging.rb::App::Logging via imported-file
+edge calls lib/app/runner.rb::App::Runner::assist -> lib/app/runner.rb::App::Helper via file
+edge calls lib/app/runner.rb::App::Runner::assist -> lib/app/runner.rb::App::Helper::help via type
+edge calls lib/app/runner.rb::App::Runner::assist_built -> lib/app/runner.rb::App::Helper::help via type
+edge calls lib/app/runner.rb::App::Runner::assist_field -> lib/app/runner.rb::App::Helper::help via type
+edge calls lib/app/runner.rb::App::Runner::assist_reader -> lib/app/runner.rb::App::Helper::help via type
+edge calls lib/app/runner.rb::App::Runner::build -> lib/app/runner.rb::App::Helper via file
+edge calls lib/app/runner.rb::App::Runner::initialize -> lib/app/runner.rb::App::Helper via file
+edge calls lib/app/runner.rb::App::Runner::run -> lib/app/logging.rb::App::Logging::log via type
+edge calls lib/app/runner.rb::App::Runner::run -> lib/app/runner.rb::App::Helper via file
+edge calls lib/app/runner.rb::App::Runner::run -> lib/app/runner.rb::App::Helper::help via type
+edge calls lib/app/runner.rb::App::Runner::run -> lib/app/runner.rb::App::Runner::start via type
+edge calls lib/app/runner.rb::App::Runner::run -> lib/app/runner.rb::App::Runner::stop via type
+edge calls lib/app/runner.rb::App::Runner::run -> lib/app/util/strings.rb::App::Util::Strings::upper via path
+edge references lib/app/runner.rb::App::Runner::run -> lib/app/util/strings.rb::App::Util::Strings::MAX via path
 edge contains lib/app/util/strings.rb -> lib/app/util/strings.rb::App
 edge contains lib/app/util/strings.rb::App -> lib/app/util/strings.rb::App::Util
 edge contains lib/app/util/strings.rb::App::Util -> lib/app/util/strings.rb::App::Util::Strings

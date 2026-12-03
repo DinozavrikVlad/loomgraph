@@ -38,11 +38,11 @@ edge contains src/lib.rs -> src/lib.rs::twice
 edge contains src/lib.rs -> src/store.rs
 edge contains src/lib.rs -> src/util.rs
 edge contains src/lib.rs::Named -> src/lib.rs::Named::name
-edge calls src/lib.rs::both -> src/lib.rs::open
-edge calls src/lib.rs::both -> src/lib.rs::twice
-edge calls src/lib.rs::open -> src/store.rs::Store::new
-edge calls src/lib.rs::open -> src/store.rs::Store::save
-edge calls src/lib.rs::open -> src/util.rs::clean
+edge calls src/lib.rs::both -> src/lib.rs::open via file
+edge calls src/lib.rs::both -> src/lib.rs::twice via file
+edge calls src/lib.rs::open -> src/store.rs::Store::new via path
+edge calls src/lib.rs::open -> src/store.rs::Store::save via type
+edge calls src/lib.rs::open -> src/util.rs::clean via import
 edge contains src/store.rs -> src/store.rs::Store
 edge contains src/store.rs -> src/store.rs::check
 edge contains src/store.rs -> src/store.rs::describe
@@ -56,26 +56,26 @@ edge contains src/store.rs::Store -> src/store.rs::Store::id
 edge contains src/store.rs::Store -> src/store.rs::Store::new
 edge contains src/store.rs::Store -> src/store.rs::Store::save
 edge contains src/store.rs::Store -> src/store.rs::Store::write
-edge implements src/store.rs::Store -> src/lib.rs::Named
-edge calls src/store.rs::Store::save -> src/store.rs::Store::write
-edge calls src/store.rs::check -> src/store.rs::wipe
-edge calls src/store.rs::describe -> src/store.rs::Store::new
-edge calls src/store.rs::joined -> src/store.rs::Store::new
-edge calls src/store.rs::joined -> src/store.rs::describe
+edge implements src/store.rs::Store -> src/lib.rs::Named via file
+edge calls src/store.rs::Store::save -> src/store.rs::Store::write via type
+edge calls src/store.rs::check -> src/store.rs::wipe via file
+edge calls src/store.rs::describe -> src/store.rs::Store::new via path
+edge calls src/store.rs::joined -> src/store.rs::Store::new via path
+edge calls src/store.rs::joined -> src/store.rs::describe via file
 edge contains src/store.rs::tests -> src/store.rs::tests::saves
-edge calls src/store.rs::tests::saves -> src/store.rs::Store::new
-edge calls src/store.rs::tests::saves -> src/store.rs::Store::save
+edge calls src/store.rs::tests::saves -> src/store.rs::Store::new via path
+edge calls src/store.rs::tests::saves -> src/store.rs::Store::save via type
 edge contains src/util.rs -> src/util.rs::clean
 edge contains tests/smoke.rs -> tests/smoke.rs::in_macros
 edge contains tests/smoke.rs -> tests/smoke.rs::limits
 edge contains tests/smoke.rs -> tests/smoke.rs::opens
 edge contains tests/smoke.rs -> tests/smoke.rs::reexports
 edge imports tests/smoke.rs -> src/lib.rs
-edge calls tests/smoke.rs::in_macros -> src/store.rs::Store::new
-edge calls tests/smoke.rs::in_macros -> src/util.rs::clean
-edge references tests/smoke.rs::limits -> src/lib.rs::LIMIT
-edge calls tests/smoke.rs::opens -> src/lib.rs::open
-edge calls tests/smoke.rs::opens -> src/util.rs::clean
-edge references tests/smoke.rs::opens -> src/lib.rs::LIMIT
-edge calls tests/smoke.rs::reexports -> src/store.rs::wipe
-edge calls tests/smoke.rs::reexports -> src/util.rs::clean
+edge calls tests/smoke.rs::in_macros -> src/store.rs::Store::new via path
+edge calls tests/smoke.rs::in_macros -> src/util.rs::clean via path
+edge references tests/smoke.rs::limits -> src/lib.rs::LIMIT via import
+edge calls tests/smoke.rs::opens -> src/lib.rs::open via path
+edge calls tests/smoke.rs::opens -> src/util.rs::clean via path
+edge references tests/smoke.rs::opens -> src/lib.rs::LIMIT via path
+edge calls tests/smoke.rs::reexports -> src/store.rs::wipe via path
+edge calls tests/smoke.rs::reexports -> src/util.rs::clean via path

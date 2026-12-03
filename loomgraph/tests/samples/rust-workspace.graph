@@ -62,23 +62,23 @@ edge contains app/src/main.rs -> app/src/state.rs
 edge imports app/src/main.rs -> core/src/lib.rs
 edge imports app/src/main.rs -> module:rust:serde_json
 edge contains app/src/main.rs::App -> app/src/main.rs::App::tick
-edge calls app/src/main.rs::App::tick -> core/src/lib.rs::Counter::bump
-edge calls app/src/main.rs::State::go -> core/src/lib.rs::Counter::bump
-edge calls app/src/main.rs::by_parameter -> core/src/lib.rs::Counter::bump
-edge calls app/src/main.rs::chain -> core/src/lib.rs::Counter::bump
-edge calls app/src/main.rs::fallible -> core/src/lib.rs::Counter::bump
-edge calls app/src/main.rs::fallible -> core/src/lib.rs::Counter::open
-edge calls app/src/main.rs::main -> app/src/main.rs::make
-edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::bump
-edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::new
-edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::open
-edge calls app/src/main.rs::main -> core/src/util.rs::shout
-edge calls app/src/main.rs::make -> core/src/lib.rs::Counter::new
-edge calls app/src/main.rs::make_later -> core/src/lib.rs::Counter::new
-edge calls app/src/main.rs::untyped -> app/src/main.rs::formats
-edge calls app/src/main.rs::untyped -> app/src/main.rs::helper
-edge calls app/src/main.rs::waits -> app/src/main.rs::make_later
-edge calls app/src/main.rs::waits -> core/src/lib.rs::Counter::bump
+edge calls app/src/main.rs::App::tick -> core/src/lib.rs::Counter::bump via type
+edge calls app/src/main.rs::State::go -> core/src/lib.rs::Counter::bump via type
+edge calls app/src/main.rs::by_parameter -> core/src/lib.rs::Counter::bump via type
+edge calls app/src/main.rs::chain -> core/src/lib.rs::Counter::bump via type
+edge calls app/src/main.rs::fallible -> core/src/lib.rs::Counter::bump via type
+edge calls app/src/main.rs::fallible -> core/src/lib.rs::Counter::open via path
+edge calls app/src/main.rs::main -> app/src/main.rs::make via file
+edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::bump via type
+edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::new via path
+edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::open via path
+edge calls app/src/main.rs::main -> core/src/util.rs::shout via import
+edge calls app/src/main.rs::make -> core/src/lib.rs::Counter::new via path
+edge calls app/src/main.rs::make_later -> core/src/lib.rs::Counter::new via path
+edge calls app/src/main.rs::untyped -> app/src/main.rs::formats via file
+edge calls app/src/main.rs::untyped -> app/src/main.rs::helper via file
+edge calls app/src/main.rs::waits -> app/src/main.rs::make_later via file
+edge calls app/src/main.rs::waits -> core/src/lib.rs::Counter::bump via type
 edge contains app/src/state.rs -> app/src/state.rs::State
 edge contains app/src/state.rs -> app/src/state.rs::write
 edge imports app/src/state.rs -> core/src/lib.rs
@@ -87,16 +87,16 @@ edge contains app/tests/common/mod.rs -> app/tests/common/mod.rs::make
 edge contains app/tests/common/mod.rs -> app/tests/common/mod.rs::setup
 edge contains app/tests/flow.rs -> app/tests/common/mod.rs
 edge contains app/tests/flow.rs -> app/tests/flow.rs::runs
-edge calls app/tests/flow.rs::runs -> app/tests/common/mod.rs::make
-edge calls app/tests/flow.rs::runs -> app/tests/common/mod.rs::setup
+edge calls app/tests/flow.rs::runs -> app/tests/common/mod.rs::make via import
+edge calls app/tests/flow.rs::runs -> app/tests/common/mod.rs::setup via path
 edge contains app/tests/suite.rs -> app/tests/common/mod.rs
 edge contains app/tests/suite.rs -> app/tests/suite.rs::all
 edge contains app/tests/suite.rs -> app/tests/suite/part.rs
-edge calls app/tests/suite.rs::all -> app/tests/suite/part.rs::piece
+edge calls app/tests/suite.rs::all -> app/tests/suite/part.rs::piece via path
 edge contains app/tests/suite/part.rs -> app/tests/suite/part.rs::piece
 edge imports app/tests/suite/part.rs -> app/tests/common/mod.rs
-edge calls app/tests/suite/part.rs::piece -> app/tests/common/mod.rs::make
-edge calls app/tests/suite/part.rs::piece -> app/tests/common/mod.rs::setup
+edge calls app/tests/suite/part.rs::piece -> app/tests/common/mod.rs::make via path
+edge calls app/tests/suite/part.rs::piece -> app/tests/common/mod.rs::setup via import
 edge contains core/src/lib.rs -> core/src/lib.rs::Counter
 edge contains core/src/lib.rs -> core/src/lib.rs::Words
 edge contains core/src/lib.rs -> core/src/lib.rs::helper
