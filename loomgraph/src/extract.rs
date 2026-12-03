@@ -82,8 +82,12 @@ pub struct Def {
     pub line: u32,
     /// The type a method declares it returns: Java, C#, PHP.
     pub returns: Option<String>,
-    /// The type a C# extension method extends: `Foo` of `this Foo x`.
+    /// The type a C# extension method or a Kotlin extension function
+    /// extends: `Foo` of `this Foo x`, of `fun Foo.bar()`.
     pub extends: Option<String>,
+    /// The receiver of the closure a Kotlin function takes last: `Foo` of
+    /// `body: Foo.() -> Unit`.
+    pub block: Option<String>,
 }
 
 impl Def {
@@ -140,6 +144,11 @@ pub enum Receiver {
     /// Field `name` of a value: `self.store` where the struct is declared
     /// in another file, `app.counter`. The field's declared type decides.
     Field(Box<Receiver>, String),
+    /// A bare call inside a Kotlin closure passed to the call inside:
+    /// `row()` in `table { row() }`. The receiver of the closure that
+    /// call's function takes (`TableDsl` of `TableDsl.() -> Unit`) is tried
+    /// first, then the name as if unchecked.
+    Block(Box<Receiver>),
 }
 
 /// A field a struct declares, with the type it is declared with: Rust and
@@ -721,6 +730,9 @@ fn definitions(lang: Lang, hits: &[Hit], out: &mut FileFacts, source: &[u8]) -> 
                 .unwrap_or_else(|| line_of(hit.node)),
             returns,
             extends,
+            block: (lang == Lang::Kotlin)
+                .then(|| crate::receiver::kotlin::block(hit.node, source))
+                .flatten(),
         });
         spans.push(Span {
             start,
@@ -1009,7 +1021,7 @@ fn settle(calls: &mut [Call], bytes: &[(usize, usize)]) {
 fn pending(receiver: &Receiver) -> Option<(usize, usize)> {
     match receiver {
         Receiver::Pending(start, end) => Some((*start, *end)),
-        Receiver::Field(base, _) => pending(base),
+        Receiver::Field(base, _) | Receiver::Block(base) => pending(base),
         _ => None,
     }
 }
@@ -1017,7 +1029,7 @@ fn pending(receiver: &Receiver) -> Option<(usize, usize)> {
 /// The receiver under all the fields of `receiver`.
 fn innermost(receiver: &mut Receiver) -> &mut Receiver {
     match receiver {
-        Receiver::Field(base, _) => innermost(base),
+        Receiver::Field(base, _) | Receiver::Block(base) => innermost(base),
         other => other,
     }
 }

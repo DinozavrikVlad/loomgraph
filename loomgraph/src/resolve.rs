@@ -63,6 +63,8 @@ struct DefRef {
     id: String,
     /// What each overload returns and extends: overloads share one node.
     sigs: Vec<(Option<String>, Option<String>)>,
+    /// The receiver of the closure an overload takes last, Kotlin.
+    block: Option<String>,
 }
 
 pub fn resolve(sources: &[Source], manifests: &BTreeMap<String, String>) -> (Vec<Node>, Vec<Edge>) {
@@ -151,6 +153,9 @@ impl<'a> Resolver<'a> {
                 if let Some(&at) = here.get(&qualified) {
                     let first: &mut DefRef = &mut defs[at];
                     first.sigs.push(sig);
+                    if first.block.is_none() {
+                        first.block.clone_from(&d.block);
+                    }
                     continue;
                 }
                 here.insert(qualified.clone(), defs.len());
@@ -160,6 +165,7 @@ impl<'a> Resolver<'a> {
                     def: di,
                     id: format!("{}::{qualified}", s.path),
                     sigs: vec![sig],
+                    block: d.block.clone(),
                 });
             }
             local.push(here);
@@ -707,19 +713,8 @@ impl<'a> Resolver<'a> {
                     || call.macro_call == (self.def(c).kind == DefKind::Macro)
             })
             .collect();
-        match &call.receiver {
-            Receiver::Unchecked => {}
-            Receiver::Unknown | Receiver::Pending(..) => return None,
-            Receiver::Typed(ty) => return typed(self.typed(fi, call.from, ty, &all, imported)),
-            // The type is written where the method is: its file names it.
-            Receiver::Result(inner) => {
-                let (file, from, ty) = self.returned(fi, inner, bindings, imported)?;
-                return typed(self.typed(file, from, &ty, &all, imported));
-            }
-            Receiver::Field(..) => {
-                let (file, ty) = self.value_type(fi, &call.receiver, bindings, imported)?;
-                return typed(self.typed(file, None, &ty, &all, imported));
-            }
+        if let Some(decided) = self.by_receiver(fi, call, &all, bindings, imported) {
+            return decided;
         }
         let rust = self.sources[fi].lang == Some(Lang::Rust);
         if rust && let Through::Module(found) = self.rust_path_call(fi, call, bindings, &all) {
@@ -1031,6 +1026,67 @@ impl<'a> Resolver<'a> {
             return None;
         };
         Some((at.file, Some(at.def), ty.to_owned()))
+    }
+
+    /// The definition a call's receiver decides, `Some(None)` when it
+    /// decides there is none; `None` when it leaves the call to its name.
+    #[expect(clippy::option_option)]
+    fn by_receiver(
+        &self,
+        fi: usize,
+        call: &Call,
+        all: &[usize],
+        bindings: &[Binding],
+        imported: &BTreeSet<usize>,
+    ) -> Option<Option<(usize, Via)>> {
+        let typed = |found: Option<usize>| Some(found.map(|c| (c, Via::Type)));
+        match &call.receiver {
+            Receiver::Unchecked => None,
+            Receiver::Unknown | Receiver::Pending(..) => Some(None),
+            Receiver::Typed(ty) => typed(self.typed(fi, call.from, ty, all, imported)),
+            // The type is written where the method is: its file names it.
+            Receiver::Result(inner) => match self.returned(fi, inner, bindings, imported) {
+                Some((file, from, ty)) => typed(self.typed(file, from, &ty, all, imported)),
+                None => Some(None),
+            },
+            Receiver::Field(..) => match self.value_type(fi, &call.receiver, bindings, imported) {
+                Some((file, ty)) => typed(self.typed(file, None, &ty, all, imported)),
+                None => Some(None),
+            },
+            Receiver::Block(around) => self
+                .in_block(fi, around, all, bindings, imported, 4)
+                .map(|found| Some((found, Via::Type))),
+        }
+    }
+
+    /// The method of the receiver of the closures around a call that fits:
+    /// `around` is the call the innermost closure is passed to; closures
+    /// further out are tried next, as Kotlin looks a bare name up.
+    fn in_block(
+        &self,
+        fi: usize,
+        around: &Receiver,
+        all: &[usize],
+        bindings: &[Binding],
+        imported: &BTreeSet<usize>,
+        depth: u8,
+    ) -> Option<usize> {
+        let Receiver::Result(outer) = around else {
+            return None;
+        };
+        let (taker, _) = self.call(fi, outer, bindings, imported)?;
+        let at = &self.defs[taker];
+        if let Some(ty) = &at.block
+            && let Some(found) = self.typed(at.file, Some(at.def), ty, all, imported)
+        {
+            return Some(found);
+        }
+        match &outer.receiver {
+            Receiver::Block(further) if depth > 0 => {
+                self.in_block(fi, further, all, bindings, imported, depth - 1)
+            }
+            _ => None,
+        }
     }
 
     /// Whether the tree defines the type a receiver is declared with:

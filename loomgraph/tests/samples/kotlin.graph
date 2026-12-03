@@ -3,6 +3,18 @@ node type app/src/main/kotlin/com/example/app/Base.kt::Base L7
 node method app/src/main/kotlin/com/example/app/Base.kt::Base::validate L8
 node type app/src/main/kotlin/com/example/app/Base.kt::Named L3
 node method app/src/main/kotlin/com/example/app/Base.kt::Named::label L4
+node file app/src/main/kotlin/com/example/app/Dsl.kt
+node type app/src/main/kotlin/com/example/app/Dsl.kt::Page L3
+node method app/src/main/kotlin/com/example/app/Dsl.kt::Page::close L5
+node method app/src/main/kotlin/com/example/app/Dsl.kt::Page::section L4
+node type app/src/main/kotlin/com/example/app/Dsl.kt::Section L8
+node method app/src/main/kotlin/com/example/app/Dsl.kt::Section::close L10
+node method app/src/main/kotlin/com/example/app/Dsl.kt::Section::line L9
+node type app/src/main/kotlin/com/example/app/Dsl.kt::Store L13
+node method app/src/main/kotlin/com/example/app/Dsl.kt::Store::close L14
+node function app/src/main/kotlin/com/example/app/Dsl.kt::build L21
+node function app/src/main/kotlin/com/example/app/Dsl.kt::page L17
+node function app/src/main/kotlin/com/example/app/Dsl.kt::render L19
 node file app/src/main/kotlin/com/example/app/MainActivity.kt
 node type app/src/main/kotlin/com/example/app/MainActivity.kt::Helper L27
 node method app/src/main/kotlin/com/example/app/MainActivity.kt::Helper::run L28
@@ -20,6 +32,24 @@ edge contains app/src/main/kotlin/com/example/app/Base.kt -> app/src/main/kotlin
 edge contains app/src/main/kotlin/com/example/app/Base.kt -> app/src/main/kotlin/com/example/app/Base.kt::Named
 edge contains app/src/main/kotlin/com/example/app/Base.kt::Base -> app/src/main/kotlin/com/example/app/Base.kt::Base::validate
 edge contains app/src/main/kotlin/com/example/app/Base.kt::Named -> app/src/main/kotlin/com/example/app/Base.kt::Named::label
+edge contains app/src/main/kotlin/com/example/app/Dsl.kt -> app/src/main/kotlin/com/example/app/Dsl.kt::Page
+edge contains app/src/main/kotlin/com/example/app/Dsl.kt -> app/src/main/kotlin/com/example/app/Dsl.kt::Section
+edge contains app/src/main/kotlin/com/example/app/Dsl.kt -> app/src/main/kotlin/com/example/app/Dsl.kt::Store
+edge contains app/src/main/kotlin/com/example/app/Dsl.kt -> app/src/main/kotlin/com/example/app/Dsl.kt::build
+edge contains app/src/main/kotlin/com/example/app/Dsl.kt -> app/src/main/kotlin/com/example/app/Dsl.kt::page
+edge contains app/src/main/kotlin/com/example/app/Dsl.kt -> app/src/main/kotlin/com/example/app/Dsl.kt::render
+edge contains app/src/main/kotlin/com/example/app/Dsl.kt::Page -> app/src/main/kotlin/com/example/app/Dsl.kt::Page::close
+edge contains app/src/main/kotlin/com/example/app/Dsl.kt::Page -> app/src/main/kotlin/com/example/app/Dsl.kt::Page::section
+edge contains app/src/main/kotlin/com/example/app/Dsl.kt::Section -> app/src/main/kotlin/com/example/app/Dsl.kt::Section::close
+edge contains app/src/main/kotlin/com/example/app/Dsl.kt::Section -> app/src/main/kotlin/com/example/app/Dsl.kt::Section::line
+edge contains app/src/main/kotlin/com/example/app/Dsl.kt::Store -> app/src/main/kotlin/com/example/app/Dsl.kt::Store::close
+edge calls app/src/main/kotlin/com/example/app/Dsl.kt::build -> app/src/main/kotlin/com/example/app/Dsl.kt::Page::section via type
+edge calls app/src/main/kotlin/com/example/app/Dsl.kt::build -> app/src/main/kotlin/com/example/app/Dsl.kt::Section::close via type
+edge calls app/src/main/kotlin/com/example/app/Dsl.kt::build -> app/src/main/kotlin/com/example/app/Dsl.kt::Section::line via type
+edge calls app/src/main/kotlin/com/example/app/Dsl.kt::build -> app/src/main/kotlin/com/example/app/Dsl.kt::Store::close via type
+edge calls app/src/main/kotlin/com/example/app/Dsl.kt::build -> app/src/main/kotlin/com/example/app/Dsl.kt::page via file
+edge calls app/src/main/kotlin/com/example/app/Dsl.kt::build -> app/src/main/kotlin/com/example/app/Dsl.kt::render via type
+edge calls app/src/main/kotlin/com/example/app/Dsl.kt::page -> app/src/main/kotlin/com/example/app/Dsl.kt::Page via file
 edge contains app/src/main/kotlin/com/example/app/MainActivity.kt -> app/src/main/kotlin/com/example/app/MainActivity.kt::Helper
 edge contains app/src/main/kotlin/com/example/app/MainActivity.kt -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity
 edge contains app/src/main/kotlin/com/example/app/MainActivity.kt -> app/src/main/kotlin/com/example/app/MainActivity.kt::TAG
@@ -37,6 +67,6 @@ edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::la
 edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::onCreate -> app/src/main/kotlin/com/example/app/Base.kt::Base::validate via type
 edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::onCreate -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start via type
 edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start -> app/src/main/kotlin/com/example/app/MainActivity.kt::Helper via file
-edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start -> app/src/main/kotlin/com/example/app/MainActivity.kt::Helper::run via file
+edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start -> app/src/main/kotlin/com/example/app/MainActivity.kt::Helper::run via type
 edge contains app/src/main/kotlin/com/example/app/util/Strings.kt -> app/src/main/kotlin/com/example/app/util/Strings.kt::Strings
 edge contains app/src/main/kotlin/com/example/app/util/Strings.kt::Strings -> app/src/main/kotlin/com/example/app/util/Strings.kt::Strings::clean

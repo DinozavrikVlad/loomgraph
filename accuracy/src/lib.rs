@@ -160,6 +160,47 @@ fn body(occ: &Occurrence) -> Option<Span> {
     })
 }
 
+/// Where the function a reference names is defined. `Foo()` in Python:
+/// scip-python names the class, the graph its `__init__`, as a call of the
+/// constructor.
+fn callee_of<'f>(
+    symbol: &str,
+    function: &'f HashMap<&str, (String, i32)>,
+    by_descriptor: &HashMap<&str, Option<&str>>,
+) -> Option<&'f (String, i32)> {
+    function
+        .get(symbol)
+        .or_else(|| {
+            symbol
+                .ends_with('#')
+                .then(|| function.get(format!("{symbol}__init__().").as_str()))
+                .flatten()
+        })
+        .or_else(|| {
+            by_descriptor
+                .get(descriptor(symbol))
+                .copied()
+                .flatten()
+                .and_then(|s| function.get(s))
+        })
+}
+
+/// Each function by its symbol past the package, when one function has it.
+/// scip-java names a function of another module of the same build with no
+/// package, `maven . . pkg/f().`: such a reference is matched this way.
+fn by_descriptor<'f>(
+    function: &HashMap<&'f str, (String, i32)>,
+) -> HashMap<&'f str, Option<&'f str>> {
+    let mut found: HashMap<&str, Option<&str>> = HashMap::new();
+    for symbol in function.keys() {
+        found
+            .entry(descriptor(symbol))
+            .and_modify(|one| *one = None)
+            .or_insert(Some(symbol));
+    }
+    found
+}
+
 /// A symbol past its scheme and package: `pkg/f().` of
 /// `scip-java maven g a 1.0 pkg/f().`.
 fn descriptor(symbol: &str) -> &str {
@@ -322,16 +363,7 @@ fn is_call(line: &str, column: usize, encoding: PositionEncoding) -> bool {
 pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Score {
     let nodes = Nodes::new(graph);
     let (function, ambiguous) = functions(index, &nodes, prefix);
-    // scip-java names a function of another module of the same build with
-    // no package, `maven . . pkg/f().`: such a reference is matched by the
-    // rest of the symbol, when one function has it.
-    let mut by_descriptor: HashMap<&str, Option<&str>> = HashMap::new();
-    for symbol in function.keys() {
-        by_descriptor
-            .entry(descriptor(symbol))
-            .and_modify(|one| *one = None)
-            .or_insert(Some(symbol));
-    }
+    let by_descriptor = by_descriptor(&function);
     let mut score = Score {
         duplicates: ambiguous.len(),
         ..Score::default()
@@ -369,23 +401,7 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Sco
             if occ.symbol_roles & DEFINITION != 0 {
                 continue;
             }
-            // `Foo()` in Python: scip-python names the class, the graph
-            // its `__init__`, as a call of the constructor.
-            let callee = function
-                .get(occ.symbol.as_str())
-                .or_else(|| {
-                    occ.symbol
-                        .ends_with('#')
-                        .then(|| function.get(format!("{}__init__().", occ.symbol).as_str()))
-                        .flatten()
-                })
-                .or_else(|| {
-                    by_descriptor
-                        .get(descriptor(&occ.symbol))
-                        .copied()
-                        .flatten()
-                        .and_then(|s| function.get(s))
-                });
+            let callee = callee_of(&occ.symbol, &function, &by_descriptor);
             let (Some(callee), Some((start, (end_line, end)))) = (callee, place(occ)) else {
                 continue;
             };

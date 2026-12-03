@@ -110,17 +110,20 @@ and `accuracy/` compares the two on open projects pinned to a commit:
 | [click](https://github.com/pallets/click) | Python | 98.1% | 94.0% |
 | [ws](https://github.com/websockets/ws) | JavaScript | 85.2% | 97.0% |
 | [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 84.4% | 89.0% |
-| [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 80.0% | 28.1% |
+| [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 89.7% | 68.4% |
 
 Precision is the share of the graph's calls the compiler confirms, recall
 the share of the compiler's calls the graph finds. A call is a name
 followed by `(`: a function passed as a value is not counted, and neither
 is a call from outside any function the compiler names, such as one in an
-anonymous callback at the top of a file. A method
+anonymous callback at the top of a file; `f { … }`, a closure passed to `f`,
+is a call. A method
 called on a value lands on the type the code gives the value, or nowhere:
 most of what is missed is a value whose type only the compiler infers,
 such as a loop variable. A function a decorator makes, such as `cli` of
-`@click.group()`, has the type the decorator says it returns. CI keeps every
+`@click.group()`, has the type the decorator says it returns. In Kotlin, a
+bare name in a closure written for `Foo.() -> Unit`, as in `table { row() }`,
+is first looked up on `Foo`. CI keeps every
 project at or above the floors in `accuracy/projects.toml`; `cargo run --release -p accuracy --
 run` measures them and gives the precision of each `via`.
 
