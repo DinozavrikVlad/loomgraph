@@ -42,7 +42,10 @@ which constants a function reads. A call or a read is linked only when
 exactly one definition fits it, so a link in the graph is never a guess.
 In Java, C#, PHP and Ruby a method called on a variable is looked up in the
 type the variable is declared with (`Gson gson`, `var gson = new Gson()`,
-`gson = Gson.new`) and the types it extends; a call on a literal, on another
+`gson = Gson.new`) and the types it extends. A call on what a method returns
+(`new GsonBuilder().setPrettyPrinting().create()`, `var gson = build()`)
+takes the return type the method declares, and a C# extension method counts
+as a method of the type it extends. A call on a literal, on another
 expression or on a variable of a type from outside the tree gives no link.
 A Markdown document gives a node for each heading, nested as the headings
 are, and an edge for each link to a file or heading in the tree. A heading

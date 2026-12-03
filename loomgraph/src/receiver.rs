@@ -55,6 +55,7 @@ pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
                 "object_creation_expression" => {
                     typed(lang, value.child_by_field_name("type"), source)
                 }
+                "method_invocation" | "invocation_expression" => result(value),
                 "parenthesized_expression" => value
                     .named_child(0)
                     .filter(|n| n.kind() == "object_creation_expression")
@@ -282,6 +283,7 @@ fn with_value(lang: Lang, ty: Option<Node>, value: Option<Node>, source: &[u8]) 
         Some(v) if v.kind() == "object_creation_expression" => {
             typed(lang, v.child_by_field_name("type"), source)
         }
+        Some(v) if matches!(v.kind(), "method_invocation" | "invocation_expression") => result(v),
         _ => Receiver::Unknown,
     }
 }
@@ -306,6 +308,7 @@ fn php(value: Node, source: &[u8]) -> Receiver {
                 .map_or(Receiver::Unknown, |n| php_property(value, text(n), source))
         }
         "object_creation_expression" => php_new(value, source),
+        kind if PHP_CALLS.contains(&kind) => result(value),
         "parenthesized_expression" => value
             .named_child(0)
             .filter(|n| n.kind() == "object_creation_expression")
@@ -313,6 +316,13 @@ fn php(value: Node, source: &[u8]) -> Receiver {
         _ => Receiver::Unknown,
     }
 }
+
+const PHP_CALLS: [&str; 4] = [
+    "member_call_expression",
+    "nullsafe_member_call_expression",
+    "scoped_call_expression",
+    "function_call_expression",
+];
 
 const PHP_FUNCTIONS: [&str; 4] = [
     "method_declaration",
@@ -344,6 +354,7 @@ fn php_variable(at: Node, var: &str, source: &[u8]) -> Receiver {
         if !values.is_empty() {
             return agreed(values.into_iter().map(|v| match v.kind() {
                 "object_creation_expression" => php_new(v, source),
+                kind if PHP_CALLS.contains(&kind) => result(v),
                 _ => Receiver::Unknown,
             }));
         }
@@ -588,4 +599,48 @@ fn qualified(scope: &str, name: &str) -> String {
         .find(|s| !s.is_empty())
         .unwrap_or(scope);
     format!("{scope}::{name}")
+}
+
+/// What the call at `call` returns: settled once the file's calls are read.
+fn result(call: Node) -> Receiver {
+    Receiver::Pending(call.start_byte(), call.end_byte())
+}
+
+/// The type a method or function says it returns, and for a C# extension
+/// method the type it extends (`this Foo x`). A PHP `self` or `static` is
+/// returned as written: the caller knows the class.
+pub(crate) fn signature(lang: Lang, def: Node, source: &[u8]) -> (Option<String>, Option<String>) {
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
+    let returns = match (lang, def.kind()) {
+        (Lang::Java, "method_declaration") => {
+            type_name(lang, def.child_by_field_name("type"), source)
+        }
+        (Lang::CSharp, "method_declaration") => {
+            type_name(lang, def.child_by_field_name("returns"), source)
+        }
+        (Lang::Php, "method_declaration" | "function_definition") => {
+            let ty = def.child_by_field_name("return_type");
+            match ty.map(|t| text(t).trim_start_matches('?')) {
+                Some(own @ ("self" | "static")) => Some(own.to_owned()),
+                _ => type_name(lang, ty, source),
+            }
+        }
+        _ => None,
+    };
+    let extends = (lang == Lang::CSharp && def.kind() == "method_declaration")
+        .then(|| {
+            let params = def.child_by_field_name("parameters")?;
+            let mut cursor = params.walk();
+            let first = params
+                .named_children(&mut cursor)
+                .find(|p| p.kind() == "parameter")?;
+            let mut inner = first.walk();
+            let this = first
+                .named_children(&mut inner)
+                .any(|m| m.kind() == "modifier" && text(m) == "this");
+            let ty = type_name(lang, first.child_by_field_name("type"), source)?;
+            this.then(|| ty.rsplit("::").next().unwrap_or(&ty).to_owned())
+        })
+        .flatten();
+    (returns, extends)
 }

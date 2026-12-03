@@ -666,21 +666,14 @@ impl<'a> Resolver<'a> {
             .collect();
         match &call.receiver {
             Receiver::Unchecked => {}
-            Receiver::Unknown => return None,
-            // By name, as `this` is: a partial class has a definition per
-            // file.
-            Receiver::Typed(ty) => {
-                let (scope, name) = match ty.rsplit_once("::") {
-                    Some((scope, name)) => (Some(scope), name),
-                    None => (None, ty.as_str()),
-                };
-                if self.outside[fi].contains(name) || !self.type_in_tree(fi, call, scope, name) {
-                    return None;
-                }
-                return match self.inherited(fi, name, &all, imported) {
-                    Through::Module(found) => found,
-                    Through::Other => None,
-                };
+            Receiver::Unknown | Receiver::Pending(..) => return None,
+            Receiver::Typed(ty) => return self.typed(fi, call.from, ty, &all, imported),
+            // The type is written where the method is: its file names it.
+            Receiver::Result(inner) => {
+                let method = self.call(fi, inner, bindings, imported)?;
+                let ty = self.def(method).returns.as_deref()?;
+                let at = &self.defs[method];
+                return self.typed(at.file, Some(at.def), ty, &all, imported);
             }
         }
         let rust = self.sources[fi].lang == Some(Lang::Rust);
@@ -792,13 +785,57 @@ impl<'a> Resolver<'a> {
         Through::Other
     }
 
+    /// The method `all` holds for a value of type `ty`, named in file `fi`
+    /// from definition `from`: one of the type or its ancestors, found by
+    /// name as `this` is (a C# partial class has a definition per file),
+    /// else a C# extension method of the type, which may come from outside
+    /// the tree.
+    fn typed(
+        &self,
+        fi: usize,
+        from: Option<usize>,
+        ty: &str,
+        all: &[usize],
+        imported: &BTreeSet<usize>,
+    ) -> Option<usize> {
+        let (scope, name) = match ty.rsplit_once("::") {
+            Some((scope, name)) => (Some(scope), name),
+            None => (None, ty),
+        };
+        if !self.outside[fi].contains(name)
+            && self.type_in_tree(fi, from, scope, name)
+            && let Through::Module(found) = self.inherited(fi, name, all, imported)
+        {
+            return found;
+        }
+        self.lineage(name).into_iter().find_map(|types| {
+            let extensions: Vec<usize> = all
+                .iter()
+                .copied()
+                .filter(|&c| {
+                    self.def(c)
+                        .extends
+                        .as_ref()
+                        .is_some_and(|e| types.contains(e))
+                })
+                .collect();
+            (!extensions.is_empty()).then(|| self.tiers(fi, &extensions, imported))
+        })?
+    }
+
     /// Whether the tree defines the type a receiver is declared with:
     /// `scope` must be the name it sits in. A Ruby constant written bare is
     /// looked up in the modules around the call, then at the top: inside
     /// `Rack::Protection`, `Request` is not `Sinatra::Request`.
-    fn type_in_tree(&self, fi: usize, call: &Call, scope: Option<&str>, name: &str) -> bool {
+    fn type_in_tree(
+        &self,
+        fi: usize,
+        from: Option<usize>,
+        scope: Option<&str>,
+        name: &str,
+    ) -> bool {
         let defs = &self.sources[fi].facts.defs;
-        let nesting: Vec<&str> = call.from.map_or_else(Vec::new, |d| {
+        let nesting: Vec<&str> = from.map_or_else(Vec::new, |d| {
             let def = &defs[d];
             let mut names: Vec<&str> = def.owners.iter().map(String::as_str).collect();
             if def.kind.is_type() {

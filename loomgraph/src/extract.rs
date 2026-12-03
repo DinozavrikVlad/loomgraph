@@ -80,6 +80,10 @@ pub struct Def {
     pub owners: Vec<String>,
     /// 1-based.
     pub line: u32,
+    /// The type a method declares it returns: Java, C#, PHP.
+    pub returns: Option<String>,
+    /// The type a C# extension method extends: `Foo` of `this Foo x`.
+    pub extends: Option<String>,
 }
 
 impl Def {
@@ -92,7 +96,7 @@ impl Def {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Call {
     pub name: String,
     /// The qualifier written before the name, last segment only.
@@ -121,6 +125,12 @@ pub enum Receiver {
     Unchecked,
     /// A value of the named type: only its methods and its ancestors' fit.
     Typed(String),
+    /// What another call returns: `b` in `a.b().c()`, or in
+    /// `var x = a.b(); x.c()`. Its method's declared return type decides.
+    Result(Box<Call>),
+    /// A call's result while the file is read: the bytes of that call.
+    /// Settled to `Result` or `Unknown` before the facts leave this module.
+    Pending(usize, usize),
     /// A value of no type the file declares (a literal, an expression, an
     /// untyped variable): nothing fits.
     Unknown,
@@ -602,7 +612,7 @@ struct Span {
 
 fn facts(lang: Lang, hits: &[Hit], source: &[u8]) -> FileFacts {
     let mut out = FileFacts::default();
-    let spans = definitions(hits, &mut out);
+    let spans = definitions(lang, hits, &mut out, source);
     uses(lang, hits, &spans, &mut out, source);
     out.calls.sort_by_key(|c| c.line);
     out.reads.sort_by_key(|c| c.line);
@@ -613,7 +623,7 @@ fn facts(lang: Lang, hits: &[Hit], source: &[u8]) -> FileFacts {
 
 /// Reads the definitions into `out` and gives the spans they cover, sorted
 /// by start, the outer before the inner.
-fn definitions(hits: &[Hit], out: &mut FileFacts) -> Vec<Span> {
+fn definitions(lang: Lang, hits: &[Hit], out: &mut FileFacts, source: &[u8]) -> Vec<Span> {
     let mut spans: Vec<Span> = vec![];
     // Definitions first, in the order they start, so owners come before
     // what they own.
@@ -651,11 +661,17 @@ fn definitions(hits: &[Hit], out: &mut FileFacts) -> Vec<Span> {
         if kind == DefKind::Function && parent.is_some_and(|p| p.owns_methods) {
             kind = DefKind::Method;
         }
+        let (mut returns, extends) = crate::receiver::signature(lang, hit.node, source);
+        if matches!(returns.as_deref(), Some("self" | "static")) {
+            returns = owners.last().cloned();
+        }
         out.defs.push(Def {
             name: name.clone(),
             kind,
             owners,
             line: line_of(hit.node),
+            returns,
+            extends,
         });
         spans.push(Span {
             start,
@@ -671,6 +687,8 @@ fn definitions(hits: &[Hit], out: &mut FileFacts) -> Vec<Span> {
 
 /// Reads the calls, the relations and the imports into `out`.
 fn uses(lang: Lang, hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &[u8]) {
+    // The bytes of each call, in the order of `out.calls`.
+    let mut call_bytes: Vec<(usize, usize)> = vec![];
     for hit in hits {
         let line = line_of(hit.node);
         let c = &hit.captures;
@@ -701,6 +719,9 @@ fn uses(lang: Lang, hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &
                     .get("qualifier")
                     .cloned()
                     .or_else(|| token_path(hit.node, source));
+                if !read {
+                    call_bytes.push((start, end));
+                }
                 let list = if read { &mut out.reads } else { &mut out.calls };
                 list.push(Call {
                     name: name.clone(),
@@ -762,6 +783,7 @@ fn uses(lang: Lang, hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &
             _ => {}
         }
     }
+    settle(&mut out.calls, &call_bytes);
 }
 
 /// The path before a name in a macro's tokens, `std::process` before `id`
@@ -854,4 +876,37 @@ fn last_segment(path: &str) -> String {
         .find(|s| !s.is_empty())
         .unwrap_or(path)
         .to_owned()
+}
+
+/// Replaces each pending receiver with the call it names, once that call's
+/// own receiver is settled: `a.b().c().d()` settles `c` before `d`.
+fn settle(calls: &mut [Call], bytes: &[(usize, usize)]) {
+    for _ in 0..16 {
+        let mut changed = false;
+        for i in 0..calls.len() {
+            let Receiver::Pending(start, end) = calls[i].receiver else {
+                continue;
+            };
+            let at = bytes.iter().position(|&b| b == (start, end));
+            match at {
+                Some(j) if j != i && !matches!(calls[j].receiver, Receiver::Pending(..)) => {
+                    calls[i].receiver = Receiver::Result(Box::new(calls[j].clone()));
+                    changed = true;
+                }
+                Some(j) if j != i => {}
+                _ => {
+                    calls[i].receiver = Receiver::Unknown;
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    for call in calls {
+        if matches!(call.receiver, Receiver::Pending(..)) {
+            call.receiver = Receiver::Unknown;
+        }
+    }
 }
