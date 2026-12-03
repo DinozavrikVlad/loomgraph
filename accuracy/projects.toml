@@ -18,7 +18,7 @@ language = "Rust"
 repo = "https://github.com/BurntSushi/ripgrep"
 commit = "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f"
 index = "rust-analyzer scip . --output {out}"
-precision = 0.986
+precision = 0.998
 recall = 0.846
 
 [[project]]
@@ -41,7 +41,7 @@ commit = "08b803cf32ceb2ae6a772c62d5da42757a897d44"
 # path the indexer resolves none of their calls into it.
 setup = '''printf '{"extraPaths": ["src"]}' > pyrightconfig.json'''
 index = "npx --yes @sourcegraph/scip-python@0.6.8 index . --project-name click --output {out}"
-precision = 0.972
+precision = 0.981
 recall = 0.94
 
 [[project]]
@@ -53,3 +53,15 @@ setup = "go mod download"
 index = "go run github.com/scip-code/scip-go/cmd/scip-go@v0.2.10 --output {out}"
 precision = 0.999
 recall = 0.995
+
+[[project]]
+name = "ws"
+language = "JavaScript"
+repo = "https://github.com/websockets/ws"
+commit = "a617d08a6502c947efd98daa2a898fff5c010095"
+# Types come from JSDoc comments. ws keeps no lock file and no tsconfig:
+# the indexer gets one that lets it read JavaScript.
+setup = """npm install --ignore-scripts --no-audit --no-fund --no-package-lock && printf '{"compilerOptions": {"allowJs": true, "checkJs": true, "noEmit": true}, "include": ["index.js", "lib", "test", "bench", "examples"]}' > tsconfig.json"""
+index = "npx --yes @sourcegraph/scip-typescript@0.6.2 index --output {out}"
+precision = 0.676
+recall = 0.95

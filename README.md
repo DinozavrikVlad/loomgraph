@@ -104,14 +104,17 @@ and `accuracy/` compares the two on open projects pinned to a commit:
 | Project | Language | Precision | Recall |
 | --- | --- | --- | --- |
 | loomgraph | Rust | 100.0% | 94.8% |
-| [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 98.6% | 84.6% |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 99.8% | 84.6% |
 | [cobra](https://github.com/spf13/cobra) | Go | 99.9% | 99.5% |
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100.0% | 100.0% |
-| [click](https://github.com/pallets/click) | Python | 97.2% | 94.0% |
+| [click](https://github.com/pallets/click) | Python | 98.1% | 94.0% |
+| [ws](https://github.com/websockets/ws) | JavaScript | 67.6% | 95.0% |
 
 Precision is the share of the graph's calls the compiler confirms, recall
 the share of the compiler's calls the graph finds. A call is a name
-followed by `(`: a function passed as a value is not counted. A method
+followed by `(`: a function passed as a value is not counted, and neither
+is a call from outside any function the compiler names, such as one in an
+anonymous callback at the top of a file. A method
 called on a value lands on the type the code gives the value, or nowhere:
 most of what is missed is a value whose type only the compiler infers,
 such as a loop variable. A function a decorator makes, such as `cli` of
