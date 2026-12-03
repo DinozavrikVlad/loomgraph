@@ -1466,9 +1466,7 @@ impl<'a> Resolver<'a> {
         let (dir, file) = path.rsplit_once('/').unwrap_or(("", path));
         let root = matches!(file, "lib.rs" | "main.rs" | "mod.rs") || {
             let (package, sub) = match dir.rsplit_once('/') {
-                Some((up, "bin")) if up == "src" || up.ends_with("/src") => {
-                    (dir_of(up), "src/bin")
-                }
+                Some((up, "bin")) if up == "src" || up.ends_with("/src") => (dir_of(up), "src/bin"),
                 Some((up, sub)) => (up, sub),
                 None => ("", dir),
             };
@@ -1889,7 +1887,7 @@ fn cargo_dependencies(text: &str) -> Vec<String> {
     let mut table = String::new();
     for line in text.lines().map(str::trim) {
         if let Some(header) = line.strip_prefix('[') {
-            table = header.trim_end_matches(']').trim().to_owned();
+            header.trim_end_matches(']').trim().clone_into(&mut table);
             // `[dependencies.foo]` names its package in the header.
             if let Some((t, name)) = table.rsplit_once("dependencies.")
                 && (t.is_empty() || t.ends_with('-') || t.ends_with('.'))
