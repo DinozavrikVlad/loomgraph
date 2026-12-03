@@ -6,10 +6,13 @@ node method app/src/main.rs::App::tick L12
 node method app/src/main.rs::State::go L64
 node function app/src/main.rs::by_parameter L39
 node function app/src/main.rs::chain L31
+node function app/src/main.rs::fallible L69
 node function app/src/main.rs::helper L61
 node function app/src/main.rs::main L17
 node function app/src/main.rs::make L35
+node function app/src/main.rs::make_later L80
 node function app/src/main.rs::untyped L44
+node function app/src/main.rs::waits L75
 node file app/src/state.rs
 node type app/src/state.rs::State L5
 node function app/src/state.rs::write L3
@@ -46,10 +49,13 @@ node function other/src/lib.rs::helper L11
 edge contains app/src/main.rs -> app/src/main.rs::App
 edge contains app/src/main.rs -> app/src/main.rs::by_parameter
 edge contains app/src/main.rs -> app/src/main.rs::chain
+edge contains app/src/main.rs -> app/src/main.rs::fallible
 edge contains app/src/main.rs -> app/src/main.rs::helper
 edge contains app/src/main.rs -> app/src/main.rs::main
 edge contains app/src/main.rs -> app/src/main.rs::make
+edge contains app/src/main.rs -> app/src/main.rs::make_later
 edge contains app/src/main.rs -> app/src/main.rs::untyped
+edge contains app/src/main.rs -> app/src/main.rs::waits
 edge contains app/src/main.rs -> app/src/state.rs
 edge imports app/src/main.rs -> core/src/lib.rs
 edge imports app/src/main.rs -> module:rust:serde_json
@@ -58,13 +64,16 @@ edge calls app/src/main.rs::App::tick -> core/src/lib.rs::Counter::bump
 edge calls app/src/main.rs::State::go -> core/src/lib.rs::Counter::bump
 edge calls app/src/main.rs::by_parameter -> core/src/lib.rs::Counter::bump
 edge calls app/src/main.rs::chain -> core/src/lib.rs::Counter::bump
+edge calls app/src/main.rs::fallible -> core/src/lib.rs::Counter::open
 edge calls app/src/main.rs::main -> app/src/main.rs::make
 edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::bump
 edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::new
 edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::open
 edge calls app/src/main.rs::main -> core/src/util.rs::shout
 edge calls app/src/main.rs::make -> core/src/lib.rs::Counter::new
+edge calls app/src/main.rs::make_later -> core/src/lib.rs::Counter::new
 edge calls app/src/main.rs::untyped -> app/src/main.rs::helper
+edge calls app/src/main.rs::waits -> app/src/main.rs::make_later
 edge contains app/src/state.rs -> app/src/state.rs::State
 edge contains app/src/state.rs -> app/src/state.rs::write
 edge imports app/src/state.rs -> core/src/lib.rs
@@ -77,7 +86,12 @@ edge calls app/tests/flow.rs::runs -> app/tests/common/mod.rs::make
 edge calls app/tests/flow.rs::runs -> app/tests/common/mod.rs::setup
 edge contains app/tests/suite.rs -> app/tests/common/mod.rs
 edge contains app/tests/suite.rs -> app/tests/suite.rs::all
+edge contains app/tests/suite.rs -> app/tests/suite/part.rs
+edge calls app/tests/suite.rs::all -> app/tests/suite/part.rs::piece
 edge contains app/tests/suite/part.rs -> app/tests/suite/part.rs::piece
+edge imports app/tests/suite/part.rs -> app/tests/common/mod.rs
+edge calls app/tests/suite/part.rs::piece -> app/tests/common/mod.rs::make
+edge calls app/tests/suite/part.rs::piece -> app/tests/common/mod.rs::setup
 edge contains core/src/lib.rs -> core/src/lib.rs::Counter
 edge contains core/src/lib.rs -> core/src/lib.rs::Words
 edge contains core/src/lib.rs -> core/src/lib.rs::helper
@@ -94,8 +108,5 @@ edge contains other/src/lib.rs -> other/src/lib.rs::from_str
 edge contains other/src/lib.rs -> other/src/lib.rs::helper
 edge contains other/src/lib.rs::Cursor -> other/src/lib.rs::Cursor::join
 edge contains other/src/lib.rs::Cursor -> other/src/lib.rs::Cursor::next
-edge contains app/tests/suite.rs -> app/tests/suite/part.rs
-edge calls app/tests/suite.rs::all -> app/tests/suite/part.rs::piece
-edge calls app/tests/suite/part.rs::piece -> app/tests/common/mod.rs::setup
-edge calls app/tests/suite/part.rs::piece -> app/tests/common/mod.rs::make
-edge imports app/tests/suite/part.rs -> app/tests/common/mod.rs
+edge calls app/src/main.rs::fallible -> core/src/lib.rs::Counter::bump
+edge calls app/src/main.rs::waits -> core/src/lib.rs::Counter::bump

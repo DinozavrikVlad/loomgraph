@@ -65,3 +65,18 @@ impl state::State {
         self.counter.bump();
     }
 }
+
+fn fallible() -> Result<(), String> {
+    let mut c = Counter::open("z").map_err(|e| e)?;
+    c.bump();
+    Ok(())
+}
+
+async fn waits() {
+    let mut c = make_later().await;
+    c.bump();
+}
+
+async fn make_later() -> Counter {
+    Counter::new()
+}
