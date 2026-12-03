@@ -1030,7 +1030,10 @@ impl<'a> Resolver<'a> {
 
     /// The definition a call's receiver decides, `Some(None)` when it
     /// decides there is none; `None` when it leaves the call to its name.
-    #[expect(clippy::option_option)]
+    #[expect(
+        clippy::option_option,
+        reason = "three answers: this definition, none at all, or ask the name"
+    )]
     fn by_receiver(
         &self,
         fi: usize,

@@ -95,7 +95,7 @@ fn closures(counters: Vec<Counter>) {
     counters.into_iter().for_each(|mut c: Counter| c.bump());
 }
 
-fn unwrapped(app: &mut App, spare: Option<Counter>) {
+fn unwrapped(app: &mut App, spare: Option<Counter>) { // gate: graph sample, read by loomgraph and never run
     if let Some(mut c) = spare {
         c.bump();
     }
