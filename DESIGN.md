@@ -47,22 +47,33 @@ color-blind readers in both themes; text never takes a folder's color.
 
 ## Parts
 
-- **Bar**: title with counts, the search field with its visible label
-  "Find", then Filters, the theme segments and Fit. Below 768 px the search
-  takes its own row. `mod.rs`, `view.css` `.lg-bar`.
+- **Canvas** fills the page; the other parts float over it, 16 px from its
+  edges. `mod.rs`, `view.css`.
+- **Title**: the project's name and the counts, a small card at the top
+  left.
+- **Settings card**: 300 px at the top right. Its top row is the search,
+  with its visible label "Find", and Settings, which folds the sections
+  away and leaves the row. The sections, each a `details` whose head can
+  be pressed (no chevron; hover shows it): Links and Nodes, check boxes
+  for kinds of links and of nodes with their counts; Folders, open at
+  first, the folders with their color and size, a folder pressed lights
+  only its nodes (`aria-pressed`); View, the theme. A closed section's
+  head says how much is on: "All" or "3 of 8". Rows are 28 px; the text
+  of heads, rows and "Find" share one left edge, counts one right edge.
 - **Search**: a combobox; arrows move through the matches, Enter selects,
   Esc closes, `/` focuses it. Up to 40 matches, names that start with the
-  words first. `view.js` "search".
-- **Filters**: a `details` sheet with check boxes for kinds of links and of
-  nodes, each with its count. Esc or a click outside closes it.
-- **Legend**: the folders with their color and size, bottom left; a folder
-  pressed lights only its nodes (`aria-pressed`).
+  words first. Its list is at least 280 px wide. `view.js` "search".
+- **Fit**: a button at the bottom right.
 - **Details**: the selected node's kind and place, a switch to show only it
   and its links, and its links grouped by kind, each a button to the other
-  end with how sure the link is (`via`). A side panel on a wide screen, a
-  sheet from the bottom below 768 px; the camera keeps the node in the part
-  it leaves free.
-- **Canvas**: node size grows with the root of its links; labels go to the
+  end with how sure the link is (`via`). Under the title on the left, up to
+  380 px wide; the camera keeps the node in the middle of what the details
+  and the settings card leave free.
+- **Below 768 px**: a bar at the top holds the title, Settings and Fit, and
+  the search on its own row. Settings raises the settings as a sheet from
+  the bottom, with its own title and Close; Esc closes it. The details are
+  a sheet from the bottom too.
+- **Graph**: node size grows with the root of its links; labels go to the
   most linked first and never overlap; the node in focus draws its links
   with arrows and dims the rest.
 

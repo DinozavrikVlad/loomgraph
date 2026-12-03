@@ -80,88 +80,71 @@ fn body(title: &str) -> String {
     format!(
         r##"<body>
 <a class="lg-skip" href="#lg-canvas">Skip to the graph</a>
-<div class="lg-variants" role="radiogroup" aria-labelledby="lg-variants-name">
-  <span class="lg-variants-name" id="lg-variants-name">Layout to try</span>
-  <span class="lg-theme">
-  <label class="lg-seg"><input type="radio" name="lg-layout" value="a"><span>A: card</span></label>
-  <label class="lg-seg"><input type="radio" name="lg-layout" value="b"><span>B: column</span></label>
-  <label class="lg-seg"><input type="radio" name="lg-layout" value="c"><span>C: bar</span></label>
-  </span>
-</div>
-<div class="lg-shell">
 <header class="lg-bar">
   <div class="lg-bar-start" id="lg-bar-start"></div>
   <div class="lg-bar-mid" id="lg-bar-mid"></div>
-  <div class="lg-tools" id="lg-bar-end"></div>
+  <div class="lg-tools lg-bar-end" id="lg-bar-end"></div>
 </header>
-<aside class="lg-column" aria-label="Controls">
-  <div class="lg-column-head" id="lg-column-head"></div>
-  <div class="lg-column-body" id="lg-column-body"></div>
-  <div class="lg-column-foot" id="lg-column-foot"></div>
-</aside>
 <main class="lg-main" id="lg-main">
   <canvas class="lg-canvas" id="lg-canvas" tabindex="0"
-    aria-label="The graph. Arrow keys move it, plus and minus zoom, 0 fits it; find a node by name above."></canvas>
-  <div class="lg-left" id="lg-left"></div>
+    aria-label="The graph. Arrow keys move it, plus and minus zoom, 0 fits it; find a node by name in Settings."></canvas>
+  <div class="lg-left" id="lg-left">
+    <h1 class="lg-title" id="lg-title"><span class="lg-name">{title}</span> <span class="lg-count" id="lg-count"></span></h1>
+    <aside class="lg-details" id="lg-details" aria-labelledby="lg-node" hidden>
+      <div class="lg-details-head">
+        <h2 class="lg-node" id="lg-node" tabindex="-1"></h2>
+        <button class="lg-button" type="button" id="lg-close">Close</button>
+      </div>
+      <p class="lg-where" id="lg-where"></p>
+      <label class="lg-switch"><input type="checkbox" id="lg-only"> <span>Only this node and its links</span></label>
+      <div id="lg-links"></div>
+    </aside>
+  </div>
   <section class="lg-card" id="lg-card" aria-labelledby="lg-card-title">
     <div class="lg-card-head">
       <h2 class="lg-card-title" id="lg-card-title">Settings</h2>
       <button class="lg-button" type="button" id="lg-card-close">Close</button>
     </div>
-    <div class="lg-card-top" id="lg-card-top"></div>
-    <div class="lg-card-body" id="lg-card-body"></div>
-  </section>
-  <div class="lg-legend-box" id="lg-legend-box"></div>
-  <div class="lg-float" id="lg-float"></div>
-  <aside class="lg-details" id="lg-details" aria-labelledby="lg-node" hidden>
-    <div class="lg-details-head">
-      <h2 class="lg-node" id="lg-node" tabindex="-1"></h2>
-      <button class="lg-button" type="button" id="lg-close">Close</button>
+    <div class="lg-card-top" id="lg-card-top">
+      <form class="lg-search" role="search" id="lg-search">
+        <label class="lg-label" for="lg-q">Find</label>
+        <input class="lg-input" id="lg-q" type="search" autocomplete="off" spellcheck="false"
+          role="combobox" aria-expanded="false" aria-controls="lg-results" aria-autocomplete="list">
+        <ul class="lg-results" id="lg-results" role="listbox" aria-label="Matching nodes" hidden></ul>
+      </form>
+      <button class="lg-button" type="button" id="lg-toggle" aria-expanded="true" aria-controls="lg-card-body">Settings</button>
     </div>
-    <p class="lg-where" id="lg-where"></p>
-    <label class="lg-switch"><input type="checkbox" id="lg-only"> <span>Only this node and its links</span></label>
-    <div id="lg-links"></div>
-  </aside>
+    <div class="lg-card-body" id="lg-card-body">
+      <details class="lg-sec">
+        <summary class="lg-sec-head"><span>Links</span><span class="lg-meta" id="lg-meta-links"></span></summary>
+        <div class="lg-checks" id="lg-relations" role="group" aria-label="Links"></div>
+      </details>
+      <details class="lg-sec">
+        <summary class="lg-sec-head"><span>Nodes</span><span class="lg-meta" id="lg-meta-nodes"></span></summary>
+        <div class="lg-checks" id="lg-kinds" role="group" aria-label="Nodes"></div>
+      </details>
+      <details class="lg-sec" open>
+        <summary class="lg-sec-head"><span>Folders</span><span class="lg-meta" id="lg-meta-folders"></span></summary>
+        <ul class="lg-groups" id="lg-groups" aria-label="Folders"></ul>
+      </details>
+      <details class="lg-sec">
+        <summary class="lg-sec-head"><span>View</span></summary>
+        <div class="lg-sec-body">
+          <fieldset class="lg-theme">
+            <legend class="lg-hidden">Theme</legend>
+            <label class="lg-seg"><input type="radio" name="lg-theme" value="light"><span>Light</span></label>
+            <label class="lg-seg"><input type="radio" name="lg-theme" value="dark"><span>Dark</span></label>
+            <label class="lg-seg"><input type="radio" name="lg-theme" value="system"><span>System</span></label>
+          </fieldset>
+        </div>
+      </details>
+    </div>
+  </section>
+  <div class="lg-float" id="lg-float">
+    <button class="lg-button" type="button" id="lg-fit">Fit</button>
+  </div>
   <p class="lg-hidden" id="lg-status" role="status"></p>
 </main>
-</div>
-<div id="lg-parts" hidden>
-  <h1 class="lg-title" id="lg-title"><span class="lg-name">{title}</span> <span class="lg-count" id="lg-count"></span></h1>
-  <form class="lg-search" role="search" id="lg-search">
-    <label class="lg-label" for="lg-q">Find</label>
-    <input class="lg-input" id="lg-q" type="search" autocomplete="off" spellcheck="false"
-      role="combobox" aria-expanded="false" aria-controls="lg-results" aria-autocomplete="list">
-    <ul class="lg-results" id="lg-results" role="listbox" aria-label="Matching nodes" hidden></ul>
-  </form>
-  <button class="lg-button" type="button" id="lg-toggle" aria-expanded="true">Settings</button>
-  <details class="lg-filters" id="lg-filters">
-    <summary class="lg-button">Filters</summary>
-    <div class="lg-sheet" id="lg-sheet"></div>
-  </details>
-  <details class="lg-sec" id="lg-sec-links">
-    <summary class="lg-sec-head"><span>Links</span><span class="lg-meta" id="lg-meta-links"></span></summary>
-    <div class="lg-checks" id="lg-relations" role="group" aria-label="Links"></div>
-  </details>
-  <details class="lg-sec" id="lg-sec-nodes">
-    <summary class="lg-sec-head"><span>Nodes</span><span class="lg-meta" id="lg-meta-nodes"></span></summary>
-    <div class="lg-checks" id="lg-kinds" role="group" aria-label="Nodes"></div>
-  </details>
-  <details class="lg-sec" id="lg-sec-folders" open>
-    <summary class="lg-sec-head"><span>Folders</span><span class="lg-meta" id="lg-meta-folders"></span></summary>
-    <ul class="lg-groups" id="lg-groups" aria-label="Folders"></ul>
-  </details>
-  <details class="lg-sec" id="lg-sec-view">
-    <summary class="lg-sec-head"><span>View</span></summary>
-    <div class="lg-sec-body" id="lg-view-body"></div>
-  </details>
-  <fieldset class="lg-theme" id="lg-theme">
-    <legend class="lg-hidden">Theme</legend>
-    <label class="lg-seg"><input type="radio" name="lg-theme" value="light"><span>Light</span></label>
-    <label class="lg-seg"><input type="radio" name="lg-theme" value="dark"><span>Dark</span></label>
-    <label class="lg-seg"><input type="radio" name="lg-theme" value="system"><span>System</span></label>
-  </fieldset>
-  <button class="lg-button" type="button" id="lg-fit">Fit</button>
-</div>
 "##
     )
 }

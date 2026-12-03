@@ -1098,7 +1098,7 @@
     if (active >= 0) choose(active);
   });
 
-  // ---- filters and the legend ----
+  // ---- the settings: kinds of links and nodes, and the folders ----
   const relationBox = document.getElementById("lg-relations");
   const kindBox = document.getElementById("lg-kinds");
   const relationCount = new Uint32Array(data.relations.length);
@@ -1228,108 +1228,39 @@
     fit(true);
   });
 
-  // Close the filters sheet on Escape or a click outside it.
-  const filters = document.getElementById("lg-filters");
-  document.addEventListener("pointerdown", (ev) => {
-    if (filters.open && !filters.contains(ev.target)) filters.open = false;
-  });
-  filters.addEventListener("keydown", (ev) => {
-    if (ev.code === "Escape" && filters.open) {
-      filters.open = false;
-      filters.querySelector("summary").focus();
-    }
-  });
-
-  // ---- the layouts to try ----
-  // One set of controls, put in place for layout A (a card at the top
-  // right), B (a column at the left) or C (a bar at the top); below 768 px
-  // all three are the same. The owner picks one and the rest go.
+  // ---- settings, and the narrow layout ----
+  // Below 768 px the title, the search, Settings and Fit move to the bar
+  // and the settings card becomes a sheet that Settings opens.
   const el = (id) => document.getElementById(id);
-  const parked = el("lg-parts");
-  const part = {
-    title: el("lg-title"),
-    search: form,
-    toggle: el("lg-toggle"),
-    filters,
-    links: el("lg-sec-links"),
-    nodes: el("lg-sec-nodes"),
-    folders: el("lg-sec-folders"),
-    view: el("lg-sec-view"),
-    theme: el("lg-theme"),
-    fit: el("lg-fit"),
-  };
-  const sections = [part.links, part.nodes, part.folders, part.view];
   const card = el("lg-card");
   const cardBody = el("lg-card-body");
+  const toggle = el("lg-toggle");
   const narrow = matchMedia("(max-width: 767px)");
-  let variant = "a";
-  try {
-    variant = localStorage.getItem("loomgraph-layout") || "a";
-  } catch (e) {
-    variant = "a";
-  }
-  let cardOpen = true; // layout A: the card shows its sections
-  let sheetOpen = false; // below 768 px: the settings sheet is up
-
-  // A section the reader opened or closed keeps that when it can fold again.
-  for (const sec of sections) {
-    sec.dataset.open = sec.open ? "1" : "";
-    sec.addEventListener("toggle", () => {
-      if (!sec.classList.contains("lg-fixed")) sec.dataset.open = sec.open ? "1" : "";
-    });
-  }
-
-  function fixOpen(sec, on) {
-    sec.classList.toggle("lg-fixed", on);
-    sec.open = on || sec.dataset.open === "1";
-    sec.querySelector("summary").tabIndex = on ? -1 : 0;
-  }
+  let cardOpen = true; // wide: the card shows its sections
+  let sheetOpen = false; // narrow: the settings sheet is up
 
   function showToggle() {
-    const m = narrow.matches;
-    part.toggle.setAttribute("aria-expanded", String(m ? sheetOpen : cardOpen));
-    part.toggle.setAttribute("aria-controls", m ? "lg-card" : "lg-card-body");
+    const n = narrow.matches;
+    toggle.setAttribute("aria-expanded", String(n ? sheetOpen : cardOpen));
+    toggle.setAttribute("aria-controls", n ? "lg-card" : "lg-card-body");
     card.toggleAttribute("data-open", sheetOpen);
-    cardBody.hidden = !m && !cardOpen;
+    cardBody.hidden = !n && !cardOpen;
   }
 
   function arrange() {
-    const layout = narrow.matches ? "m" : variant;
-    document.documentElement.dataset.layout = layout;
-    for (const p of Object.values(part)) parked.append(p);
-    filters.open = false;
-    for (const sec of sections) fixOpen(sec, false);
-    const put = (box, ...items) => el(box).append(...items);
-    if (layout === "a") {
-      put("lg-left", part.title, details);
-      put("lg-card-top", part.search, part.toggle);
-      put("lg-card-body", part.links, part.nodes, part.folders, part.view);
-      put("lg-view-body", part.theme);
-      put("lg-float", part.fit);
-    } else {
+    const n = narrow.matches;
+    document.documentElement.toggleAttribute("data-narrow", n);
+    if (n) {
+      el("lg-bar-start").append(el("lg-title"));
+      el("lg-bar-mid").append(form);
+      el("lg-bar-end").append(toggle, el("lg-fit"));
       el("lg-main").insertBefore(details, status);
-    }
-    if (layout === "b") {
-      put("lg-column-head", part.title, part.search);
-      put("lg-column-body", part.links, part.nodes, part.folders);
-      put("lg-column-foot", part.theme, part.fit);
-      [part.links, part.nodes, part.folders].forEach((sec) => fixOpen(sec, true));
-    } else if (layout === "c") {
-      put("lg-bar-start", part.title);
-      put("lg-bar-mid", part.search);
-      put("lg-bar-end", part.filters, part.theme, part.fit);
-      put("lg-sheet", part.links, part.nodes);
-      put("lg-legend-box", part.folders);
-      [part.links, part.nodes, part.folders].forEach((sec) => fixOpen(sec, true));
-    } else if (layout === "m") {
-      put("lg-bar-start", part.title);
-      put("lg-bar-mid", part.search);
-      put("lg-bar-end", part.toggle, part.fit);
-      put("lg-card-body", part.links, part.nodes, part.folders, part.view);
-      put("lg-view-body", part.theme);
+    } else {
+      el("lg-left").append(el("lg-title"), details);
+      el("lg-card-top").append(form, toggle);
+      el("lg-float").append(el("lg-fit"));
     }
     showToggle();
-    dirty = true;
   }
 
   function setSheet(open) {
@@ -1337,7 +1268,7 @@
     showToggle();
   }
 
-  part.toggle.addEventListener("click", () => {
+  toggle.addEventListener("click", () => {
     if (narrow.matches) {
       setSheet(!sheetOpen);
     } else {
@@ -1347,28 +1278,16 @@
   });
   el("lg-card-close").addEventListener("click", () => {
     setSheet(false);
-    part.toggle.focus();
+    toggle.focus();
   });
   card.addEventListener("keydown", (ev) => {
     if (ev.code === "Escape" && narrow.matches && sheetOpen) {
       setSheet(false);
-      part.toggle.focus();
+      toggle.focus();
     }
   });
   narrow.addEventListener("change", arrange);
-  for (const r of document.querySelectorAll('input[name="lg-layout"]')) {
-    r.checked = r.value === variant;
-    r.addEventListener("change", () => {
-      variant = r.value;
-      try {
-        localStorage.setItem("loomgraph-layout", variant);
-      } catch (e) {
-        // Storage off: the choice holds until the page closes.
-      }
-      arrange();
-    });
-  }
-  arrange();
+  if (narrow.matches) arrange();
 
   // ---- start ----
   new ResizeObserver(() => {
