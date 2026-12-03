@@ -348,22 +348,78 @@
 
   const radius = (i) => 2.5 + Math.sqrt(degree[i]) * 1.1;
 
+  function focusNode() {
+    return hovered >= 0 ? hovered : selected;
+  }
+
   function lit(i) {
-    const focus = hovered >= 0 ? hovered : selected;
+    const focus = focusNode();
     if (groupLit >= 0) return group[i] === groupLit;
     if (focus < 0) return true;
     return i === focus || neighbors.has(i);
   }
 
+  function touches(e) {
+    const focus = focusNode();
+    if (focus >= 0) return src[e] === focus || dst[e] === focus;
+    return groupLit >= 0 && group[src[e]] === groupLit && group[dst[e]] === groupLit;
+  }
+
   let neighbors = new Set();
   function setNeighbors() {
     neighbors = new Set();
-    const focus = hovered >= 0 ? hovered : selected;
-    if (focus < 0) return;
-    for (let q = start[focus]; q < start[focus + 1]; q++) {
-      const e = incident[q];
-      if (edgeShown[e]) neighbors.add(src[e] === focus ? dst[e] : src[e]);
+    const focus = focusNode();
+    if (focus >= 0) {
+      for (let q = start[focus]; q < start[focus + 1]; q++) {
+        const e = incident[q];
+        if (edgeShown[e]) neighbors.add(src[e] === focus ? dst[e] : src[e]);
+      }
     }
+    dirty = true;
+  }
+
+  // ---- fades ----
+  // Each value eases to its target by exponential approach: it is an
+  // ease-out, and a new target picks up from wherever the fade is.
+  const DIM = 0.15; // a dimmed node's opacity
+  const nodeA = new Float32Array(N).fill(1);
+  const edgeA = new Float32Array(E); // how much a link stands out
+  const labelA = new Float32Array(N);
+  const labelWanted = new Uint8Array(N);
+  let dimA = 0; // how far the whole graph is dimmed
+  let lastFade = 0;
+
+  // Steps every fade by dt milliseconds; true while any still moves.
+  function fade(now) {
+    const dt = lastFade ? Math.min(64, now - lastFade) : 16;
+    lastFade = now;
+    // 95% of the way in 150 ms coming in, 120 ms going out.
+    const rise = reduced.matches ? 1 : 1 - Math.exp(-dt / 50);
+    const fall = reduced.matches ? 1 : 1 - Math.exp(-dt / 40);
+    const step = (v, t) => {
+      const d = t - v;
+      if (Math.abs(d) < 0.004) return t;
+      return v + d * (d > 0 ? rise : fall);
+    };
+    let moving = false;
+    const dimming = focusNode() >= 0 || groupLit >= 0;
+    const d = step(dimA, dimming ? 1 : 0);
+    if (d !== dimA) moving = true;
+    dimA = d;
+    for (let i = 0; i < N; i++) {
+      const v = step(nodeA[i], !dimming || lit(i) ? 1 : DIM);
+      if (v !== nodeA[i]) moving = true;
+      nodeA[i] = v;
+      const l = step(labelA[i], labelWanted[i]);
+      if (l !== labelA[i]) moving = true;
+      labelA[i] = l;
+    }
+    for (let e = 0; e < E; e++) {
+      const v = step(edgeA[e], dimming && touches(e) ? 1 : 0);
+      if (v !== edgeA[e]) moving = true;
+      edgeA[e] = v;
+    }
+    return moving;
   }
 
   function draw() {
@@ -371,25 +427,20 @@
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.fillStyle = colors.surface;
     ctx.fillRect(0, 0, width, height);
-    const focus = hovered >= 0 ? hovered : selected;
-    const dimming = focus >= 0 || groupLit >= 0;
-    const touches = (e) => (focus >= 0 ? src[e] === focus || dst[e] === focus : group[src[e]] === groupLit && group[dst[e]] === groupLit);
     // Links: certain ones solid, the least certain dashed.
     ctx.lineWidth = 1;
+    ctx.strokeStyle = colors.edge;
+    ctx.globalAlpha = 1 - 0.7 * dimA;
     for (const dashed of [false, true]) {
       ctx.setLineDash(dashed ? [3, 3] : []);
-      ctx.strokeStyle = colors.edge;
-      ctx.globalAlpha = dimming ? 0.3 : 1;
       ctx.beginPath();
       for (let e = 0; e < E; e++) {
-        if (!edgeShown[e] || uncertain.has(via[e]) !== dashed) continue;
-        if (dimming && touches(e)) continue;
+        if (!edgeShown[e] || uncertain.has(via[e]) !== dashed || edgeA[e] > 0.99) continue;
         ctx.moveTo(x[src[e]] * k + tx, y[src[e]] * k + ty);
         ctx.lineTo(x[dst[e]] * k + tx, y[dst[e]] * k + ty);
       }
       ctx.stroke();
     }
-    ctx.globalAlpha = 1;
     // Nodes.
     for (let i = 0; i < N; i++) {
       if (!shown[i]) continue;
@@ -397,54 +448,59 @@
       const sy = y[i] * k + ty;
       const r = Math.max(1.5, radius(i) * k);
       if (sx < -r || sy < -r || sx > width + r || sy > height + r) continue;
-      ctx.globalAlpha = dimming && !lit(i) ? 0.15 : 1;
+      ctx.globalAlpha = nodeA[i];
       ctx.fillStyle = colors.groups[group[i]] || colors.groups[7];
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, 2 * Math.PI);
       ctx.fill();
     }
-    ctx.globalAlpha = 1;
-    if (dimming) {
-      // The lit links, with their direction.
-      ctx.strokeStyle = colors.strong;
-      ctx.fillStyle = colors.strong;
-      ctx.lineWidth = 1.5;
-      for (let e = 0; e < E; e++) {
-        if (!edgeShown[e] || !touches(e)) continue;
-        ctx.setLineDash(uncertain.has(via[e]) ? [4, 3] : []);
-        const ax = x[src[e]] * k + tx;
-        const ay = y[src[e]] * k + ty;
-        const bx = x[dst[e]] * k + tx;
-        const by = y[dst[e]] * k + ty;
-        const l = Math.hypot(bx - ax, by - ay) || 1;
-        const r = Math.max(1.5, radius(dst[e]) * k) + 2;
-        const ex = bx - ((bx - ax) / l) * r;
-        const ey = by - ((by - ay) / l) * r;
+    // The links of the node in focus, with their direction, over the rest.
+    ctx.strokeStyle = colors.strong;
+    ctx.fillStyle = colors.strong;
+    ctx.lineWidth = 1.5;
+    let any = false;
+    for (let e = 0; e < E; e++) {
+      if (!edgeShown[e] || edgeA[e] < 0.01) continue;
+      any = true;
+      ctx.globalAlpha = edgeA[e];
+      ctx.setLineDash(uncertain.has(via[e]) ? [4, 3] : []);
+      const ax = x[src[e]] * k + tx;
+      const ay = y[src[e]] * k + ty;
+      const bx = x[dst[e]] * k + tx;
+      const by = y[dst[e]] * k + ty;
+      const l = Math.hypot(bx - ax, by - ay) || 1;
+      const r = Math.max(1.5, radius(dst[e]) * k) + 2;
+      const ex = bx - ((bx - ax) / l) * r;
+      const ey = by - ((by - ay) / l) * r;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      if (l > 24) {
+        const ux = (bx - ax) / l;
+        const uy = (by - ay) / l;
+        ctx.setLineDash([]);
         ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(ex, ey);
-        ctx.stroke();
-        if (l > 24) {
-          const ux = (bx - ax) / l;
-          const uy = (by - ay) / l;
-          ctx.setLineDash([]);
-          ctx.beginPath();
-          ctx.moveTo(ex, ey);
-          ctx.lineTo(ex - ux * 7 - uy * 3.5, ey - uy * 7 + ux * 3.5);
-          ctx.lineTo(ex - ux * 7 + uy * 3.5, ey - uy * 7 - ux * 3.5);
-          ctx.closePath();
-          ctx.fill();
-        }
+        ctx.moveTo(ex, ey);
+        ctx.lineTo(ex - ux * 7 - uy * 3.5, ey - uy * 7 + ux * 3.5);
+        ctx.lineTo(ex - ux * 7 + uy * 3.5, ey - uy * 7 - ux * 3.5);
+        ctx.closePath();
+        ctx.fill();
       }
-      ctx.setLineDash([]);
+    }
+    ctx.setLineDash([]);
+    if (any) {
+      // Their ends again, so the links do not cross them.
       for (let i = 0; i < N; i++) {
-        if (!shown[i] || !lit(i)) continue;
+        if (!shown[i] || nodeA[i] < 0.5 || dimA < 0.01) continue;
+        ctx.globalAlpha = nodeA[i] * dimA;
         ctx.fillStyle = colors.groups[group[i]] || colors.groups[7];
         ctx.beginPath();
         ctx.arc(x[i] * k + tx, y[i] * k + ty, Math.max(2, radius(i) * k), 0, 2 * Math.PI);
         ctx.fill();
       }
     }
+    ctx.globalAlpha = 1;
     if (selected >= 0 && shown[selected]) {
       ctx.strokeStyle = colors.text;
       ctx.lineWidth = 2;
@@ -452,11 +508,16 @@
       ctx.arc(x[selected] * k + tx, y[selected] * k + ty, Math.max(2, radius(selected) * k) + 3, 0, 2 * Math.PI);
       ctx.stroke();
     }
-    labels(dimming, focus);
+    labels();
+    ctx.globalAlpha = 1;
   }
 
-  // Labels where they fit: the most linked first, none over another.
-  function labels(dimming, focus) {
+  // Labels where they fit: the node in focus and its neighbors first, then
+  // the most linked, none over another. A label that wins or loses its
+  // place fades rather than blinks.
+  function labels() {
+    const focus = focusNode();
+    const dimming = focus >= 0 || groupLit >= 0;
     ctx.font = font;
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
@@ -491,6 +552,7 @@
     if (focus >= 0) order.push(focus);
     for (const n of neighbors) order.push(n);
     for (const i of byDegree) order.push(i);
+    labelWanted.fill(0);
     let placedCount = 0;
     let rank = 0;
     const done = new Uint8Array(N);
@@ -498,25 +560,33 @@
       if (done[i] || !shown[i] || placedCount > 400) continue;
       done[i] = 1;
       rank++;
-      const isLit = !dimming || lit(i);
       const r = Math.max(1.5, radius(i) * k);
       const important = i === focus || neighbors.has(i);
       // The most linked are named at any zoom: the overview reads by them.
-      if (!important && ((r < 4 && rank > 24) || !isLit)) continue;
+      if (!important && ((r < 4 && rank > 24) || (dimming && !lit(i)))) continue;
       const sx = x[i] * k + tx;
       const sy = y[i] * k + ty;
       if (sx < -50 || sy < -20 || sx > width + 50 || sy > height + 20) continue;
       const text = label[i].length > 48 ? label[i].slice(0, 47) + "…" : label[i];
       const w = ctx.measureText(text).width;
-      const lx = sx - w / 2;
-      const ly = sy + r + 9;
-      if (!free(lx - 2, ly - 8, w + 4, 16)) continue;
+      if (!free(sx - w / 2 - 2, sy + r + 1, w + 4, 16)) continue;
       placedCount++;
+      labelWanted[i] = 1;
+    }
+    for (let i = 0; i < N; i++) {
+      if (labelA[i] < 0.02 || !shown[i]) continue;
+      const r = Math.max(1.5, radius(i) * k);
+      const sx = x[i] * k + tx;
+      const sy = y[i] * k + ty;
+      const text = label[i].length > 48 ? label[i].slice(0, 47) + "…" : label[i];
+      const w = ctx.measureText(text).width;
+      const important = i === focus || neighbors.has(i);
+      ctx.globalAlpha = labelA[i];
       ctx.lineWidth = 3;
       ctx.strokeStyle = colors.halo;
-      ctx.strokeText(text, lx, ly);
+      ctx.strokeText(text, sx - w / 2, sy + r + 9);
       ctx.fillStyle = important || !dimming ? colors.text : colors.text2;
-      ctx.fillText(text, lx, ly);
+      ctx.fillText(text, sx - w / 2, sy + r + 9);
     }
   }
 
@@ -621,6 +691,8 @@
         fitted = true;
       }
     }
+    hoverIntent(now);
+    if (fade(now)) dirty = true;
     if (dirty) draw();
     requestAnimationFrame(frame);
   }
@@ -652,6 +724,16 @@
       }
     }
     return best;
+  }
+
+  // A pointer passing over nodes on its way lights none of them: a node
+  // lights after the pointer rests on it, and goes out a little later.
+  let pending = { node: -1, at: 0 };
+  function hoverIntent(now) {
+    if (pending.node === hovered || drag) return;
+    if (now - pending.at < (pending.node >= 0 ? 70 : 120)) return;
+    hovered = pending.node;
+    setNeighbors();
   }
 
   const pointers = new Map();
@@ -707,12 +789,8 @@
       return;
     }
     const i = nodeAt(px, py);
-    if (i !== hovered) {
-      hovered = i;
-      setNeighbors();
-      canvas.classList.toggle("lg-pointing", i >= 0);
-      dirty = true;
-    }
+    canvas.classList.toggle("lg-pointing", i >= 0);
+    if (i !== pending.node) pending = { node: i, at: performance.now() };
   });
 
   function release(ev) {
@@ -731,11 +809,7 @@
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
   canvas.addEventListener("pointerleave", () => {
-    if (hovered >= 0 && !drag) {
-      hovered = -1;
-      setNeighbors();
-      dirty = true;
-    }
+    if (!drag) pending = { node: -1, at: performance.now() };
   });
 
   canvas.addEventListener(
