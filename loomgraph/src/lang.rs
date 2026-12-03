@@ -20,6 +20,7 @@ pub enum Lang {
     Kotlin,
     Swift,
     PowerShell,
+    Nix,
     /// The scripts of a `package.json`.
     Npm,
     /// A GitHub Actions workflow: its jobs and what their steps run.
@@ -27,7 +28,7 @@ pub enum Lang {
 }
 
 impl Lang {
-    pub const ALL: [Lang; 17] = [
+    pub const ALL: [Lang; 18] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -43,6 +44,7 @@ impl Lang {
         Lang::Kotlin,
         Lang::Swift,
         Lang::PowerShell,
+        Lang::Nix,
         Lang::Npm,
         Lang::Workflow,
     ];
@@ -72,6 +74,7 @@ impl Lang {
             "kt" | "kts" => Lang::Kotlin,
             "swift" => Lang::Swift,
             "ps1" | "psm1" => Lang::PowerShell,
+            "nix" => Lang::Nix,
             // A header can be either; C++ reads C.
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" => Lang::Cpp,
             _ => return None,
@@ -106,6 +109,28 @@ impl Lang {
 
     /// Whether a bare call inside a method can name another method of the
     /// same type, without `this.`.
+    /// Whether a bare name reads only a constant of its own file, or one the
+    /// file imports by name.
+    #[must_use]
+    pub fn reads_in_file(self) -> bool {
+        matches!(
+            self,
+            Lang::TypeScript
+                | Lang::Tsx
+                | Lang::JavaScript
+                | Lang::Astro
+                | Lang::Python
+                | Lang::Nix
+        )
+    }
+
+    /// Whether a name is visible only where it is bound, in its own file,
+    /// unless an import binds it: Nix scopes are lexical.
+    #[must_use]
+    pub fn lexical(self) -> bool {
+        self == Lang::Nix
+    }
+
     #[must_use]
     pub fn implicit_this(self) -> bool {
         matches!(self, Lang::Dart | Lang::Cpp | Lang::Kotlin | Lang::Swift)
@@ -128,6 +153,7 @@ impl Lang {
             Lang::Kotlin => "kotlin",
             Lang::Swift => "swift",
             Lang::PowerShell => "powershell",
+            Lang::Nix => "nix",
             Lang::Npm => "npm",
             Lang::Workflow => "workflow",
         }
@@ -150,6 +176,7 @@ impl Lang {
             Lang::Kotlin => tree_sitter_kotlin_ng::LANGUAGE.into(),
             Lang::Swift => tree_sitter_swift::LANGUAGE.into(),
             Lang::PowerShell => tree_sitter_powershell::LANGUAGE.into(),
+            Lang::Nix => tree_sitter_nix::LANGUAGE.into(),
             Lang::Npm => tree_sitter_json::LANGUAGE.into(),
             Lang::Workflow => tree_sitter_yaml::LANGUAGE.into(),
         }
@@ -175,6 +202,7 @@ impl Lang {
             Lang::Kotlin => include_str!("../queries/kotlin.scm").to_owned(),
             Lang::Swift => include_str!("../queries/swift.scm").to_owned(),
             Lang::PowerShell => include_str!("../queries/powershell.scm").to_owned(),
+            Lang::Nix => include_str!("../queries/nix.scm").to_owned(),
             Lang::Npm => include_str!("../queries/npm.scm").to_owned(),
             Lang::Workflow => include_str!("../queries/workflow.scm").to_owned(),
         }

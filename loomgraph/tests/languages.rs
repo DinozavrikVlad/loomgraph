@@ -129,6 +129,13 @@ fn powershell() {
     check("powershell");
 }
 
+/// Functions and constants a `let` binds, systemd units, `imports` and
+/// `import`, scripts a module runs, and packages from nixpkgs.
+#[test]
+fn nix() {
+    check("nix");
+}
+
 /// Each script of `package.json` and each job of a GitHub Actions workflow
 /// is a node: it runs the files it names and calls the scripts it starts.
 #[test]

@@ -1,0 +1,45 @@
+node file flake.nix
+node function flake.nix::outputs L2
+node file hosts/laptop/default.nix
+node constant hosts/laptop/default.nix::ripgrep-all L4
+node file hosts/laptop/hardware.nix
+node file lib/units.nix
+node function lib/units.nix::daily L3
+node module module:nix:git
+node module module:nix:python3
+node module module:nix:ripgrep
+node module module:nix:rsync
+node file modules/backup.nix
+node script modules/backup.nix::backup-notify.service L16
+node script modules/backup.nix::backup.service L10
+node script modules/backup.nix::backup.timer L14
+node function modules/backup.nix::command L7
+node constant modules/backup.nix::run L6
+node constant modules/backup.nix::target L5
+node constant modules/backup.nix::units L3
+node file modules/backup.sh
+edge contains flake.nix -> flake.nix::outputs
+edge imports flake.nix -> hosts/laptop/default.nix
+edge contains hosts/laptop/default.nix -> hosts/laptop/default.nix::ripgrep-all
+edge imports hosts/laptop/default.nix -> hosts/laptop/hardware.nix
+edge imports hosts/laptop/default.nix -> module:nix:git
+edge imports hosts/laptop/default.nix -> module:nix:ripgrep
+edge imports hosts/laptop/default.nix -> modules/backup.nix
+edge references hosts/laptop/default.nix -> hosts/laptop/default.nix::ripgrep-all
+edge contains lib/units.nix -> lib/units.nix::daily
+edge contains modules/backup.nix -> modules/backup.nix::backup-notify.service
+edge contains modules/backup.nix -> modules/backup.nix::backup.service
+edge contains modules/backup.nix -> modules/backup.nix::backup.timer
+edge contains modules/backup.nix -> modules/backup.nix::command
+edge contains modules/backup.nix -> modules/backup.nix::run
+edge contains modules/backup.nix -> modules/backup.nix::target
+edge contains modules/backup.nix -> modules/backup.nix::units
+edge imports modules/backup.nix -> lib/units.nix
+edge imports modules/backup.nix -> module:nix:python3
+edge imports modules/backup.nix -> module:nix:rsync
+edge calls modules/backup.nix::backup-notify.service -> lib/units.nix::daily
+edge calls modules/backup.nix::backup.service -> modules/backup.nix::command
+edge calls modules/backup.nix::backup.timer -> lib/units.nix::daily
+edge references modules/backup.nix::command -> modules/backup.nix::run
+edge references modules/backup.nix::command -> modules/backup.nix::target
+edge runs modules/backup.nix::run -> modules/backup.sh

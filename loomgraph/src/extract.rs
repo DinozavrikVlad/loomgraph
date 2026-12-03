@@ -2,7 +2,7 @@
 //! definitions, the calls, the imports and the type relations. Names are not
 //! resolved here; that takes the whole tree (see `resolve`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, Parser, QueryCursor};
@@ -191,6 +191,10 @@ pub fn extract(lang: Lang, source: &str) -> FileFacts {
     if lang == Lang::Workflow {
         workflow_steps(&mut facts);
     }
+    if lang == Lang::Nix {
+        nix_units(&mut facts);
+        nix_packages(source, &mut facts);
+    }
     if lang == Lang::Sql {
         for d in &mut facts.defs {
             d.name = sql_name(&d.name);
@@ -281,6 +285,114 @@ fn command_uses(command: &str, from: Option<usize>, line: u32, facts: &mut FileF
     }
 }
 
+/// A systemd unit takes the name systemd gives it: `ws-queue` under
+/// `systemd.timers` is `ws-queue.timer`.
+fn nix_units(facts: &mut FileFacts) {
+    for d in &mut facts.defs {
+        if d.kind != DefKind::Script {
+            continue;
+        }
+        let Some(unit) = d.owners.first().and_then(|o| o.strip_suffix('s')) else {
+            continue;
+        };
+        d.name = format!("{}.{unit}", d.name.trim_matches('"'));
+        d.owners.clear();
+    }
+}
+
+/// The packages a Nix file takes from nixpkgs: `pkgs.ripgrep`, the names in
+/// `with pkgs; [ git ripgrep ]`, `pkgs.python3` in
+/// `pkgs.python3.withPackages (…)`. A `pkgs.x` applied to an argument is a
+/// function (`pkgs.writeShellScript "x" …`), not a package; a name in a
+/// `with pkgs;` list that the file binds itself is that binding.
+fn nix_packages(source: &str, facts: &mut FileFacts) {
+    const NOT_PACKAGES: [&str; 6] = ["lib", "stdenv", "system", "path", "config", "formats"];
+    const METHODS: [&str; 6] = [
+        "override",
+        "overrideAttrs",
+        "overrideDerivation",
+        "overridePythonAttrs",
+        "withPackages",
+        "withPlugins",
+    ];
+    let mut parser = Parser::new();
+    if parser.set_language(&Lang::Nix.grammar()).is_err() {
+        return;
+    }
+    let Some(tree) = parser.parse(source, None) else {
+        return;
+    };
+    let bytes = source.as_bytes();
+    let text = |n: Node| n.utf8_text(bytes).unwrap_or_default().to_owned();
+    let is_pkgs =
+        |n: Option<Node>| n.is_some_and(|n| n.kind() == "variable_expression" && text(n) == "pkgs");
+    let mut found: Vec<(String, u32)> = vec![];
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        let mut cursor = node.walk();
+        stack.extend(node.named_children(&mut cursor));
+        match node.kind() {
+            "select_expression" if is_pkgs(node.child_by_field_name("expression")) => {
+                let Some(path) = node.child_by_field_name("attrpath") else {
+                    continue;
+                };
+                let mut cursor = path.walk();
+                let mut attrs: Vec<String> = path
+                    .children_by_field_name("attr", &mut cursor)
+                    .take_while(|a| a.kind() == "identifier")
+                    .map(text)
+                    .collect();
+                let applied = node.parent().is_some_and(|p| {
+                    p.kind() == "apply_expression"
+                        && p.child_by_field_name("function") == Some(node)
+                });
+                if applied {
+                    if attrs.last().is_some_and(|a| METHODS.contains(&a.as_str())) {
+                        attrs.pop();
+                    } else {
+                        continue;
+                    }
+                }
+                if attrs
+                    .first()
+                    .is_some_and(|a| !NOT_PACKAGES.contains(&a.as_str()))
+                {
+                    found.push((attrs.join("."), line_of(node)));
+                }
+            }
+            "with_expression" if is_pkgs(node.child_by_field_name("environment")) => {
+                let Some(list) = node
+                    .child_by_field_name("body")
+                    .filter(|b| b.kind() == "list_expression")
+                else {
+                    continue;
+                };
+                let mut cursor = list.walk();
+                for element in list.named_children(&mut cursor) {
+                    let own = facts.defs.iter().any(|d| d.name == text(element));
+                    if element.kind() == "variable_expression" && !own {
+                        found.push((text(element), line_of(element)));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    for (name, line) in found {
+        facts.imports.push(Import {
+            path: format!("pkgs.{name}"),
+            alias: None,
+            item: None,
+            module_decl: false,
+            run: false,
+            from: None,
+            nesting: 0,
+            line,
+        });
+    }
+    facts.imports.sort_by_key(|i| i.line);
+}
+
 /// `"Users"` → `Users`, `Users` → `users`: an unquoted SQL name is folded
 /// to lower case, as Postgres does.
 fn sql_name(name: &str) -> String {
@@ -331,6 +443,20 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
         }
     }
     let hits = dedupe(hits);
+    // A node both a function and a constant is a function: a query can't
+    // say "any value but a function".
+    let functions: BTreeSet<(usize, usize)> = hits
+        .iter()
+        .filter(|h| h.category == "definition.function")
+        .map(|h| (h.node.start_byte(), h.node.end_byte()))
+        .collect();
+    let hits: Vec<Hit> = hits
+        .into_iter()
+        .filter(|h| {
+            h.category != "definition.constant"
+                || !functions.contains(&(h.node.start_byte(), h.node.end_byte()))
+        })
+        .collect();
     facts(&hits, bytes)
 }
 

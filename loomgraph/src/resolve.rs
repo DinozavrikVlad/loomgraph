@@ -449,10 +449,7 @@ impl<'a> Resolver<'a> {
                 return self.tiers(fi, &named(&read.name), imported);
             }
             let lang = self.sources[fi].lang;
-            if matches!(
-                lang,
-                Some(Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Astro | Lang::Python)
-            ) {
+            if lang.is_some_and(Lang::reads_in_file) {
                 // Only the file's own: what it takes from another file it
                 // imports by name, and that was looked up above.
                 let in_file: Vec<usize> = named(&read.name)
@@ -800,7 +797,10 @@ impl<'a> Resolver<'a> {
         let in_dir = |c: &usize| dir_of(&self.sources[self.defs[*c].file].path) == dir;
         let tiers: [&dyn Fn(&usize) -> bool; 4] = [&in_file, &in_imports, &in_dir, &|_| true];
         // A shell function exists only once its file is sourced.
-        let reach = if self.sources[fi].lang.is_some_and(Lang::sourced) {
+        let lang = self.sources[fi].lang;
+        let reach = if lang.is_some_and(Lang::lexical) {
+            1
+        } else if lang.is_some_and(Lang::sourced) {
             2
         } else {
             tiers.len()
@@ -828,6 +828,7 @@ impl<'a> Resolver<'a> {
             Some(Lang::Dart) => vec![self.dart_import(&s.path, i)],
             Some(Lang::C | Lang::Cpp) => vec![self.c_include(&s.path, i)],
             Some(Lang::Kotlin) => vec![self.kotlin_import(i)],
+            Some(Lang::Nix) => vec![self.nix_import(&s.path, i)],
             Some(Lang::Swift) => vec![Binding {
                 target: Target::External(format!("module:swift:{}", i.path)),
                 ..Binding::default()
@@ -947,6 +948,31 @@ impl<'a> Resolver<'a> {
             Target::External(format!("module:kotlin:{module}"))
         };
         Binding {
+            target,
+            ..Binding::default()
+        }
+    }
+
+    // Nix
+
+    /// `./tools.nix`, `../hosts/laptop` (its `default.nix`), relative to
+    /// the file; `pkgs.git` is a package from nixpkgs.
+    fn nix_import(&self, path: &str, i: &Import) -> Binding {
+        let spec = i.path.as_str();
+        let target = if let Some(package) = spec.strip_prefix("pkgs.") {
+            Target::External(format!("module:nix:{package}"))
+        } else if spec.contains('$') || !spec.starts_with('.') {
+            Target::Nowhere
+        } else {
+            normalize(&join(dir_of(path), spec))
+                .into_iter()
+                .flat_map(|p| [join(&p, "default.nix"), p].into_iter().rev())
+                .find(|p| self.exists(p))
+                .map_or(Target::Nowhere, Target::File)
+        };
+        Binding {
+            alias: i.alias.clone(),
+            item: i.item.clone(),
             target,
             ..Binding::default()
         }

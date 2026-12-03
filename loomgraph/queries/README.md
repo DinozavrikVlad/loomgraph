@@ -5,7 +5,7 @@ The program reads only these capture names:
 
 | Capture | On | Means |
 | --- | --- | --- |
-| `@definition.<kind>` | the defining node | A node of kind `function`, `method`, `type`, `interface`, `module`, `macro`, `constant` or `script` (a script of `package.json`, a job of a workflow), named by `@name` |
+| `@definition.<kind>` | the defining node | A node of kind `function`, `method`, `type`, `interface`, `module`, `macro`, `constant` or `script` (a script of `package.json`, a job of a workflow, a systemd unit of a Nix module), named by `@name` |
 | `@scope` | a block | Definitions inside belong to `@name`, which is not defined here (a Rust `impl`) |
 | `@owner` | a name | With a definition, the type it belongs to (a Go receiver). With a call, the qualifier before the name (`store` in `store.save()`) |
 | `@qualifier` | a path | With a call, the whole path before the name, read like a `use` (`shop_tax` in `shop_tax::rate()`); also gives `@owner`, its last segment. Rust and C++; a call with a path never goes through a value |
@@ -14,10 +14,11 @@ The program reads only these capture names:
 | `@relation.implements`, `@relation.inherits` | a declaration | `@owner` implements or extends `@name` |
 | `@import` | an import | Imports `@path`. `@alias` alone binds a name to the imported module itself; with `@item`, the alias names the item `@item` taken from it |
 | `@import.mod` | a declaration | A Rust `mod name;` or a Dart `part` that pulls in another file |
-| `@import.run` | a command | A shell script that runs the script at `@path`: a `runs` edge, and none of its functions become callable |
+| `@import.run` | a command | A shell script that runs the script at `@path`, or a Nix path to a script: a `runs` edge, and none of its functions become callable |
 
 When several patterns match the same node, the one with more captures wins,
-then the one written first. A function whose owner is a type, an interface or
+then the one written first; a node captured both as a function and as a
+constant is a function. A function whose owner is a type, an interface or
 a scope becomes a method. Captures that start with `_` are for predicates only.
 
 A call that captures `@receiver` was made through a value (`x.save()`), so

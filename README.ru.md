@@ -10,7 +10,7 @@
 
 > Ранняя версия: `build`, `query`, `explain` и `path` работают для Rust,
 > Go, TypeScript, JavaScript, Python, Dart, C и C++, Kotlin, Swift, скриптов
-> оболочки и PowerShell, компонентов Astro, SQL и документов Markdown. Первый выпуск в работе, остальное по плану ниже.
+> оболочки и PowerShell, компонентов Astro, SQL, Nix и документов Markdown. Первый выпуск в работе, остальное по плану ниже.
 
 ## Как устроен
 
@@ -74,9 +74,11 @@
 ## Языки
 
 Rust, Go, TypeScript и TSX, JavaScript и JSX, Python, Dart, C и C++,
-Kotlin, Swift, Bash, PowerShell, Astro, SQL, скрипты `package.json` и
-задания GitHub Actions; для документов Markdown. У каждого есть образец проекта и граф, который он должен дать, в `loomgraph/tests/samples/`.
-Цель: все языки, которые читает [Graphify](https://github.com/Graphify-Labs/graphify).
+Kotlin, Swift, Bash, PowerShell, Astro, SQL, Nix (функции, юниты systemd,
+импорты и пакеты), скрипты `package.json` и задания GitHub Actions; для
+документов Markdown. У каждого есть образец проекта и граф, который он должен дать, в `loomgraph/tests/samples/`.
+Цель: все языки, которые читает [Graphify](https://github.com/Graphify-Labs/graphify),
+и несколько, которых он не читает, например Nix.
 Язык это грамматика tree-sitter и запрос к ней, см.
 `loomgraph/queries/README.md`.
 

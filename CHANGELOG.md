@@ -5,7 +5,7 @@ Notable changes, newest first.
 ## Unreleased
 
 - `loomgraph build`: the graph of a folder from tree-sitter parsing, for
-  Rust, Go, TypeScript, JavaScript and Python, and of Markdown documents:
+  the languages the README lists, and of Markdown documents:
   their headings (a front matter `title` when there is no `#` heading),
   their links and the files and definitions their code
   spans name.
