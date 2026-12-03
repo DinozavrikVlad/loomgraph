@@ -1,3 +1,6 @@
 /target
 .DS_Store
 /loomgraph-out
+# a sample built by an IDE or a checker leaves these, and the graph test would read Cargo.lock
+loomgraph/tests/samples/**/Cargo.lock
+loomgraph/tests/samples/**/target/
