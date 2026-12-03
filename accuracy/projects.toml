@@ -65,3 +65,14 @@ setup = """npm install --ignore-scripts --no-audit --no-fund --no-package-lock &
 index = "npx --yes @sourcegraph/scip-typescript@0.6.2 index --output {out}"
 precision = 0.852
 recall = 0.97
+
+[[project]]
+name = "postgresql-dart"
+language = "Dart"
+repo = "https://github.com/isoos/postgresql-dart"
+commit = "25ad3ec244ae2e7ec4912b940b666966510baf47"
+setup = "dart pub get && dart pub global activate scip_dart 1.8.1"
+# Named `./`, the folder would count as a nested package and be skipped.
+index = 'dart pub global run scip_dart "$PWD" --output {out}'
+precision = 0.844
+recall = 0.89

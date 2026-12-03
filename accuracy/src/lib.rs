@@ -32,6 +32,9 @@ pub struct Score {
     pub unmapped: BTreeMap<&'static str, usize>,
     /// Where the index saw each of its pairs first, `file:line`.
     pub place: HashMap<Pair, String>,
+    /// Some symbols of the index whose definition has no single node, by
+    /// side: `callee` or `caller`, with the place of the definition.
+    pub unmapped_symbols: BTreeMap<&'static str, BTreeSet<String>>,
     /// What the most certain of the graph's edges behind each of its pairs
     /// rests on.
     pub via: HashMap<Pair, Via>,
@@ -47,6 +50,16 @@ impl Score {
     #[must_use]
     pub fn precision(&self) -> f64 {
         ratio(self.both(), self.ours.len())
+    }
+
+    /// Counts a reference whose `side` has no single node, and keeps a few
+    /// of those symbols, with the place of their definition, for `--sample`.
+    fn unplaced(&mut self, side: &'static str, symbol: &str, at: &(String, i32)) {
+        *self.unmapped.entry(side).or_default() += 1;
+        let seen = self.unmapped_symbols.entry(side).or_default();
+        if seen.len() < 400 {
+            seen.insert(format!("{symbol} ({}:{})", at.0, at.1 + 1));
+        }
     }
 
     fn add_ours(&mut self, pairs: Vec<(Pair, Option<Via>)>) {
@@ -204,6 +217,30 @@ fn functions<'i>(
             }
         }
     }
+    // A Dart constructor the graph has no node for is called as its class,
+    // as the graph links `Foo()`.
+    let mut types: HashMap<&str, (String, i32)> = HashMap::new();
+    for doc in &index.documents {
+        for occ in &doc.occurrences {
+            if occ.symbol_roles & DEFINITION != 0
+                && occ.symbol.ends_with('#')
+                && let Some(((line, _), _)) = place(occ)
+            {
+                types.insert(
+                    &occ.symbol,
+                    (format!("{prefix}{}", doc.relative_path), line),
+                );
+            }
+        }
+    }
+    for (symbol, at) in &mut function {
+        if nodes.at(&at.0, at.1).is_none()
+            && let Some(class) = symbol.strip_suffix("`<constructor>`().")
+            && let Some(place) = types.get(class)
+        {
+            *at = place.clone();
+        }
+    }
     let ambiguous = defined
         .values()
         .filter(|places| places.len() > 1)
@@ -357,8 +394,8 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Sco
                     score.place.entry((a.clone(), b.clone())).or_insert(place);
                     score.truth.insert((a, b));
                 }
-                (None, _) => *score.unmapped.entry("caller").or_default() += 1,
-                (_, None) => *score.unmapped.entry("callee").or_default() += 1,
+                (None, _) => score.unplaced("caller", holder, &owner[holder]),
+                (_, None) => score.unplaced("callee", &occ.symbol, callee),
                 _ => *score.unmapped.entry("self").or_default() += 1,
             }
         }

@@ -154,6 +154,13 @@ fn report(score: &Score, graph: &Graph, sample: usize) {
                 .map_or_default(|n| format!("{}:{}", n.file, n.line))
         })
     };
+    for (side, symbols) in &score.unmapped_symbols {
+        println!("-- {side} without a node, sample:");
+        let step = symbols.len().div_ceil(sample).max(1);
+        for s in symbols.iter().step_by(step) {
+            println!("   {s}");
+        }
+    }
     let only_ours: Vec<&Pair> = score.ours.difference(&score.truth).collect();
     let only_index: Vec<&Pair> = score.truth.difference(&score.ours).collect();
     for (title, pairs) in [

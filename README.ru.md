@@ -113,6 +113,7 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100,0% | 100,0% |
 | [click](https://github.com/pallets/click) | Python | 98,1% | 94,0% |
 | [ws](https://github.com/websockets/ws) | JavaScript | 85,2% | 97,0% |
+| [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 84,4% | 89,0% |
 
 Точность: доля вызовов графа, которые подтверждает компилятор; полнота: доля
 вызовов компилятора, которые нашёл граф. Вызов это имя, за которым идёт `(`:
