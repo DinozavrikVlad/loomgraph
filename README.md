@@ -44,8 +44,9 @@ In Java, C#, PHP and Ruby a method called on a variable is looked up in the
 type the variable is declared with (`Gson gson`, `var gson = new Gson()`,
 `gson = Gson.new`) and the types it extends. A call on what a method returns
 (`new GsonBuilder().setPrettyPrinting().create()`, `var gson = build()`)
-takes the return type the method declares, and a C# extension method counts
-as a method of the type it extends. A call on a literal, on another
+takes the return type the method declares, or in Ruby the `Foo.new` its
+body ends with, and a C# extension method counts as a method of the type it
+extends. A call on a literal, on another
 expression or on a variable of a type from outside the tree gives no link.
 A Markdown document gives a node for each heading, nested as the headings
 are, and an edge for each link to a file or heading in the tree. A heading

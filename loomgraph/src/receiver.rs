@@ -452,20 +452,123 @@ fn ruby(value: Node, source: &[u8]) -> Receiver {
                 &[&RUBY_METHODS[..], &RUBY_CLASSES[..]].concat(),
                 |left| left.kind() == "identifier" && text(left) == var,
             );
-            agreed(values.into_iter().map(|v| ruby_new(v, source)))
+            if values.is_empty() {
+                // Not a local: a method of the class, called without parentheses.
+                return ruby_own_method(value, var, source);
+            }
+            agreed(values.into_iter().map(|v| ruby_value(v, source)))
         }
         "instance_variable" => {
             let var = text(value);
             let Some(scope) = ancestor(value, &RUBY_CLASSES) else {
                 return Receiver::Unknown;
             };
-            let values = assigned(scope, &RUBY_CLASSES, |left| {
-                left.kind() == "instance_variable" && text(left) == var
+            ruby_field(scope, var, source)
+        }
+        "call" => ruby_value(value, source),
+        _ => Receiver::Unknown,
+    }
+}
+
+/// `Foo.new` is a `Foo`; another call is what its method returns.
+fn ruby_value(value: Node, source: &[u8]) -> Receiver {
+    match ruby_new(value, source) {
+        Receiver::Unknown if value.kind() == "call" => result(value),
+        found => found,
+    }
+}
+
+/// The type of field `@var` of the class `class`: what every assignment to
+/// it in the class makes with `Foo.new`.
+fn ruby_field(class: Node, var: &str, source: &[u8]) -> Receiver {
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
+    let values = assigned(class, &RUBY_CLASSES, |left| {
+        left.kind() == "instance_variable" && text(left) == var
+    });
+    agreed(values.into_iter().map(|v| ruby_new(v, source)))
+}
+
+/// `name` called bare in a class: the method of that name in the same class
+/// body, or its `attr_reader`, typed by what it returns.
+fn ruby_own_method(at: Node, name: &str, source: &[u8]) -> Receiver {
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
+    let Some(class) = ancestor(at, &RUBY_CLASSES) else {
+        return Receiver::Unknown;
+    };
+    let Some(body) = class.child_by_field_name("body") else {
+        return Receiver::Unknown;
+    };
+    let mut cursor = body.walk();
+    for member in body.named_children(&mut cursor) {
+        match member.kind() {
+            "method"
+                if member
+                    .child_by_field_name("name")
+                    .is_some_and(|n| text(n) == name) =>
+            {
+                return ruby_returns(member, source).map_or(Receiver::Unknown, Receiver::Typed);
+            }
+            "call"
+                if member
+                    .child_by_field_name("method")
+                    .is_some_and(|m| matches!(text(m), "attr_reader" | "attr_accessor")) =>
+            {
+                let Some(args) = member.child_by_field_name("arguments") else {
+                    continue;
+                };
+                let mut inner = args.walk();
+                let names_it = args
+                    .named_children(&mut inner)
+                    .any(|a| a.kind() == "simple_symbol" && text(a) == format!(":{name}"));
+                if names_it {
+                    return ruby_field(class, &format!("@{name}"), source);
+                }
+            }
+            _ => {}
+        }
+    }
+    Receiver::Unknown
+}
+
+/// What a Ruby method returns, when its body says it for sure: it ends with
+/// `Foo.new`, or with a local or a field that only `Foo.new` is assigned to,
+/// and has no `return` elsewhere.
+fn ruby_returns(method: Node, source: &[u8]) -> Option<String> {
+    let body = method.child_by_field_name("body")?;
+    let mut stack = vec![body];
+    while let Some(n) = stack.pop() {
+        if n.kind() == "return" {
+            return None;
+        }
+        if n != body && RUBY_METHODS.contains(&n.kind()) {
+            continue;
+        }
+        let mut cursor = n.walk();
+        stack.extend(n.named_children(&mut cursor));
+    }
+    let last = if body.kind() == "body_statement" {
+        last(body)?
+    } else {
+        body
+    };
+    let found = match last.kind() {
+        "call" => ruby_new(last, source),
+        "instance_variable" => {
+            let var = last.utf8_text(source).unwrap_or_default();
+            ruby_field(ancestor(method, &RUBY_CLASSES)?, var, source)
+        }
+        "identifier" => {
+            let var = last.utf8_text(source).unwrap_or_default();
+            let values = assigned(method, &RUBY_CLASSES, |left| {
+                left.kind() == "identifier" && left.utf8_text(source).ok() == Some(var)
             });
             agreed(values.into_iter().map(|v| ruby_new(v, source)))
         }
-        "call" => ruby_new(value, source),
         _ => Receiver::Unknown,
+    };
+    match found {
+        Receiver::Typed(ty) => Some(ty),
+        _ => None,
     }
 }
 
@@ -625,6 +728,7 @@ pub(crate) fn signature(lang: Lang, def: Node, source: &[u8]) -> (Option<String>
                 _ => type_name(lang, ty, source),
             }
         }
+        (Lang::Ruby, "method" | "singleton_method") => ruby_returns(def, source),
         _ => None,
     };
     let extends = (lang == Lang::CSharp && def.kind() == "method_declaration")

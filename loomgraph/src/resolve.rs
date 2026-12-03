@@ -60,6 +60,8 @@ struct DefRef {
     file: usize,
     def: usize,
     id: String,
+    /// What each overload returns and extends: overloads share one node.
+    sigs: Vec<(Option<String>, Option<String>)>,
 }
 
 pub fn resolve(sources: &[Source], manifests: &BTreeMap<String, String>) -> (Vec<Node>, Vec<Edge>) {
@@ -137,7 +139,10 @@ impl<'a> Resolver<'a> {
             let mut here = HashMap::new();
             for (di, d) in s.facts.defs.iter().enumerate() {
                 let qualified = d.qualified();
-                if here.contains_key(&qualified) {
+                let sig = (d.returns.clone(), d.extends.clone());
+                if let Some(&at) = here.get(&qualified) {
+                    let first: &mut DefRef = &mut defs[at];
+                    first.sigs.push(sig);
                     continue;
                 }
                 here.insert(qualified.clone(), defs.len());
@@ -146,6 +151,7 @@ impl<'a> Resolver<'a> {
                     file: fi,
                     def: di,
                     id: format!("{}::{qualified}", s.path),
+                    sigs: vec![sig],
                 });
             }
             local.push(here);
@@ -670,10 +676,8 @@ impl<'a> Resolver<'a> {
             Receiver::Typed(ty) => return self.typed(fi, call.from, ty, &all, imported),
             // The type is written where the method is: its file names it.
             Receiver::Result(inner) => {
-                let method = self.call(fi, inner, bindings, imported)?;
-                let ty = self.def(method).returns.as_deref()?;
-                let at = &self.defs[method];
-                return self.typed(at.file, Some(at.def), ty, &all, imported);
+                let (file, from, ty) = self.returned(fi, inner, bindings, imported)?;
+                return self.typed(file, from, &ty, &all, imported);
             }
         }
         let rust = self.sources[fi].lang == Some(Lang::Rust);
@@ -813,14 +817,52 @@ impl<'a> Resolver<'a> {
                 .iter()
                 .copied()
                 .filter(|&c| {
-                    self.def(c)
-                        .extends
-                        .as_ref()
-                        .is_some_and(|e| types.contains(e))
+                    self.defs[c]
+                        .sigs
+                        .iter()
+                        .any(|(_, e)| e.as_ref().is_some_and(|e| types.contains(e)))
                 })
                 .collect();
             (!extensions.is_empty()).then(|| self.tiers(fi, &extensions, imported))
         })?
+    }
+
+    /// The type `call` returns, with the file and definition that name it:
+    /// the return type its method declares. Overloads that return different
+    /// types are told apart by the type the call is made on, as a C#
+    /// extension method's `this` names it; else no type.
+    fn returned(
+        &self,
+        fi: usize,
+        call: &Call,
+        bindings: &[Binding],
+        imported: &BTreeSet<usize>,
+    ) -> Option<(usize, Option<usize>, String)> {
+        let method = self.call(fi, call, bindings, imported)?;
+        let at = &self.defs[method];
+        let mut returns: BTreeSet<&str> =
+            at.sigs.iter().filter_map(|(r, _)| r.as_deref()).collect();
+        if returns.len() > 1 {
+            let on = match &call.receiver {
+                Receiver::Typed(ty) => Some(ty.clone()),
+                Receiver::Result(inner) => {
+                    self.returned(fi, inner, bindings, imported).map(|r| r.2)
+                }
+                _ => None,
+            }?;
+            let on = on.rsplit("::").next().unwrap_or(&on).to_owned();
+            let lineage: BTreeSet<String> = self.lineage(&on).into_iter().flatten().collect();
+            returns = at
+                .sigs
+                .iter()
+                .filter(|(_, e)| e.as_ref().is_some_and(|e| lineage.contains(e)))
+                .filter_map(|(r, _)| r.as_deref())
+                .collect();
+        }
+        let [ty] = returns.into_iter().collect::<Vec<_>>()[..] else {
+            return None;
+        };
+        Some((at.file, Some(at.def), ty.to_owned()))
     }
 
     /// Whether the tree defines the type a receiver is declared with:
