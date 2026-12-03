@@ -157,6 +157,13 @@ fn java() {
     check("java");
 }
 
+/// A `using` imports the namespace that files declare; `IName` in a base
+/// list is an interface, another name the base class.
+#[test]
+fn csharp() {
+    check("csharp");
+}
+
 /// Each script of `package.json` and each job of a GitHub Actions workflow
 /// is a node: it runs the files it names and calls the scripts it starts.
 #[test]

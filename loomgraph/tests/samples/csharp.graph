@@ -1,0 +1,49 @@
+node module module:csharp:Serilog
+node package namespace:csharp:App.Util
+node file src/App/Core/Base.cs
+node type src/App/Core/Base.cs::Base L3
+node method src/App/Core/Base.cs::Base::Log L7
+node interface src/App/Core/Base.cs::INamed L18
+node interface src/App/Core/Base.cs::IPlugin L13
+node file src/App/Core/Runner.cs
+node type src/App/Core/Runner.cs::Runner L8
+node type src/App/Core/Runner.cs::Runner::Helper L24
+node method src/App/Core/Runner.cs::Runner::Helper::Help L26
+node method src/App/Core/Runner.cs::Runner::Name L18
+node method src/App/Core/Runner.cs::Runner::Run L10
+node method src/App/Core/Runner.cs::Runner::Start L20
+node method src/App/Core/Runner.cs::Runner::Stop L22
+node file src/App/Util/Strings.cs
+node type src/App/Util/Strings.cs::Strings L3
+node constant src/App/Util/Strings.cs::Strings::Max L5
+node method src/App/Util/Strings.cs::Strings::Trim L9
+node method src/App/Util/Strings.cs::Strings::Upper L7
+edge contains namespace:csharp:App.Util -> src/App/Util/Strings.cs
+edge contains src/App/Core/Base.cs -> src/App/Core/Base.cs::Base
+edge contains src/App/Core/Base.cs -> src/App/Core/Base.cs::INamed
+edge contains src/App/Core/Base.cs -> src/App/Core/Base.cs::IPlugin
+edge contains src/App/Core/Base.cs::Base -> src/App/Core/Base.cs::Base::Log
+edge implements src/App/Core/Base.cs::IPlugin -> src/App/Core/Base.cs::INamed
+edge contains src/App/Core/Runner.cs -> src/App/Core/Runner.cs::Runner
+edge imports src/App/Core/Runner.cs -> module:csharp:Serilog
+edge imports src/App/Core/Runner.cs -> namespace:csharp:App.Util
+edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Helper
+edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Name
+edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Run
+edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Start
+edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Stop
+edge implements src/App/Core/Runner.cs::Runner -> src/App/Core/Base.cs::IPlugin
+edge inherits src/App/Core/Runner.cs::Runner -> src/App/Core/Base.cs::Base
+edge contains src/App/Core/Runner.cs::Runner::Helper -> src/App/Core/Runner.cs::Runner::Helper::Help
+edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Base.cs::Base::Log
+edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Helper
+edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Helper::Help
+edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Start
+edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Stop
+edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Util/Strings.cs::Strings::Trim
+edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Util/Strings.cs::Strings::Upper
+edge references src/App/Core/Runner.cs::Runner::Run -> src/App/Util/Strings.cs::Strings::Max
+edge contains src/App/Util/Strings.cs -> src/App/Util/Strings.cs::Strings
+edge contains src/App/Util/Strings.cs::Strings -> src/App/Util/Strings.cs::Strings::Max
+edge contains src/App/Util/Strings.cs::Strings -> src/App/Util/Strings.cs::Strings::Trim
+edge contains src/App/Util/Strings.cs::Strings -> src/App/Util/Strings.cs::Strings::Upper

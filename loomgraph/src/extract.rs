@@ -159,6 +159,8 @@ pub struct FileFacts {
     pub reads: Vec<Call>,
     pub relations: Vec<Relation>,
     pub imports: Vec<Import>,
+    /// The namespaces the file's code is declared in: C#.
+    pub namespaces: Vec<String>,
 }
 
 /// One query match, reduced to what the rest of this module needs.
@@ -502,7 +504,7 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
             if name.starts_with('_') {
                 continue;
             }
-            if name.contains('.') || name == "scope" || name == "import" {
+            if name.contains('.') || matches!(name, "scope" | "import" | "namespace") {
                 category = Some((name, c.node));
             } else {
                 let text = c.node.utf8_text(bytes).unwrap_or_default();
@@ -708,6 +710,11 @@ fn uses(hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &[u8]) {
                     to: to.clone(),
                     line,
                 });
+            }
+            "namespace" => {
+                if let Some(name) = c.get("name") {
+                    out.namespaces.push(name.clone());
+                }
             }
             "import" | "import.mod" | "import.run" => {
                 let Some(path) = c.get("path") else { continue };

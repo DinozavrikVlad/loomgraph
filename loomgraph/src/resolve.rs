@@ -30,6 +30,8 @@ enum Target {
     File(String),
     /// A Go package: the directory, with a trailing `/`.
     Package(String),
+    /// A C# namespace that files in the tree declare: `namespace:csharp:App.Util`.
+    Namespace(String),
     /// Outside the tree: `module:<lang>:<name>`.
     External(String),
     /// Not found, or outside the tree and not worth a node: a standard
@@ -78,6 +80,8 @@ struct Resolver<'a> {
     go_modules: Vec<(String, String)>,
     /// What each type name inherits from, by name, across the tree.
     parents: HashMap<&'a str, Vec<&'a str>>,
+    /// The files that declare each C# namespace.
+    namespaces: BTreeMap<String, Vec<usize>>,
     /// Dart packages by name: the directory of their `pubspec.yaml`.
     dart_packages: BTreeMap<String, String>,
     /// What each file's imports bind, by file.
@@ -146,6 +150,12 @@ impl<'a> Resolver<'a> {
         let mut go_modules = vec![];
         let mut dart_packages = BTreeMap::new();
         let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
+        let mut namespaces: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (fi, s) in sources.iter().enumerate() {
+            for n in &s.facts.namespaces {
+                namespaces.entry(n.clone()).or_default().push(fi);
+            }
+        }
         for r in sources.iter().flat_map(|s| &s.facts.relations) {
             if r.kind == RelationKind::Inherits {
                 parents
@@ -184,6 +194,7 @@ impl<'a> Resolver<'a> {
             rust_crates,
             go_modules,
             dart_packages,
+            namespaces,
             parents,
             bindings: vec![],
         }
@@ -264,6 +275,7 @@ impl<'a> Resolver<'a> {
     /// from outside that something imports.
     fn imports(&self, bindings: &[Vec<Binding>], nodes: &mut Vec<Node>, edges: &mut Vec<Edge>) {
         let mut packages = BTreeSet::new();
+        let mut namespaces = BTreeSet::new();
         let mut external = BTreeSet::new();
         for (fi, s) in self.sources.iter().enumerate() {
             let mut seen = BTreeSet::new();
@@ -273,6 +285,10 @@ impl<'a> Resolver<'a> {
                     Target::Package(p) => {
                         packages.insert(p.clone());
                         p.clone()
+                    }
+                    Target::Namespace(n) => {
+                        namespaces.insert(n.clone());
+                        n.clone()
                     }
                     Target::External(m) => {
                         external.insert(m.clone());
@@ -323,6 +339,25 @@ impl<'a> Resolver<'a> {
                         line: 0,
                     });
                 }
+            }
+        }
+        for id in &namespaces {
+            let name = id.splitn(3, ':').nth(2).unwrap_or(id);
+            nodes.push(Node {
+                id: id.clone(),
+                label: name.to_owned(),
+                kind: "package".to_owned(),
+                file: String::new(),
+                line: 0,
+            });
+            for &f in self.namespaces.get(name).into_iter().flatten() {
+                edges.push(Edge {
+                    source: id.clone(),
+                    target: self.sources[f].path.clone(),
+                    relation: "contains".to_owned(),
+                    file: String::new(),
+                    line: 0,
+                });
             }
         }
         for m in &external {
@@ -587,6 +622,10 @@ impl<'a> Resolver<'a> {
                 .get(p.trim_end_matches('/'))
                 .cloned()
                 .unwrap_or_default(),
+            Target::Namespace(id) => {
+                let name = id.splitn(3, ':').nth(2).unwrap_or(id);
+                self.namespaces.get(name).cloned().unwrap_or_default()
+            }
             Target::External(_) | Target::Nowhere => vec![],
         }
     }
@@ -841,6 +880,7 @@ impl<'a> Resolver<'a> {
             }
             Some(Lang::Kotlin) => vec![self.kotlin_import(i)],
             Some(Lang::Java) => vec![self.java_import(i)],
+            Some(Lang::CSharp) => vec![self.csharp_import(i)],
             Some(Lang::Nix) => vec![self.nix_import(&s.path, i)],
             Some(Lang::Swift) => vec![Binding {
                 target: Target::External(format!("module:swift:{}", i.path)),
@@ -1047,6 +1087,44 @@ impl<'a> Resolver<'a> {
         Binding {
             alias: i.item.as_ref().and(i.alias.clone()),
             item: i.item.clone(),
+            target,
+            ..Binding::default()
+        }
+    }
+
+    // C#
+
+    /// `using App.Util;`: the namespace, when files in the tree declare it;
+    /// `using static App.Util.Strings;`: the one C# file that defines the
+    /// type at its top. `System` and `Microsoft` give no edge; another
+    /// namespace from outside is a module.
+    fn csharp_import(&self, i: &Import) -> Binding {
+        let spec = i.path.as_str();
+        let name = spec.rsplit('.').next().unwrap_or(spec);
+        let types: Vec<String> = self
+            .by_name
+            .get(name)
+            .into_iter()
+            .flatten()
+            .filter(|&&c| {
+                self.sources[self.defs[c].file].lang == Some(Lang::CSharp)
+                    && self.def(c).kind.is_type()
+                    && self.def(c).owners.is_empty()
+            })
+            .map(|&c| self.sources[self.defs[c].file].path.clone())
+            .collect();
+        let first = spec.split('.').next().unwrap_or(spec);
+        let target = if self.namespaces.contains_key(spec) {
+            Target::Namespace(format!("namespace:csharp:{spec}"))
+        } else if let [one] = types.as_slice() {
+            Target::File(one.clone())
+        } else if matches!(first, "System" | "Microsoft") {
+            Target::Nowhere
+        } else {
+            Target::External(format!("module:csharp:{first}"))
+        };
+        Binding {
+            alias: i.alias.clone(),
             target,
             ..Binding::default()
         }

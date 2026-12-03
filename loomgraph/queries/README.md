@@ -13,6 +13,7 @@ The program reads only these capture names:
 | `@reference.read` | a name | A read of the constant `@name`, qualified by `@owner` or `@qualifier`. A bare name links only to a constant the file imports by name or, except in Go, to one in the file; in Rust also to one in what the file imports whole. In SQL it reads a table or a view, found like a call. A CSS class or custom property (`.card`, `--gap`) is found like a call too; a class named in markup or a script comes as `@name` with `@owner` saying where (`class`, `classList`, `querySelector`) |
 | `@relation.implements`, `@relation.inherits` | a declaration | `@owner` implements or extends `@name` |
 | `@import` | an import | Imports `@path`. `@alias` alone binds a name to the imported module itself; with `@item`, the alias names the item `@item` taken from it |
+| `@namespace` | a declaration | The file's code is in the namespace `@name` (C#): a `using` of it imports the files that declare it |
 | `@import.mod` | a declaration | A Rust `mod name;` or a Dart `part` that pulls in another file |
 | `@import.run` | a command | A shell script that runs the script at `@path`, or a Nix path to a script: a `runs` edge, and none of its functions become callable |
 
