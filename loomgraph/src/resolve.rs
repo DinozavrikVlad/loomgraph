@@ -776,8 +776,40 @@ impl<'a> Resolver<'a> {
                 };
                 return one(&found);
             }
+            if call.owner.is_none()
+                && let Through::Module(found) = self.bare(fi, &fits, imported)
+            {
+                return found;
+            }
         }
         self.tiers(fi, &fits, imported)
+    }
+
+    /// A bare name is the file's own, an import's or, in Go, its package's:
+    /// never a name defined elsewhere in the tree. `Other` for a language
+    /// that looks further.
+    fn bare(&self, fi: usize, fits: &[usize], imported: &BTreeSet<usize>) -> Through {
+        let Some(lang) = self.sources[fi]
+            .lang
+            .filter(|l| matches!(l, Lang::Go | Lang::Python | Lang::TypeScript | Lang::Tsx))
+        else {
+            return Through::Other;
+        };
+        let dir = dir_of(&self.sources[fi].path);
+        let seen: Vec<usize> = fits
+            .iter()
+            .copied()
+            .filter(|&c| {
+                let file = self.defs[c].file;
+                file == fi
+                    || if lang == Lang::Go {
+                        dir_of(&self.sources[file].path) == dir
+                    } else {
+                        imported.contains(&file)
+                    }
+            })
+            .collect();
+        Through::Module(self.tiers(fi, &seen, imported))
     }
 
     /// A call whose qualifier is written out: an import alias, a type, or
