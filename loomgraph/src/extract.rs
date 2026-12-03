@@ -108,6 +108,9 @@ pub struct Call {
     pub member: bool,
     /// What the receiver is known to be, where the language declares it.
     pub receiver: Receiver,
+    /// A Rust macro invocation, `name!(…)`: only a macro fits, and only a
+    /// macro is called this way.
+    pub macro_call: bool,
     /// The innermost definition the call sits in, as an index into `defs`;
     /// `None` at the top level of the file.
     pub from: Option<usize>,
@@ -222,6 +225,7 @@ pub fn extract(lang: Lang, source: &str) -> FileFacts {
             qualifier: None,
             member: false,
             receiver: Receiver::Unchecked,
+            macro_call: false,
             from: None,
             nesting: 0,
             line: t.line,
@@ -233,6 +237,7 @@ pub fn extract(lang: Lang, source: &str) -> FileFacts {
             qualifier: None,
             member: false,
             receiver: Receiver::Unchecked,
+            macro_call: false,
             from: None,
             nesting: 0,
             line: t.line,
@@ -329,6 +334,7 @@ fn command_uses(command: &str, from: Option<usize>, line: u32, facts: &mut FileF
                 qualifier: None,
                 member: false,
                 receiver: Receiver::Unchecked,
+                macro_call: false,
                 from,
                 nesting: 0,
                 line,
@@ -748,6 +754,7 @@ fn uses(lang: Lang, hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &
                     qualifier,
                     member: c.contains_key("receiver"),
                     receiver: crate::receiver::of(lang, hit.node, source),
+                    macro_call: hit.node.kind() == "macro_invocation",
                     from,
                     nesting: nesting(spans, &out.defs, start, end),
                     line,

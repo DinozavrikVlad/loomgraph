@@ -10,6 +10,15 @@ use crate::lang::Lang;
 
 /// What the call at `call` is made on.
 pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
+    // `f(x)` where `f` is a local closure or a parameter: no definition fits.
+    if lang == Lang::Rust
+        && call.kind() == "call_expression"
+        && let Some(f) = call.child_by_field_name("function")
+        && f.kind() == "identifier"
+        && rust_local(f, f.utf8_text(source).unwrap_or_default(), source)
+    {
+        return Receiver::Unknown;
+    }
     let value = match lang {
         Lang::Java if call.kind() == "method_invocation" => call.child_by_field_name("object"),
         Lang::CSharp if call.kind() == "invocation_expression" => call
@@ -593,6 +602,43 @@ fn rust_variable(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
         scope = s.parent();
     }
     Receiver::Unknown
+}
+
+/// Whether `name` read at `at` is a local of the function around it: a
+/// `let` before it, a parameter, a closure parameter or a pattern binding.
+fn rust_local(at: Node, name: &str, source: &[u8]) -> bool {
+    let mentions = |pattern: Option<Node>| {
+        pattern.is_some_and(|p| {
+            p.utf8_text(source)
+                .unwrap_or_default()
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .any(|w| w == name)
+        })
+    };
+    let mut scope = at.parent();
+    while let Some(s) = scope {
+        let found = match s.kind() {
+            "block" => {
+                let mut cursor = s.walk();
+                s.named_children(&mut cursor).any(|c| {
+                    c.kind() == "let_declaration"
+                        && c.end_byte() <= at.start_byte()
+                        && mentions(c.child_by_field_name("pattern"))
+                })
+            }
+            "function_item" => return mentions(s.child_by_field_name("parameters")),
+            "closure_expression" => mentions(s.child_by_field_name("parameters")),
+            "for_expression" | "match_arm" | "let_condition" => {
+                mentions(s.child_by_field_name("pattern"))
+            }
+            _ => false,
+        };
+        if found {
+            return true;
+        }
+        scope = s.parent();
+    }
+    false
 }
 
 /// The declared type of field `name` of the type whose `impl` holds `at`,

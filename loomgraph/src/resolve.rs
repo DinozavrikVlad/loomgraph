@@ -690,6 +690,11 @@ impl<'a> Resolver<'a> {
             .flatten()
             .copied()
             .filter(|&c| self.def(c).kind.callable() && self.reaches(fi, c))
+            // A Rust macro and a function share no calls: `write!` is not `write()`.
+            .filter(|&c| {
+                self.sources[fi].lang != Some(Lang::Rust)
+                    || call.macro_call == (self.def(c).kind == DefKind::Macro)
+            })
             .collect();
         match &call.receiver {
             Receiver::Unchecked => {}
