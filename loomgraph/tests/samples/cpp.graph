@@ -4,7 +4,7 @@ node module include/net/socket.h::net L4
 node type include/net/socket.h::net::Socket L5
 node method include/net/socket.h::net::Socket::close L8
 node file src/log.c
-node type src/log.c::LogConfig L13
+node type src/log.c::LogConfig L15
 node function src/log.c::bump L11
 node function src/log.c::log_line L6
 node file src/log.h

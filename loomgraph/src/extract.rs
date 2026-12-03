@@ -215,6 +215,9 @@ struct Hit<'t> {
     node: Node<'t>,
     pattern: usize,
     captures: BTreeMap<String, String>,
+    /// Where the `@name` capture starts, 1-based: the line a compiler
+    /// names for a definition, past its annotations and attributes.
+    name_line: Option<u32>,
 }
 
 /// Parses `source` as `lang`. A file the grammar can't fully parse still
@@ -551,10 +554,14 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
     while let Some(m) = matches.next() {
         let mut category = None;
         let mut captures = BTreeMap::new();
+        let mut name_line = None;
         for c in m.captures() {
             let name = names[c.index as usize];
             if name.starts_with('_') {
                 continue;
+            }
+            if name == "name" {
+                name_line = Some(line_of(c.node));
             }
             if name.contains('.') || matches!(name, "scope" | "import" | "namespace") {
                 category = Some((name, c.node));
@@ -569,6 +576,7 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
                 node,
                 pattern: m.pattern_index,
                 captures,
+                name_line,
             });
         }
     }
@@ -707,7 +715,10 @@ fn definitions(lang: Lang, hits: &[Hit], out: &mut FileFacts, source: &[u8]) -> 
             name: name.clone(),
             kind,
             owners,
-            line: line_of(hit.node),
+            line: hit
+                .name_line
+                .filter(|&l| l >= line_of(hit.node))
+                .unwrap_or_else(|| line_of(hit.node)),
             returns,
             extends,
         });

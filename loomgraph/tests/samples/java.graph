@@ -17,8 +17,8 @@ node method src/main/java/com/example/app/Runner.java::Runner::chain L40
 node method src/main/java/com/example/app/Runner.java::Runner::fromCall L44
 node method src/main/java/com/example/app/Runner.java::Runner::halt L55
 node method src/main/java/com/example/app/Runner.java::Runner::make L49
-node method src/main/java/com/example/app/Runner.java::Runner::name L22
-node method src/main/java/com/example/app/Runner.java::Runner::run L14
+node method src/main/java/com/example/app/Runner.java::Runner::name L23
+node method src/main/java/com/example/app/Runner.java::Runner::run L15
 node method src/main/java/com/example/app/Runner.java::Runner::start L27
 node method src/main/java/com/example/app/Runner.java::Runner::stop L60
 node file src/main/java/com/example/app/util/Strings.java

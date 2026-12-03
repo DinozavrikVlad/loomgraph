@@ -1,6 +1,6 @@
 node file app/lib/main.dart
 node type app/lib/main.dart::App L13
-node method app/lib/main.dart::App::build L16
+node method app/lib/main.dart::App::build L17
 node function app/lib/main.dart::helper L22
 node function app/lib/main.dart::main L6
 node file app/lib/models/user.dart
@@ -10,7 +10,7 @@ node type app/lib/models/user.dart::Greets L5
 node method app/lib/models/user.dart::Greets::greet L6
 node type app/lib/models/user.dart::Named L1
 node type app/lib/models/user.dart::User L13
-node method app/lib/models/user.dart::User::label L17
+node method app/lib/models/user.dart::User::label L18
 node method app/lib/models/user.dart::User::save L20
 node constant app/lib/models/user.dart::maxUsers L26
 node file app/lib/src/util.dart
