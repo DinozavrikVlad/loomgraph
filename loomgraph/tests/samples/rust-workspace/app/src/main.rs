@@ -49,6 +49,13 @@ fn untyped(words: &[String]) {
     }
     helper();
     from_str::<u32>("1").ok();
+    let mut out = String::new();
+    {
+        use std::fmt::Write as _;
+        let _ = write!(out, "x");
+    }
+    let shout = |n: u32| n;
+    shout(1);
 }
 
 fn helper() {}

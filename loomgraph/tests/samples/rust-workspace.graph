@@ -3,20 +3,25 @@ node file app/Cargo.toml
 node file app/src/main.rs
 node type app/src/main.rs::App L7
 node method app/src/main.rs::App::tick L12
-node method app/src/main.rs::State::go L57
+node method app/src/main.rs::State::go L64
 node function app/src/main.rs::by_parameter L39
 node function app/src/main.rs::chain L31
-node function app/src/main.rs::helper L54
+node function app/src/main.rs::helper L61
 node function app/src/main.rs::main L17
 node function app/src/main.rs::make L35
 node function app/src/main.rs::untyped L44
 node file app/src/state.rs
-node type app/src/state.rs::State L3
+node type app/src/state.rs::State L5
+node function app/src/state.rs::write L3
 node file app/tests/common/mod.rs
 node function app/tests/common/mod.rs::make L3
 node function app/tests/common/mod.rs::setup L1
 node file app/tests/flow.rs
 node function app/tests/flow.rs::runs L6
+node file app/tests/suite.rs
+node function app/tests/suite.rs::all L6
+node file app/tests/suite/part.rs
+node function app/tests/suite/part.rs::piece L3
 node file core/Cargo.toml
 node file core/src/lib.rs
 node type core/src/lib.rs::Counter L5
@@ -50,14 +55,18 @@ edge imports app/src/main.rs -> core/src/lib.rs
 edge imports app/src/main.rs -> module:rust:serde_json
 edge contains app/src/main.rs::App -> app/src/main.rs::App::tick
 edge calls app/src/main.rs::App::tick -> core/src/lib.rs::Counter::bump
+edge calls app/src/main.rs::State::go -> core/src/lib.rs::Counter::bump
 edge calls app/src/main.rs::by_parameter -> core/src/lib.rs::Counter::bump
+edge calls app/src/main.rs::chain -> core/src/lib.rs::Counter::bump
 edge calls app/src/main.rs::main -> app/src/main.rs::make
 edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::bump
 edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::new
 edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::open
+edge calls app/src/main.rs::main -> core/src/util.rs::shout
 edge calls app/src/main.rs::make -> core/src/lib.rs::Counter::new
 edge calls app/src/main.rs::untyped -> app/src/main.rs::helper
 edge contains app/src/state.rs -> app/src/state.rs::State
+edge contains app/src/state.rs -> app/src/state.rs::write
 edge imports app/src/state.rs -> core/src/lib.rs
 edge contains app/src/state.rs::State -> app/src/main.rs::State::go
 edge contains app/tests/common/mod.rs -> app/tests/common/mod.rs::make
@@ -66,6 +75,9 @@ edge contains app/tests/flow.rs -> app/tests/common/mod.rs
 edge contains app/tests/flow.rs -> app/tests/flow.rs::runs
 edge calls app/tests/flow.rs::runs -> app/tests/common/mod.rs::make
 edge calls app/tests/flow.rs::runs -> app/tests/common/mod.rs::setup
+edge contains app/tests/suite.rs -> app/tests/common/mod.rs
+edge contains app/tests/suite.rs -> app/tests/suite.rs::all
+edge contains app/tests/suite/part.rs -> app/tests/suite/part.rs::piece
 edge contains core/src/lib.rs -> core/src/lib.rs::Counter
 edge contains core/src/lib.rs -> core/src/lib.rs::Words
 edge contains core/src/lib.rs -> core/src/lib.rs::helper
@@ -82,6 +94,8 @@ edge contains other/src/lib.rs -> other/src/lib.rs::from_str
 edge contains other/src/lib.rs -> other/src/lib.rs::helper
 edge contains other/src/lib.rs::Cursor -> other/src/lib.rs::Cursor::join
 edge contains other/src/lib.rs::Cursor -> other/src/lib.rs::Cursor::next
-edge calls app/src/main.rs::main -> core/src/util.rs::shout
-edge calls app/src/main.rs::chain -> core/src/lib.rs::Counter::bump
-edge calls app/src/main.rs::State::go -> core/src/lib.rs::Counter::bump
+edge contains app/tests/suite.rs -> app/tests/suite/part.rs
+edge calls app/tests/suite.rs::all -> app/tests/suite/part.rs::piece
+edge calls app/tests/suite/part.rs::piece -> app/tests/common/mod.rs::setup
+edge calls app/tests/suite/part.rs::piece -> app/tests/common/mod.rs::make
+edge imports app/tests/suite/part.rs -> app/tests/common/mod.rs
