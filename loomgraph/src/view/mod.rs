@@ -429,7 +429,9 @@ mod tests {
             let start = SCRIPT
                 .find(&format!("function {name}("))
                 .unwrap_or_else(|| panic!("no {name}"));
-            let end = SCRIPT[start..].find("\n  }\n").map_or(SCRIPT.len(), |e| start + e);
+            let end = SCRIPT[start..]
+                .find("\n  }\n")
+                .map_or(SCRIPT.len(), |e| start + e);
             &SCRIPT[start..end]
         };
         assert!(body("fitTarget").contains("freeBox(false)"));
