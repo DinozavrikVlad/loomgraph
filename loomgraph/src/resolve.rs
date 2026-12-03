@@ -759,7 +759,8 @@ impl<'a> Resolver<'a> {
                     return None;
                 }
                 let Some(item) = &b.item else { continue };
-                let found: Vec<usize> = if rust {
+                let reexports = rust || self.sources[fi].lang == Some(Lang::Python);
+                let found: Vec<usize> = if reexports {
                     self.reexported(&files, item, 3)
                         .into_iter()
                         .filter(|&c| self.def(c).kind.callable())
@@ -828,12 +829,20 @@ impl<'a> Resolver<'a> {
             .find(|b| b.item.is_none() && b.alias.as_deref() == Some(owner))
         {
             let files = self.target_files(&b.target);
-            let found: Vec<usize> = all
+            let mut found: Vec<usize> = all
                 .iter()
                 .copied()
                 .filter(|&c| files.contains(&self.defs[c].file))
                 .filter(|&c| self.def(c).owners.is_empty())
                 .collect();
+            // `click.echo()`: a package's `__init__.py` imports it.
+            if found.is_empty() && self.sources[fi].lang == Some(Lang::Python) {
+                found = self
+                    .reexported(&files, &call.name, 3)
+                    .into_iter()
+                    .filter(|&c| self.def(c).kind.callable())
+                    .collect();
+            }
             return Through::Module(one(&found));
         }
         let of_type: Vec<usize> = all
@@ -897,10 +906,12 @@ impl<'a> Resolver<'a> {
         })?
     }
 
-    /// The top-level definitions named `name` in Rust modules `files`, or
-    /// where they re-export it from: `pub use roles::*` or `pub use roles::f`
-    /// in a crate's `lib.rs`. Compiling code imports only what a module
-    /// defines or re-exports, so any `use` found on the way is a `pub use`.
+    /// The top-level definitions named `name` in Rust or Python modules
+    /// `files`, or where they re-export it from: `pub use roles::*` or
+    /// `pub use roles::f` in a crate's `lib.rs`, `from .utils import echo`
+    /// in a package's `__init__.py`. Compiling code imports only what a
+    /// module defines or re-exports, so any `use` found on the way is a
+    /// `pub use`.
     fn reexported(&self, files: &[usize], name: &str, depth: u8) -> Vec<usize> {
         let found: Vec<usize> = self
             .by_name
@@ -1930,10 +1941,14 @@ impl<'a> Resolver<'a> {
             return self.python_module(&base, dotted);
         }
         // An absolute import is looked up from each folder above the file:
-        // the tree may hold several projects, or keep its code under `src`.
+        // the tree may hold several projects, or keep its code under `src`,
+        // which its tests beside it import once it is installed.
         let mut base = dir_of(path).to_owned();
         loop {
-            if let Some(f) = self.python_module(&base, dotted) {
+            if let Some(f) = self
+                .python_module(&base, dotted)
+                .or_else(|| self.python_module(&join(&base, "src"), dotted))
+            {
                 return Some(f);
             }
             if base.is_empty() {
