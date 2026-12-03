@@ -746,13 +746,21 @@ impl<'a> Resolver<'a> {
                     return None;
                 }
                 let Some(item) = &b.item else { continue };
-                let found: Vec<usize> = self
-                    .by_name
-                    .get(item.as_str())?
-                    .iter()
-                    .copied()
-                    .filter(|&c| files.contains(&self.defs[c].file) && self.def(c).kind.callable())
-                    .collect();
+                let found: Vec<usize> = if rust {
+                    self.reexported(&files, item, 3)
+                        .into_iter()
+                        .filter(|&c| self.def(c).kind.callable())
+                        .collect()
+                } else {
+                    self.by_name
+                        .get(item.as_str())?
+                        .iter()
+                        .copied()
+                        .filter(|&c| {
+                            files.contains(&self.defs[c].file) && self.def(c).kind.callable()
+                        })
+                        .collect()
+                };
                 return one(&found);
             }
         }
@@ -842,6 +850,37 @@ impl<'a> Resolver<'a> {
                 .collect();
             (!extensions.is_empty()).then(|| self.tiers(fi, &extensions, imported))
         })?
+    }
+
+    /// The top-level definitions named `name` in Rust modules `files`, or
+    /// where they re-export it from: `pub use roles::*` or `pub use roles::f`
+    /// in a crate's `lib.rs`. Compiling code imports only what a module
+    /// defines or re-exports, so any `use` found on the way is a `pub use`.
+    fn reexported(&self, files: &[usize], name: &str, depth: u8) -> Vec<usize> {
+        let found: Vec<usize> = self
+            .by_name
+            .get(name)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|&c| files.contains(&self.defs[c].file) && self.def(c).owners.is_empty())
+            .collect();
+        if !found.is_empty() || depth == 0 {
+            return found;
+        }
+        let mut out = BTreeSet::new();
+        for b in files.iter().flat_map(|&f| &self.bindings[f]) {
+            let next = match (&b.alias, &b.item) {
+                (None, None) => name,
+                (Some(alias), item) if alias == name => item.as_deref().unwrap_or(name),
+                _ => continue,
+            };
+            let to = self.target_files(&b.target);
+            if !to.is_empty() && to != files {
+                out.extend(self.reexported(&to, next, depth - 1));
+            }
+        }
+        out.into_iter().collect()
     }
 
     /// The type `call` returns, with the file and definition that name it:
