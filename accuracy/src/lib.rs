@@ -283,9 +283,15 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Sco
             if occ.symbol_roles & DEFINITION != 0 {
                 continue;
             }
-            let (Some(callee), Some((start, (end_line, end)))) =
-                (function.get(occ.symbol.as_str()), place(occ))
-            else {
+            // `Foo()` in Python: scip-python names the class, the graph
+            // its `__init__`, as a call of the constructor.
+            let callee = function.get(occ.symbol.as_str()).or_else(|| {
+                occ.symbol
+                    .ends_with('#')
+                    .then(|| function.get(format!("{}__init__().", occ.symbol).as_str()))
+                    .flatten()
+            });
+            let (Some(callee), Some((start, (end_line, end)))) = (callee, place(occ)) else {
                 continue;
             };
             if text.is_none() {
