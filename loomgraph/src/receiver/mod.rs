@@ -17,11 +17,17 @@ pub(crate) use go::fields as go_fields;
 
 /// What the call at `call` is made on.
 pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
-    // `f(x)` where `f` is a local closure or a parameter: no definition fits.
+    // `f(x)` where `f` is a local closure or a parameter: no definition
+    // fits. In a macro's tokens, `format!("{}", f(x))`, the call is `f`.
+    let bare = match call.kind() {
+        "call_expression" => call
+            .child_by_field_name("function")
+            .filter(|f| f.kind() == "identifier"),
+        "identifier" if call.parent().is_some_and(|p| p.kind() == "token_tree") => Some(call),
+        _ => None,
+    };
     if lang == Lang::Rust
-        && call.kind() == "call_expression"
-        && let Some(f) = call.child_by_field_name("function")
-        && f.kind() == "identifier"
+        && let Some(f) = bare
         && rust_local(f, f.utf8_text(source).unwrap_or_default(), source)
     {
         return Receiver::Unknown;
