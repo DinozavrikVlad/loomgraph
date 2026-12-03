@@ -93,16 +93,24 @@ reads, and a few it doesn't, such as Nix. A language is a tree-sitter grammar an
 
 The calls in the graph are checked against a compiler's. A
 [SCIP](https://github.com/scip-code/scip) index, such as `rust-analyzer scip`
-writes, lists every call as the compiler resolved it, and `accuracy/`
-compares the two:
+or `scip-typescript` writes, lists every call as the compiler resolved it,
+and `accuracy/` compares the two on open projects pinned to a commit:
 
 | Project | Language | Precision | Recall |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 99.8% | 93.7% |
+| loomgraph | Rust | 99.6% | 94.6% |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 98.5% | 78.2% |
+| [cobra](https://github.com/spf13/cobra) | Go | 89.5% | 98.7% |
+| [ky](https://github.com/sindresorhus/ky) | TypeScript | 100.0% | 35.5% |
+| [click](https://github.com/pallets/click) | Python | 36.1% | 82.8% |
 
 Precision is the share of the graph's calls the compiler confirms, recall
-the share of the compiler's calls the graph finds. CI keeps both at or above
-the floors in `accuracy/projects.toml`; `cargo run --release -p accuracy --
+the share of the compiler's calls the graph finds. A call is a name
+followed by `(`: a function passed as a value is not counted. In Go and
+Python most wrong calls are methods called on a value whose type the graph
+does not read yet, so they land on the one method of that name in the tree;
+in TypeScript, calls of private `#methods` are missed. CI keeps every
+project at or above the floors in `accuracy/projects.toml`; `cargo run --release -p accuracy --
 run` measures them.
 
 ## Credits

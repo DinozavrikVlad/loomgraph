@@ -9,7 +9,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use loomgraph::graph::Graph;
 use protobuf::Message;
-use scip::types::Index;
+use std::path::Path;
+
+use scip::types::occurrence::{Typed_enclosing_range, Typed_range};
+use scip::types::{Index, MultiLineRange, Occurrence, PositionEncoding, SingleLineRange};
 
 /// `SymbolRole.Definition` in the SCIP schema.
 const DEFINITION: i32 = 1;
@@ -83,6 +86,38 @@ fn span(range: &[i32]) -> Option<Span> {
     }
 }
 
+/// A typed SCIP range, which newer indexers write instead of numbers.
+fn typed(single: Option<&SingleLineRange>, multi: Option<&MultiLineRange>) -> Option<Span> {
+    single
+        .map(|r| ((r.line, r.start_character), (r.line, r.end_character)))
+        .or_else(|| {
+            multi.map(|r| {
+                (
+                    (r.start_line, r.start_character),
+                    (r.end_line, r.end_character),
+                )
+            })
+        })
+}
+
+/// Where an occurrence is, in either form of range.
+fn place(occ: &Occurrence) -> Option<Span> {
+    span(&occ.range).or_else(|| match &occ.typed_range {
+        Some(Typed_range::SingleLineRange(r)) => typed(Some(r), None),
+        Some(Typed_range::MultiLineRange(r)) => typed(None, Some(r)),
+        _ => None,
+    })
+}
+
+/// The body around a definition, in either form of range.
+fn body(occ: &Occurrence) -> Option<Span> {
+    span(&occ.enclosing_range).or_else(|| match &occ.typed_enclosing_range {
+        Some(Typed_enclosing_range::SingleLineEnclosingRange(r)) => typed(Some(r), None),
+        Some(Typed_enclosing_range::MultiLineEnclosingRange(r)) => typed(None, Some(r)),
+        _ => None,
+    })
+}
+
 /// A function or a method: the SCIP descriptor of a method ends in `(…).`.
 fn is_function(symbol: &str) -> bool {
     symbol.ends_with(").") && !symbol.starts_with("local ")
@@ -132,7 +167,7 @@ fn functions<'i>(
         for occ in &doc.occurrences {
             if occ.symbol_roles & DEFINITION != 0
                 && is_function(&occ.symbol)
-                && let Some(((line, _), _)) = span(&occ.range)
+                && let Some(((line, _), _)) = place(occ)
             {
                 let file = format!("{prefix}{}", doc.relative_path);
                 function.insert(occ.symbol.as_str(), (file.clone(), line));
@@ -149,10 +184,66 @@ fn functions<'i>(
     (function, ambiguous)
 }
 
+/// The byte in `line` a SCIP column points at, in the document's encoding.
+fn byte_at(line: &str, column: usize, encoding: PositionEncoding) -> Option<usize> {
+    let units = |c: char| match encoding {
+        PositionEncoding::UTF16CodeUnitOffsetFromLineStart => c.len_utf16(),
+        PositionEncoding::UTF32CodeUnitOffsetFromLineStart => 1,
+        _ => c.len_utf8(),
+    };
+    let mut seen = 0;
+    for (byte, c) in line.char_indices() {
+        if seen >= column {
+            return Some(byte);
+        }
+        seen += units(c);
+    }
+    (seen >= column).then_some(line.len())
+}
+
+/// Text that opens with a bracket pair, without it: `::<T>`, `<T>`, `[T]`.
+fn past_generics(text: &str) -> &str {
+    let text = text
+        .strip_prefix("::")
+        .filter(|t| t.starts_with('<'))
+        .unwrap_or(text);
+    let (open, close) = match text.chars().next() {
+        Some('<') => ('<', '>'),
+        Some('[') => ('[', ']'),
+        _ => return text,
+    };
+    let mut depth = 0;
+    for (at, c) in text.char_indices() {
+        if c == open {
+            depth += 1;
+        } else if c == close {
+            depth -= 1;
+            if depth == 0 {
+                return &text[at + 1..];
+            }
+        }
+    }
+    text
+}
+
+/// A reference that ends at `column` is a call: `(` follows the name, with
+/// type arguments between them or none. A function passed as a value
+/// (`map_err(fail)`, `invoke(cli)`) is a reference the index lists and no
+/// call.
+fn is_call(line: &str, column: usize, encoding: PositionEncoding) -> bool {
+    byte_at(line, column, encoding).is_some_and(|at| {
+        past_generics(line[at..].trim_start())
+            .trim_start()
+            .starts_with('(')
+    })
+}
+
 /// Compares the graph with the index. `prefix` is the folder of the index's
-/// root inside the graph's root, empty when both are the same folder.
+/// root inside the graph's root, empty when both are the same folder;
+/// `source` is the index's root on disk, read to tell a call from another
+/// reference when the index does not carry the text.
 #[must_use]
-pub fn compare(index: &Index, graph: &Graph, prefix: &str) -> Score {
+pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Score {
     let nodes = Nodes::new(graph);
     let (function, ambiguous) = functions(index, &nodes, prefix);
     let mut score = Score {
@@ -162,14 +253,25 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str) -> Score {
     let mut owner: HashMap<&str, (String, i32)> = HashMap::new();
     for doc in &index.documents {
         let file = format!("{prefix}{}", doc.relative_path);
+        let text = if doc.text.is_empty() {
+            std::fs::read_to_string(source.join(&doc.relative_path)).ok()
+        } else {
+            Some(doc.text.clone())
+        };
+        let lines: Vec<&str> = text
+            .as_deref()
+            .map_or_else(Vec::new, |t| t.lines().collect());
+        let encoding = doc
+            .position_encoding
+            .enum_value_or(PositionEncoding::UnspecifiedPositionEncoding);
         // The definitions here that span a body: a function, or a static or
         // a constant whose value may call one.
         let mut bodies: Vec<(Span, &str)> = Vec::new();
         for occ in &doc.occurrences {
             if occ.symbol_roles & DEFINITION != 0
                 && is_term(&occ.symbol)
-                && let Some(body) = span(&occ.enclosing_range)
-                && let Some(((line, _), _)) = span(&occ.range)
+                && let Some(body) = body(occ)
+                && let Some(((line, _), _)) = place(occ)
             {
                 bodies.push((body, &occ.symbol));
                 owner
@@ -181,11 +283,22 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str) -> Score {
             if occ.symbol_roles & DEFINITION != 0 {
                 continue;
             }
-            let (Some(callee), Some((start, _))) =
-                (function.get(occ.symbol.as_str()), span(&occ.range))
+            let (Some(callee), Some((start, (end_line, end)))) =
+                (function.get(occ.symbol.as_str()), place(occ))
             else {
                 continue;
             };
+            if text.is_none() {
+                *score.unmapped.entry("unread file").or_default() += 1;
+            } else if !usize::try_from(end_line)
+                .ok()
+                .and_then(|row| lines.get(row))
+                .zip(usize::try_from(end).ok())
+                .is_some_and(|(line, column)| is_call(line, column, encoding))
+            {
+                *score.unmapped.entry("not a call").or_default() += 1;
+                continue;
+            }
             // The innermost body around the reference starts last.
             let Some((_, holder)) = bodies
                 .iter()
@@ -220,18 +333,42 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str) -> Score {
         .filter_map(|(file, line)| nodes.at(file, *line))
         .filter(|id| !ambiguous.contains(id))
         .collect();
-    score.ours = graph_pairs(index, graph, prefix, &callees, &ambiguous);
+    let holders: HashSet<String> = owner
+        .values()
+        .filter_map(|(file, line)| nodes.at(file, *line))
+        .collect();
+    score.ours = graph_pairs(index, graph, prefix, &callees, &holders, &ambiguous);
     score
 }
 
 /// The graph's `calls` from a file the index covers to a function it knows.
+/// A call from a function the index keeps local (a closure in a constant, a
+/// nested function) counts from the nearest definition around it that the
+/// index names, as the index counts it.
 fn graph_pairs(
     index: &Index,
     graph: &Graph,
     prefix: &str,
     callees: &HashSet<String>,
+    holders: &HashSet<String>,
     ambiguous: &HashSet<String>,
 ) -> BTreeSet<Pair> {
+    let parent: HashMap<&str, &str> = graph
+        .edges
+        .iter()
+        .filter(|e| e.relation == "contains")
+        .map(|e| (e.target.as_str(), e.source.as_str()))
+        .collect();
+    let lift = |id: &str| -> String {
+        let mut at = id;
+        while !holders.contains(at) {
+            match parent.get(at) {
+                Some(up) => at = up,
+                None => return id.to_owned(),
+            }
+        }
+        at.to_owned()
+    };
     let files: HashSet<String> = index
         .documents
         .iter()
@@ -250,11 +387,27 @@ fn graph_pairs(
                 && file_of
                     .get(edge.source.as_str())
                     .is_some_and(|f| files.contains(*f))
-                && callees.contains(&edge.target)
                 && !ambiguous.contains(&edge.source)
         })
-        .map(|edge| (edge.source.clone(), edge.target.clone()))
+        .filter_map(|edge| {
+            let target = if callees.contains(&edge.target) {
+                edge.target.clone()
+            } else {
+                constructor_of(&edge.target, callees)?
+            };
+            let source = lift(&edge.source);
+            (source != target).then_some((source, target))
+        })
         .collect()
+}
+
+/// The constructor a graph's `new Foo()` or `Foo()` reaches: the graph links
+/// it to the type, an index to the constructor the type declares.
+fn constructor_of(target: &str, callees: &HashSet<String>) -> Option<String> {
+    ["constructor", "__init__"]
+        .iter()
+        .map(|name| format!("{target}::{name}"))
+        .find(|id| callees.contains(id))
 }
 
 #[cfg(test)]
@@ -294,8 +447,9 @@ mod tests {
         }
     }
 
-    /// `f` calls `g`, and `CACHE`'s value calls `g` too; the graph has
-    /// `f -> g` right, `g -> f` wrong and misses `CACHE -> g`.
+    /// `f` calls `g` and passes it as a value, and `CACHE`'s value calls
+    /// `g` too; the graph has `f -> g` right, `g -> f` wrong and misses
+    /// `CACHE -> g`.
     #[test]
     fn pairs_come_from_the_innermost_body_around_a_reference() {
         let f = "rust-analyzer cargo x 0.1.0 f().";
@@ -304,13 +458,26 @@ mod tests {
         let index = Index {
             documents: vec![Document {
                 relative_path: "src/lib.rs".to_owned(),
+                text: [
+                    "fn f() {",
+                    "    g(a); h(g);",
+                    "}",
+                    "",
+                    "fn g() {",
+                    "}",
+                    "",
+                    "",
+                    "static CACHE: X = g::<u8>();",
+                ]
+                .join("\n"),
                 occurrences: vec![
                     occurrence(f, &[0, 3, 4], &[0, 0, 2, 1], 1),
                     occurrence(g, &[1, 4, 5], &[], 0),
                     occurrence("local 0", &[1, 8, 9], &[], 0),
                     occurrence(g, &[4, 3, 4], &[4, 0, 6, 1], 1),
                     occurrence(cache, &[8, 7, 12], &[8, 0, 8, 30], 1),
-                    occurrence(g, &[8, 20, 21], &[], 0),
+                    occurrence(g, &[8, 18, 19], &[], 0),
+                    occurrence(g, &[1, 12, 13], &[], 0),
                 ],
                 ..Document::default()
             }],
@@ -321,7 +488,7 @@ mod tests {
             nodes: vec![node("f", 1), node("g", 5), node("CACHE", 9)],
             edges: vec![calls("f", "g"), calls("g", "f")],
         };
-        let score = compare(&index, &graph, "");
+        let score = compare(&index, &graph, "", std::path::Path::new("."));
         let pair = |a: &str, b: &str| (format!("src/lib.rs::{a}"), format!("src/lib.rs::{b}"));
         assert_eq!(
             score.truth.iter().cloned().collect::<Vec<_>>(),
@@ -330,5 +497,39 @@ mod tests {
         assert_eq!(score.both(), 1);
         assert!((score.precision() - 0.5).abs() < 1e-9);
         assert!((score.recall() - 0.5).abs() < 1e-9);
+        assert_eq!(score.unmapped.get("not a call"), Some(&1));
+    }
+}
+
+#[cfg(test)]
+mod typed {
+    use scip::types::occurrence::{Typed_enclosing_range, Typed_range};
+    use scip::types::{MultiLineRange, Occurrence, SingleLineRange};
+
+    use super::{body, place};
+
+    /// scip-go 0.2 writes the typed ranges and leaves the numbers empty.
+    #[test]
+    fn typed_ranges_read_as_the_numbers() {
+        let occ = Occurrence {
+            typed_range: Some(Typed_range::SingleLineRange(SingleLineRange {
+                line: 4,
+                start_character: 5,
+                end_character: 9,
+                ..SingleLineRange::default()
+            })),
+            typed_enclosing_range: Some(Typed_enclosing_range::MultiLineEnclosingRange(
+                MultiLineRange {
+                    start_line: 3,
+                    start_character: 0,
+                    end_line: 7,
+                    end_character: 1,
+                    ..MultiLineRange::default()
+                },
+            )),
+            ..Occurrence::default()
+        };
+        assert_eq!(place(&occ), Some(((4, 5), (4, 9))));
+        assert_eq!(body(&occ), Some(((3, 0), (7, 1))));
     }
 }

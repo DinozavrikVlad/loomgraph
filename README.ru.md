@@ -94,17 +94,26 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 ## Точность
 
 Вызовы в графе сверяются с компилятором. Индекс
-[SCIP](https://github.com/scip-code/scip), такой, какой пишет
-`rust-analyzer scip`, перечисляет каждый вызов так, как его разрешил
-компилятор, а `accuracy/` сравнивает их:
+[SCIP](https://github.com/scip-code/scip), такой, какой пишут
+`rust-analyzer scip` или `scip-typescript`, перечисляет каждый вызов так,
+как его разрешил компилятор, а `accuracy/` сравнивает их на открытых
+проектах, закреплённых на коммите:
 
 | Проект | Язык | Точность | Полнота |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 99,8% | 93,7% |
+| loomgraph | Rust | 99,6% | 94,6% |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 98,5% | 78,2% |
+| [cobra](https://github.com/spf13/cobra) | Go | 89,5% | 98,7% |
+| [ky](https://github.com/sindresorhus/ky) | TypeScript | 100,0% | 35,5% |
+| [click](https://github.com/pallets/click) | Python | 36,1% | 82,8% |
 
 Точность: доля вызовов графа, которые подтверждает компилятор; полнота: доля
-вызовов компилятора, которые нашёл граф. CI держит обе не ниже порогов в
-`accuracy/projects.toml`; меряет их `cargo run --release -p accuracy -- run`.
+вызовов компилятора, которые нашёл граф. Вызов это имя, за которым идёт `(`:
+функция, переданная значением, не считается. В Go и Python ложные вызовы
+почти все от метода, вызванного у значения, чей тип граф пока не читает:
+такой вызов попадает на единственный метод с этим именем в дереве; в
+TypeScript пропущены вызовы закрытых методов `#name`. CI держит каждый
+проект не ниже порогов в `accuracy/projects.toml`; меряет их `cargo run --release -p accuracy -- run`.
 
 ## Благодарности
 

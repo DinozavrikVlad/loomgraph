@@ -11,7 +11,9 @@ first so we can agree on the approach before you write it.
   projects in `accuracy/projects.toml`. `cargo run --release -p accuracy --
   run --check` measures them and fails below a floor; `--sample 12` shows
   pairs only one side has. Indexing this repository needs rust-analyzer,
-  which `rust-toolchain.toml` installs.
+  which `rust-toolchain.toml` installs; the other projects also need git,
+  Node.js and Go, and run code from their repositories and from the
+  indexers' packages.
 
 ## Checks
 

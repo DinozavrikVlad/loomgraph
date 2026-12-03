@@ -1,0 +1,23 @@
+name: accuracy
+
+# Every project in accuracy/projects.toml. Indexing them fetches the projects
+# and the indexers' packages, which takes minutes, so it runs weekly and on
+# demand; ci.yml measures this repository on every push.
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  accuracy:
+    runs-on: ubuntu-latest
+    steps:
+      # nosemgrep: github-actions-mutable-action-tag
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: cargo run --release --locked -p accuracy -- run --check

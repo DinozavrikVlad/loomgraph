@@ -11,7 +11,7 @@ use loomgraph::graph::Graph;
 use serde::Deserialize;
 
 const USAGE: &str = "usage:
-  accuracy compare <index.scip> <graph.json | folder> [--prefix <folder/>] [--sample <n>]
+  accuracy compare <index.scip> <graph.json | folder> [--source <folder>] [--prefix <folder/>] [--sample <n>]
   accuracy run [--check] [--reindex] [--sample <n>] [<name>…]";
 
 #[derive(Deserialize)]
@@ -76,13 +76,26 @@ fn sample_size(args: &mut Vec<String>, default: usize) -> Result<usize, String> 
 fn compare_one(args: &[String]) -> Result<ExitCode, String> {
     let mut args = args.to_vec();
     let prefix = take(&mut args, "--prefix")?.unwrap_or_default();
+    let source = take(&mut args, "--source")?;
     let sample = sample_size(&mut args, 12)?;
     let [index, graph] = args.as_slice() else {
         return Err(USAGE.to_owned());
     };
     let index = read_index(&std::fs::read(index).map_err(|e| format!("{index}: {e}"))?)?;
+    // The index's root: the folder given, or the one the graph is built of.
+    let source = source.map_or_else(
+        || {
+            let built = Path::new(graph).join(&prefix);
+            if built.is_dir() {
+                built
+            } else {
+                PathBuf::from(".")
+            }
+        },
+        PathBuf::from,
+    );
     let graph = graph_of(Path::new(graph))?;
-    let score = compare(&index, &graph, &prefix);
+    let score = compare(&index, &graph, &prefix, &source);
     report(&score, &graph, sample);
     Ok(ExitCode::SUCCESS)
 }
@@ -185,9 +198,15 @@ fn prepare(project: &Project, work: &Path, reindex: bool) -> Result<(PathBuf, Pa
         ] {
             shell(&step, &dir)?;
         }
-        if let Some(setup) = &project.setup {
-            shell(setup, &dir)?;
-        }
+    }
+    // Marked outside the clone, so the graph does not read the mark; a setup
+    // that failed runs again on the next run.
+    let ready = work.join(format!("{}-{short}.ready", project.name));
+    if let Some(setup) = &project.setup
+        && !ready.exists()
+    {
+        shell(setup, &dir)?;
+        std::fs::write(&ready, "").map_err(|e| format!("{}: {e}", ready.display()))?;
     }
     if reindex || !out.exists() {
         shell(
@@ -230,7 +249,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         let bytes = std::fs::read(&out).map_err(|e| format!("{}: {e}", out.display()))?;
         let index = read_index(&bytes)?;
         let graph = graph_of(&dir)?;
-        let score = compare(&index, &graph, "");
+        let score = compare(&index, &graph, "", &dir);
         println!("== {} ({})", project.name, project.language);
         report(&score, &graph, sample);
         measured += 1;
