@@ -67,6 +67,7 @@ struct DefRef {
 
 pub fn resolve(sources: &[Source], manifests: &BTreeMap<String, String>) -> (Vec<Node>, Vec<Edge>) {
     let mut r = Resolver::new(sources, manifests);
+    r.rust_parent = r.module_parents();
     r.bindings = r.sources.iter().map(|s| r.file_bindings(s)).collect();
     r.outside = r.sources.iter().map(|s| r.outside_names(s)).collect();
     r.run()
@@ -85,6 +86,8 @@ struct Resolver<'a> {
     /// its own and those it depends on, by directory. `None` outside any
     /// package.
     rust_reach: Vec<Option<Reach>>,
+    /// The Rust file whose `mod` declares each module file.
+    rust_parent: HashMap<usize, usize>,
     go_modules: Vec<(String, String)>,
     /// What each type name inherits from, by name, across the tree.
     parents: HashMap<&'a str, Vec<&'a str>>,
@@ -211,6 +214,7 @@ impl<'a> Resolver<'a> {
             local,
             rust_crates,
             rust_reach,
+            rust_parent: HashMap::new(),
             go_modules,
             dart_packages,
             namespaces,
@@ -1583,6 +1587,46 @@ impl<'a> Resolver<'a> {
         self.exists(&p).then_some(p)
     }
 
+    /// Which file's `mod` declares each Rust module file.
+    fn module_parents(&self) -> HashMap<usize, usize> {
+        let mut parents = HashMap::new();
+        for (fi, s) in self.sources.iter().enumerate() {
+            if s.lang != Some(Lang::Rust) {
+                continue;
+            }
+            for i in s.facts.imports.iter().filter(|i| i.module_decl) {
+                if let Some(Binding {
+                    target: Target::File(p),
+                    ..
+                }) = self.rust_import(&s.path, i).first()
+                    && let Some(&child) = self.by_path.get(p.as_str())
+                    && child != fi
+                {
+                    parents.entry(child).or_insert(fi);
+                }
+            }
+        }
+        parents
+    }
+
+    /// The file of the test, example or bin crate that `path` is part of,
+    /// through the `mod` items that lead to it; `None` in a library or
+    /// `main.rs` crate.
+    fn rust_test_root(&self, path: &str) -> Option<String> {
+        let mut at = *self.by_path.get(path)?;
+        for _ in 0..16 {
+            match self.rust_parent.get(&at) {
+                Some(&up) => at = up,
+                None => break,
+            }
+        }
+        let root = &self.sources[at].path;
+        let name = root.rsplit('/').next().unwrap_or(root);
+        let crate_root = !matches!(name, "lib.rs" | "main.rs" | "mod.rs")
+            && self.rust_module_dir(root) == dir_of(root);
+        crate_root.then(|| root.clone())
+    }
+
     fn rust_crate_src(&self, path: &str) -> Option<String> {
         self.rust_crates
             .values()
@@ -1593,13 +1637,14 @@ impl<'a> Resolver<'a> {
 
     fn rust_import(&self, path: &str, i: &Import) -> Vec<Binding> {
         if i.module_decl {
-            let dir = self.rust_module_dir(path);
+            let file = match &i.item {
+                Some(p) => normalize(&join(dir_of(path), p)).filter(|p| self.exists(p)),
+                None => self.rust_module_file(&self.rust_module_dir(path), &i.path),
+            };
             return vec![Binding {
                 alias: Some(i.path.clone()),
                 item: None,
-                target: self
-                    .rust_module_file(&dir, &i.path)
-                    .map_or(Target::Nowhere, Target::File),
+                target: file.map_or(Target::Nowhere, Target::File),
                 ..Binding::default()
             }];
         }
@@ -1626,8 +1671,17 @@ impl<'a> Resolver<'a> {
         };
         let first = segments.first().map_or("", String::as_str);
         let mut rest = &segments[segments.len().min(1)..];
+        let mut root_file = None;
         let start = match first {
-            "crate" => self.rust_crate_src(path),
+            // In a test, example or bin crate, `crate` is that crate's file.
+            "crate" => match self.rust_test_root(path) {
+                Some(root) => {
+                    let dir = dir_of(&root).to_owned();
+                    root_file = Some(root);
+                    Some(dir)
+                }
+                None => self.rust_crate_src(path),
+            },
             "self" => Some(self.rust_module_dir(path)),
             "super" => {
                 let mut up = 1;
@@ -1687,7 +1741,7 @@ impl<'a> Resolver<'a> {
                 ..Binding::default()
             };
         };
-        let mut file = self.rust_file_of_dir(&dir);
+        let mut file = root_file.or_else(|| self.rust_file_of_dir(&dir));
         let mut used = 0;
         for seg in rest {
             match self.rust_module_file(&dir, seg) {

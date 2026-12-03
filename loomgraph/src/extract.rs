@@ -785,10 +785,16 @@ fn uses(lang: Lang, hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &
                             .and_then(|s| s.def)
                     })
                     .flatten();
+                // `#[path = "x.rs"] mod y;` names its file.
+                let item = if lang == Lang::Rust && hit.category == "import.mod" {
+                    rust_mod_path(hit.node, source)
+                } else {
+                    c.get("item").cloned()
+                };
                 out.imports.push(Import {
                     path: path.trim_matches(['"', '\'', '`']).to_owned(),
                     alias: c.get("alias").cloned(),
-                    item: c.get("item").cloned(),
+                    item,
                     module_decl: hit.category == "import.mod",
                     run: hit.category == "import.run",
                     from,
@@ -800,6 +806,28 @@ fn uses(lang: Lang, hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &
         }
     }
     settle(&mut out.calls, &call_bytes);
+}
+
+/// The file a `#[path = "…"]` attribute gives the `mod` item at `node`.
+fn rust_mod_path(node: Node, source: &[u8]) -> Option<String> {
+    let mut at = node.prev_named_sibling();
+    while let Some(n) = at {
+        match n.kind() {
+            "attribute_item" => {
+                let text = n.utf8_text(source).ok()?;
+                let inner = text.trim_start_matches("#[").trim_end_matches(']').trim();
+                if let Some(value) = inner.strip_prefix("path")
+                    && let Some(value) = value.trim_start().strip_prefix('=')
+                {
+                    return Some(value.trim().trim_matches('"').to_owned());
+                }
+            }
+            "line_comment" | "block_comment" => {}
+            _ => return None,
+        }
+        at = n.prev_named_sibling();
+    }
+    None
 }
 
 /// The path before a name in a macro's tokens, `std::process` before `id`
