@@ -12,7 +12,7 @@ first so we can agree on the approach before you write it.
   run --check` measures them and fails below a floor; `--sample 12` shows
   pairs only one side has. Indexing this repository needs rust-analyzer,
   which `rust-toolchain.toml` installs; the other projects also need git,
-  Node.js, Go and Dart, and run code from their repositories and from the
+  Node.js, Go, Dart and a JDK, and run code from their repositories and from the
   indexers' packages.
 
 ## Checks

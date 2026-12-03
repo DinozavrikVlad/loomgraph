@@ -160,6 +160,12 @@ fn body(occ: &Occurrence) -> Option<Span> {
     })
 }
 
+/// A symbol past its scheme and package: `pkg/f().` of
+/// `scip-java maven g a 1.0 pkg/f().`.
+fn descriptor(symbol: &str) -> &str {
+    symbol.splitn(5, ' ').nth(4).unwrap_or(symbol)
+}
+
 /// A function or a method: the SCIP descriptor of a method ends in `(…).`.
 fn is_function(symbol: &str) -> bool {
     symbol.ends_with(").") && !symbol.starts_with("local ")
@@ -217,8 +223,8 @@ fn functions<'i>(
             }
         }
     }
-    // A Dart constructor the graph has no node for is called as its class,
-    // as the graph links `Foo()`.
+    // A constructor the graph has no node for, in Dart, Java or Kotlin, is
+    // called as its class, as the graph links `Foo()`.
     let mut types: HashMap<&str, (String, i32)> = HashMap::new();
     for doc in &index.documents {
         for occ in &doc.occurrences {
@@ -235,7 +241,9 @@ fn functions<'i>(
     }
     for (symbol, at) in &mut function {
         if nodes.at(&at.0, at.1).is_none()
-            && let Some(class) = symbol.strip_suffix("`<constructor>`().")
+            && let Some(class) = symbol
+                .strip_suffix("`<constructor>`().")
+                .or_else(|| symbol.strip_suffix("`<init>`()."))
             && let Some(place) = types.get(class)
         {
             *at = place.clone();
@@ -292,15 +300,17 @@ fn past_generics(text: &str) -> &str {
     text
 }
 
-/// A reference that ends at `column` is a call: `(` follows the name, with
-/// type arguments between them or none. A function passed as a value
+/// A reference that ends at `column` is a call: `(` or a closure's `{`
+/// follows the name, with type arguments between them or none. A function passed as a value
 /// (`map_err(fail)`, `invoke(cli)`) is a reference the index lists and no
 /// call.
 fn is_call(line: &str, column: usize, encoding: PositionEncoding) -> bool {
     byte_at(line, column, encoding).is_some_and(|at| {
+        // `f { … }` passes a closure to `f` in Kotlin and Swift; a
+        // function's name before `{` is nothing else.
         past_generics(line[at..].trim_start())
             .trim_start()
-            .starts_with('(')
+            .starts_with(['(', '{'])
     })
 }
 
@@ -312,6 +322,16 @@ fn is_call(line: &str, column: usize, encoding: PositionEncoding) -> bool {
 pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Score {
     let nodes = Nodes::new(graph);
     let (function, ambiguous) = functions(index, &nodes, prefix);
+    // scip-java names a function of another module of the same build with
+    // no package, `maven . . pkg/f().`: such a reference is matched by the
+    // rest of the symbol, when one function has it.
+    let mut by_descriptor: HashMap<&str, Option<&str>> = HashMap::new();
+    for symbol in function.keys() {
+        by_descriptor
+            .entry(descriptor(symbol))
+            .and_modify(|one| *one = None)
+            .or_insert(Some(symbol));
+    }
     let mut score = Score {
         duplicates: ambiguous.len(),
         ..Score::default()
@@ -351,12 +371,21 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Sco
             }
             // `Foo()` in Python: scip-python names the class, the graph
             // its `__init__`, as a call of the constructor.
-            let callee = function.get(occ.symbol.as_str()).or_else(|| {
-                occ.symbol
-                    .ends_with('#')
-                    .then(|| function.get(format!("{}__init__().", occ.symbol).as_str()))
-                    .flatten()
-            });
+            let callee = function
+                .get(occ.symbol.as_str())
+                .or_else(|| {
+                    occ.symbol
+                        .ends_with('#')
+                        .then(|| function.get(format!("{}__init__().", occ.symbol).as_str()))
+                        .flatten()
+                })
+                .or_else(|| {
+                    by_descriptor
+                        .get(descriptor(&occ.symbol))
+                        .copied()
+                        .flatten()
+                        .and_then(|s| function.get(s))
+                });
             let (Some(callee), Some((start, (end_line, end)))) = (callee, place(occ)) else {
                 continue;
             };
