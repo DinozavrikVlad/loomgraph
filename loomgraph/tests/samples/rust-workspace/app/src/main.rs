@@ -56,6 +56,7 @@ fn untyped(words: &[String]) {
     }
     let shout = |n: u32| n;
     shout(1);
+    formats();
 }
 
 fn helper() {}

@@ -12,7 +12,7 @@ func (x *Index) ByField() {
 }
 
 func (x *Index) ExternalField() {
-	x.buf.String()
+	_ = x.buf.String()
 }
 
 func ByVar() {
@@ -23,7 +23,7 @@ func ByVar() {
 func ByFirstResult() {
 	opened, err := Open()
 	opened.Save()
-	err.Error()
+	_ = err.Error()
 }
 
 func Open() (*Store, error) {

@@ -3,17 +3,17 @@ node file app/Cargo.toml
 node file app/src/main.rs
 node type app/src/main.rs::App L7
 node method app/src/main.rs::App::tick L12
-node method app/src/main.rs::State::go L69
+node method app/src/main.rs::State::go L70
 node function app/src/main.rs::by_parameter L39
 node function app/src/main.rs::chain L31
-node function app/src/main.rs::fallible L74
-node function app/src/main.rs::formats L63
-node function app/src/main.rs::helper L61
+node function app/src/main.rs::fallible L75
+node function app/src/main.rs::formats L64
+node function app/src/main.rs::helper L62
 node function app/src/main.rs::main L17
 node function app/src/main.rs::make L35
-node function app/src/main.rs::make_later L85
+node function app/src/main.rs::make_later L86
 node function app/src/main.rs::untyped L44
-node function app/src/main.rs::waits L80
+node function app/src/main.rs::waits L81
 node file app/src/state.rs
 node type app/src/state.rs::State L5
 node function app/src/state.rs::write L3
@@ -75,6 +75,7 @@ edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::open
 edge calls app/src/main.rs::main -> core/src/util.rs::shout
 edge calls app/src/main.rs::make -> core/src/lib.rs::Counter::new
 edge calls app/src/main.rs::make_later -> core/src/lib.rs::Counter::new
+edge calls app/src/main.rs::untyped -> app/src/main.rs::formats
 edge calls app/src/main.rs::untyped -> app/src/main.rs::helper
 edge calls app/src/main.rs::waits -> app/src/main.rs::make_later
 edge calls app/src/main.rs::waits -> core/src/lib.rs::Counter::bump
