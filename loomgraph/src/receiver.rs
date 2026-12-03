@@ -5,7 +5,7 @@
 
 use tree_sitter::Node;
 
-use crate::extract::Receiver;
+use crate::extract::{Field, Receiver};
 use crate::lang::Lang;
 
 /// What the call at `call` is made on.
@@ -466,14 +466,29 @@ fn rust_value(value: Node, source: &[u8], depth: u8) -> Receiver {
     }
     match value.kind() {
         "identifier" => rust_variable(value, text(value), source, depth),
-        "field_expression"
-            if value
-                .child_by_field_name("value")
-                .is_some_and(|v| v.kind() == "self") =>
-        {
-            value
-                .child_by_field_name("field")
-                .map_or(Receiver::Unknown, |f| rust_field(value, text(f), source))
+        "field_expression" => {
+            let (Some(base), Some(field)) = (
+                value.child_by_field_name("value"),
+                value.child_by_field_name("field"),
+            ) else {
+                return Receiver::Unknown;
+            };
+            let base = if base.kind() == "self" {
+                match rust_field(value, text(field), source) {
+                    Receiver::Unknown => {
+                        rust_impl_type(value, source).map_or(Receiver::Unknown, Receiver::Typed)
+                    }
+                    found => return found,
+                }
+            } else {
+                rust_value(base, source, depth + 1)
+            };
+            match base {
+                Receiver::Typed(_) | Receiver::Field(..) => {
+                    Receiver::Field(Box::new(base), text(field).to_owned())
+                }
+                _ => Receiver::Unknown,
+            }
         }
         "struct_expression" => value
             .child_by_field_name("name")
@@ -618,6 +633,44 @@ fn rust_field(at: Node, name: &str, source: &[u8]) -> Receiver {
         }
     }
     Receiver::Unknown
+}
+
+/// The fields of the structs a Rust file declares, at any module depth.
+pub(crate) fn rust_fields(root: Node, source: &[u8]) -> Vec<Field> {
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default().to_owned();
+    let mut out = vec![];
+    let mut stack = vec![root];
+    while let Some(n) = stack.pop() {
+        match n.kind() {
+            "struct_item" => {
+                let (Some(owner), Some(body)) =
+                    (n.child_by_field_name("name"), n.child_by_field_name("body"))
+                else {
+                    continue;
+                };
+                let mut cursor = body.walk();
+                for f in body.named_children(&mut cursor) {
+                    let ty = f
+                        .child_by_field_name("type")
+                        .and_then(|t| rust_type(t, source));
+                    if let (Some(name), Some(ty)) = (f.child_by_field_name("name"), ty) {
+                        out.push(Field {
+                            owner: text(owner),
+                            name: text(name),
+                            ty,
+                        });
+                    }
+                }
+            }
+            "source_file" | "declaration_list" | "mod_item" => {
+                let mut cursor = n.walk();
+                stack.extend(n.named_children(&mut cursor));
+            }
+            _ => {}
+        }
+    }
+    out.sort_by(|a, b| (&a.owner, &a.name).cmp(&(&b.owner, &b.name)));
+    out
 }
 
 /// `Self` is the type of the `impl` around `at`.

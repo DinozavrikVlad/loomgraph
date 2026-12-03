@@ -696,6 +696,10 @@ impl<'a> Resolver<'a> {
                 let (file, from, ty) = self.returned(fi, inner, bindings, imported)?;
                 return self.typed(file, from, &ty, &all, imported);
             }
+            Receiver::Field(..) => {
+                let (file, ty) = self.value_type(fi, &call.receiver, bindings, imported)?;
+                return self.typed(file, None, &ty, &all, imported);
+            }
         }
         let rust = self.sources[fi].lang == Some(Lang::Rust);
         if rust && let Through::Module(found) = self.rust_path_call(fi, call, bindings, &all) {
@@ -881,6 +885,43 @@ impl<'a> Resolver<'a> {
             }
         }
         out.into_iter().collect()
+    }
+
+    /// The declared type of a value that is a field, with the file that
+    /// names that type: the field of the struct its base is.
+    fn value_type(
+        &self,
+        fi: usize,
+        value: &Receiver,
+        bindings: &[Binding],
+        imported: &BTreeSet<usize>,
+    ) -> Option<(usize, String)> {
+        match value {
+            Receiver::Typed(ty) => Some((fi, ty.clone())),
+            Receiver::Result(inner) => self
+                .returned(fi, inner, bindings, imported)
+                .map(|(file, _, ty)| (file, ty)),
+            Receiver::Field(base, name) => {
+                let (file, ty) = self.value_type(fi, base, bindings, imported)?;
+                let name_of = ty.rsplit("::").next().unwrap_or(&ty);
+                let structs: Vec<usize> = self
+                    .by_name
+                    .get(name_of)?
+                    .iter()
+                    .copied()
+                    .filter(|&c| self.def(c).kind.is_type() && self.reaches(file, c))
+                    .collect();
+                let at = self.tiers(file, &structs, &self.imported_files(&self.bindings[file]))?;
+                let sf = self.defs[at].file;
+                self.sources[sf]
+                    .facts
+                    .fields
+                    .iter()
+                    .find(|f| f.owner == name_of && f.name == *name)
+                    .map(|f| (sf, f.ty.clone()))
+            }
+            _ => None,
+        }
     }
 
     /// The type `call` returns, with the file and definition that name it:

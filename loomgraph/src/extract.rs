@@ -134,6 +134,17 @@ pub enum Receiver {
     /// A value of no type the file declares (a literal, an expression, an
     /// untyped variable): nothing fits.
     Unknown,
+    /// Field `name` of a value: `self.store` where the struct is declared
+    /// in another file, `app.counter`. The field's declared type decides.
+    Field(Box<Receiver>, String),
+}
+
+/// A field a struct declares, with the type it is declared with: Rust.
+#[derive(Debug, Clone)]
+pub struct Field {
+    pub owner: String,
+    pub name: String,
+    pub ty: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -187,6 +198,7 @@ pub struct FileFacts {
     pub imports: Vec<Import>,
     /// The namespaces the file's code is declared in: C#.
     pub namespaces: Vec<String>,
+    pub fields: Vec<Field>,
 }
 
 /// One query match, reduced to what the rest of this module needs.
@@ -564,7 +576,11 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
                 || !functions.contains(&(h.node.start_byte(), h.node.end_byte()))
         })
         .collect();
-    facts(lang, &hits, bytes)
+    let mut out = facts(lang, &hits, bytes);
+    if lang == Lang::Rust {
+        out.fields = crate::receiver::rust_fields(tree.root_node(), bytes);
+    }
+    out
 }
 
 /// Keeps one hit per node and category: the one with more captures, then
