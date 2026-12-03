@@ -30,6 +30,17 @@ class Runner extends Base implements Plugin
         $this->helper->help(3);
     }
 
+    public function chain(): void
+    {
+        (new Helper())->again()->help(4);
+    }
+
+    public function fromCall(): void
+    {
+        $made = self::make();
+        $made->help(5);
+    }
+
     public function report(LoggerInterface $logger): void
     {
         $logger->log('info', 'done');
@@ -54,5 +65,10 @@ class Helper
 {
     public function help(int $n): void
     {
+    }
+
+    public function again(): static
+    {
+        return $this;
     }
 }

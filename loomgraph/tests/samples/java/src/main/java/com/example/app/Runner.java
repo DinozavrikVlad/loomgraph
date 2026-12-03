@@ -36,6 +36,20 @@ public class Runner extends Base implements Plugin {
         this.helper.help(3);
     }
 
+    // What a method of the tree returns, by its declared type.
+    void chain() {
+        new Helper().again().help(4);
+    }
+
+    void fromCall() {
+        var made = make();
+        made.help(5);
+    }
+
+    static Helper make() {
+        return new Helper();
+    }
+
     // Methods named like the tree's, on a type from outside it and on a
     // literal: no edge.
     void halt() {
@@ -47,5 +61,9 @@ public class Runner extends Base implements Plugin {
 
     static class Helper {
         void help(int n) {}
+
+        Helper again() {
+            return this;
+        }
     }
 }

@@ -8,15 +8,19 @@ node file src/main/java/com/example/app/Plugin.java
 node interface src/main/java/com/example/app/Plugin.java::Plugin L3
 node file src/main/java/com/example/app/Runner.java
 node type src/main/java/com/example/app/Runner.java::Runner L9
-node type src/main/java/com/example/app/Runner.java::Runner::Helper L48
-node method src/main/java/com/example/app/Runner.java::Runner::Helper::help L49
+node type src/main/java/com/example/app/Runner.java::Runner::Helper L62
+node method src/main/java/com/example/app/Runner.java::Runner::Helper::again L65
+node method src/main/java/com/example/app/Runner.java::Runner::Helper::help L63
 node method src/main/java/com/example/app/Runner.java::Runner::assist L30
 node method src/main/java/com/example/app/Runner.java::Runner::assistField L35
-node method src/main/java/com/example/app/Runner.java::Runner::halt L41
+node method src/main/java/com/example/app/Runner.java::Runner::chain L40
+node method src/main/java/com/example/app/Runner.java::Runner::fromCall L44
+node method src/main/java/com/example/app/Runner.java::Runner::halt L55
+node method src/main/java/com/example/app/Runner.java::Runner::make L49
 node method src/main/java/com/example/app/Runner.java::Runner::name L22
 node method src/main/java/com/example/app/Runner.java::Runner::run L14
 node method src/main/java/com/example/app/Runner.java::Runner::start L27
-node method src/main/java/com/example/app/Runner.java::Runner::stop L46
+node method src/main/java/com/example/app/Runner.java::Runner::stop L60
 node file src/main/java/com/example/app/util/Strings.java
 node type src/main/java/com/example/app/util/Strings.java::Strings L3
 node constant src/main/java/com/example/app/util/Strings.java::Strings::MAX L4
@@ -34,17 +38,27 @@ edge calls src/main/java/com/example/app/Runner.java::Runner -> src/main/java/co
 edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::Helper
 edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::assist
 edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::assistField
+edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::chain
+edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::fromCall
 edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::halt
+edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::make
 edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::name
 edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::run
 edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::start
 edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::stop
 edge implements src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Plugin.java::Plugin
 edge inherits src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Base.java::Base
+edge contains src/main/java/com/example/app/Runner.java::Runner::Helper -> src/main/java/com/example/app/Runner.java::Runner::Helper::again
 edge contains src/main/java/com/example/app/Runner.java::Runner::Helper -> src/main/java/com/example/app/Runner.java::Runner::Helper::help
 edge calls src/main/java/com/example/app/Runner.java::Runner::assist -> src/main/java/com/example/app/Runner.java::Runner::Helper
 edge calls src/main/java/com/example/app/Runner.java::Runner::assist -> src/main/java/com/example/app/Runner.java::Runner::Helper::help
 edge calls src/main/java/com/example/app/Runner.java::Runner::assistField -> src/main/java/com/example/app/Runner.java::Runner::Helper::help
+edge calls src/main/java/com/example/app/Runner.java::Runner::chain -> src/main/java/com/example/app/Runner.java::Runner::Helper
+edge calls src/main/java/com/example/app/Runner.java::Runner::chain -> src/main/java/com/example/app/Runner.java::Runner::Helper::again
+edge calls src/main/java/com/example/app/Runner.java::Runner::chain -> src/main/java/com/example/app/Runner.java::Runner::Helper::help
+edge calls src/main/java/com/example/app/Runner.java::Runner::fromCall -> src/main/java/com/example/app/Runner.java::Runner::Helper::help
+edge calls src/main/java/com/example/app/Runner.java::Runner::fromCall -> src/main/java/com/example/app/Runner.java::Runner::make
+edge calls src/main/java/com/example/app/Runner.java::Runner::make -> src/main/java/com/example/app/Runner.java::Runner::Helper
 edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/Base.java::Base::log
 edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/Runner.java::Runner::Helper
 edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/Runner.java::Runner::Helper::help

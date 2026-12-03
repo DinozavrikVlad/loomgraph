@@ -33,6 +33,10 @@ public class Runner : Base, IPlugin
 
     void Wait() => _clock.Tick();
 
+    void Hold() => _clock.Pause();
+
+    void Chain() => new Helper().Again().Help(4);
+
     void Halt()
     {
         _watch.Stop();
@@ -44,6 +48,8 @@ public class Runner : Base, IPlugin
     private class Helper
     {
         public void Help(int n) { }
+
+        public Helper Again() => this;
     }
 }
 

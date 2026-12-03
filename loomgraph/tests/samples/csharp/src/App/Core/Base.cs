@@ -16,6 +16,11 @@ public partial class Clock
     public void Tick() { }
 }
 
+public static class ClockExtensions
+{
+    public static void Pause(this Clock clock) { }
+}
+
 public interface IPlugin : INamed
 {
     void Run();
