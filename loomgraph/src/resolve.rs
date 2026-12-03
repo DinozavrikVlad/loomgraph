@@ -801,10 +801,12 @@ impl<'a> Resolver<'a> {
     /// never a name defined elsewhere in the tree. `Other` for a language
     /// that looks further.
     fn bare(&self, fi: usize, fits: &[usize], imported: &BTreeSet<usize>) -> Through {
-        let Some(lang) = self.sources[fi]
-            .lang
-            .filter(|l| matches!(l, Lang::Go | Lang::Python | Lang::TypeScript | Lang::Tsx))
-        else {
+        let Some(lang) = self.sources[fi].lang.filter(|l| {
+            matches!(
+                l,
+                Lang::Go | Lang::Python | Lang::TypeScript | Lang::Tsx | Lang::JavaScript
+            )
+        }) else {
             return Through::Other;
         };
         let dir = dir_of(&self.sources[fi].path);

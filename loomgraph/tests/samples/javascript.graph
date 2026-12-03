@@ -3,6 +3,18 @@ node type lib/base.js::Base L3
 node method lib/base.js::Base::title L4
 node file lib/format.js
 node function lib/format.js::format L1
+node file lib/jsdoc.js
+node type lib/jsdoc.js::Sender L2
+node method lib/jsdoc.js::Sender::close L3
+node type lib/jsdoc.js::Socket L6
+node method lib/jsdoc.js::Socket::close L18
+node method lib/jsdoc.js::Socket::constructor L7
+node method lib/jsdoc.js::Socket::setSocket L13
+node function lib/jsdoc.js::fromReturn L42
+node function lib/jsdoc.js::load L49
+node function lib/jsdoc.js::make L34
+node function lib/jsdoc.js::stop L28
+node function lib/jsdoc.js::untyped L38
 node file lib/main.mjs
 node type lib/main.mjs::Report L4
 node method lib/main.mjs::Report::render L5
@@ -13,6 +25,26 @@ edge imports lib/base.js -> lib/format.js
 edge contains lib/base.js::Base -> lib/base.js::Base::title
 edge calls lib/base.js::Base::title -> lib/format.js::format via imported-file
 edge contains lib/format.js -> lib/format.js::format
+edge contains lib/jsdoc.js -> lib/jsdoc.js::Sender
+edge contains lib/jsdoc.js -> lib/jsdoc.js::Socket
+edge contains lib/jsdoc.js -> lib/jsdoc.js::fromReturn
+edge contains lib/jsdoc.js -> lib/jsdoc.js::load
+edge contains lib/jsdoc.js -> lib/jsdoc.js::make
+edge contains lib/jsdoc.js -> lib/jsdoc.js::stop
+edge contains lib/jsdoc.js -> lib/jsdoc.js::untyped
+edge contains lib/jsdoc.js::Sender -> lib/jsdoc.js::Sender::close
+edge contains lib/jsdoc.js::Socket -> lib/jsdoc.js::Socket::close
+edge contains lib/jsdoc.js::Socket -> lib/jsdoc.js::Socket::constructor
+edge contains lib/jsdoc.js::Socket -> lib/jsdoc.js::Socket::setSocket
+edge calls lib/jsdoc.js::Socket::close -> lib/jsdoc.js::Sender::close via type
+edge calls lib/jsdoc.js::Socket::setSocket -> lib/jsdoc.js::Sender via file
+edge calls lib/jsdoc.js::fromReturn -> lib/jsdoc.js::Sender::close via type
+edge calls lib/jsdoc.js::fromReturn -> lib/jsdoc.js::Socket::close via type
+edge calls lib/jsdoc.js::fromReturn -> lib/jsdoc.js::load via file
+edge calls lib/jsdoc.js::fromReturn -> lib/jsdoc.js::make via file
+edge calls lib/jsdoc.js::make -> lib/jsdoc.js::Sender via file
+edge calls lib/jsdoc.js::stop -> lib/jsdoc.js::Sender::close via type
+edge calls lib/jsdoc.js::stop -> lib/jsdoc.js::Socket::close via type
 edge contains lib/main.mjs -> lib/main.mjs::Report
 edge contains lib/main.mjs -> lib/main.mjs::run
 edge imports lib/main.mjs -> lib/base.js
@@ -21,4 +53,4 @@ edge contains lib/main.mjs::Report -> lib/main.mjs::Report::render
 edge inherits lib/main.mjs::Report -> lib/base.js::Base via import
 edge calls lib/main.mjs::Report::render -> lib/base.js::Base::title via type
 edge calls lib/main.mjs::run -> lib/main.mjs::Report via file
-edge calls lib/main.mjs::run -> lib/main.mjs::Report::render via file
+edge calls lib/main.mjs::run -> lib/main.mjs::Report::render via type

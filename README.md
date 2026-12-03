@@ -108,7 +108,7 @@ and `accuracy/` compares the two on open projects pinned to a commit:
 | [cobra](https://github.com/spf13/cobra) | Go | 99.9% | 99.5% |
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100.0% | 100.0% |
 | [click](https://github.com/pallets/click) | Python | 98.1% | 94.0% |
-| [ws](https://github.com/websockets/ws) | JavaScript | 67.6% | 95.0% |
+| [ws](https://github.com/websockets/ws) | JavaScript | 85.2% | 97.0% |
 
 Precision is the share of the graph's calls the compiler confirms, recall
 the share of the compiler's calls the graph finds. A call is a name

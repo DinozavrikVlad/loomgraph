@@ -63,5 +63,5 @@ commit = "a617d08a6502c947efd98daa2a898fff5c010095"
 # the indexer gets one that lets it read JavaScript.
 setup = """npm install --ignore-scripts --no-audit --no-fund --no-package-lock && printf '{"compilerOptions": {"allowJs": true, "checkJs": true, "noEmit": true}, "include": ["index.js", "lib", "test", "bench", "examples"]}' > tsconfig.json"""
 index = "npx --yes @sourcegraph/scip-typescript@0.6.2 index --output {out}"
-precision = 0.676
-recall = 0.95
+precision = 0.852
+recall = 0.97

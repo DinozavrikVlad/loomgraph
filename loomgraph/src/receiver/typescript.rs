@@ -1,10 +1,11 @@
-//! TypeScript: a value's type from its annotation (`x: Foo`, `-> Foo`),
-//! from `new Foo()` or `as Foo`, and of `this.x` from the class's field or
-//! constructor parameter.
+//! TypeScript and JavaScript: a value's type from its annotation (`x: Foo`,
+//! `-> Foo`) or its `JSDoc` (`@param {Foo} x`, `@type {Foo}`, `@returns
+//! {Foo}`), from `new Foo()` or `as Foo`, and of `this.x` from the class's
+//! field, constructor parameter or what its methods assign to it.
 
 use tree_sitter::Node;
 
-use super::{ancestor, result};
+use super::{agreed, ancestor, result};
 use crate::extract::Receiver;
 
 const FUNCTIONS: [&str; 6] = [
@@ -153,11 +154,23 @@ fn parameter(function: Node, name: &str, source: &[u8]) -> Option<Receiver> {
     let params = function.child_by_field_name("parameters")?;
     let mut cursor = params.walk();
     for p in params.named_children(&mut cursor) {
-        let Some(pattern) = p.child_by_field_name("pattern") else {
+        // JavaScript writes a parameter bare, or `x = 1`.
+        let pattern = match p.kind() {
+            "identifier" => Some(p),
+            "assignment_pattern" => p.child_by_field_name("left"),
+            _ => p.child_by_field_name("pattern"),
+        };
+        let Some(pattern) = pattern else {
+            if mentions(p, name, source) {
+                return Some(Receiver::Unknown);
+            }
             continue;
         };
         if pattern.kind() == "identifier" && text(pattern, source) == name {
-            return Some(typed(p.child_by_field_name("type"), source));
+            return Some(match p.child_by_field_name("type") {
+                Some(ty) => typed(Some(ty), source),
+                None => documented(function, &["param", "arg", "argument"], Some(name), source),
+            });
         }
         if mentions(pattern, name, source) {
             return Some(Receiver::Unknown);
@@ -189,6 +202,10 @@ fn declares(node: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
                 if target.kind() == "identifier" && text(target, source) == name {
                     if let Some(ty) = d.child_by_field_name("type") {
                         return Some(typed(Some(ty), source));
+                    }
+                    if let Some(ty) = jsdoc(node, source).and_then(|doc| tag(doc, &["type"], None))
+                    {
+                        return Some(jsdoc_typed(&ty));
                     }
                     return Some(
                         d.child_by_field_name("value")
@@ -231,13 +248,17 @@ fn field(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
     let mut cursor = body.walk();
     for member in body.named_children(&mut cursor) {
         match member.kind() {
-            "public_field_definition"
+            "public_field_definition" | "field_definition"
                 if member
                     .child_by_field_name("name")
+                    .or_else(|| member.child_by_field_name("property"))
                     .is_some_and(|n| text(n, source) == name) =>
             {
                 if let Some(ty) = member.child_by_field_name("type") {
                     return typed(Some(ty), source);
+                }
+                if let Some(ty) = jsdoc(member, source).and_then(|doc| tag(doc, &["type"], None)) {
+                    return jsdoc_typed(&ty);
                 }
                 return member
                     .child_by_field_name("value")
@@ -270,7 +291,188 @@ fn field(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
             _ => {}
         }
     }
-    Receiver::Unknown
+    assigned_field(body, name, source, depth)
+}
+
+/// The type of `this.name` from what the class's methods assign to it, as
+/// JavaScript declares a field: a `@type` on an assignment decides, else
+/// every value assigned, `null` and `undefined` aside, must agree.
+fn assigned_field(body: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
+    let mut values = vec![];
+    let mut stack = vec![body];
+    while let Some(n) = stack.pop() {
+        if n.kind() == "assignment_expression"
+            && let Some(left) = n.child_by_field_name("left")
+            && left.kind() == "member_expression"
+            && left
+                .child_by_field_name("object")
+                .is_some_and(|o| o.kind() == "this")
+            && left
+                .child_by_field_name("property")
+                .is_some_and(|p| text(p, source) == name)
+        {
+            let statement = n.parent().filter(|p| p.kind() == "expression_statement");
+            if let Some(ty) = statement
+                .and_then(|s| jsdoc(s, source))
+                .and_then(|doc| tag(doc, &["type"], None))
+            {
+                return jsdoc_typed(&ty);
+            }
+            if let Some(v) = n.child_by_field_name("right")
+                && !matches!(v.kind(), "null" | "undefined")
+            {
+                values.push(v);
+            }
+        }
+        // A class inside has its own `this`.
+        if n != body && CLASSES.contains(&n.kind()) {
+            continue;
+        }
+        let mut cursor = n.walk();
+        stack.extend(n.named_children(&mut cursor));
+    }
+    if values.is_empty() {
+        return Receiver::Unknown;
+    }
+    agreed(values.into_iter().map(|v| value(v, source, depth + 1)))
+}
+
+/// The `/** … */` comment right before `node`, or before the statement
+/// that declares it: `export`, `const f = function`, `x.y = function`.
+fn jsdoc<'s>(node: Node, source: &'s [u8]) -> Option<&'s str> {
+    let mut at = node;
+    loop {
+        if let Some(comment) = at.prev_named_sibling().filter(|c| c.kind() == "comment") {
+            let doc = text(comment, source);
+            return doc.starts_with("/**").then_some(doc);
+        }
+        match at.parent() {
+            Some(p)
+                if matches!(
+                    p.kind(),
+                    "export_statement"
+                        | "variable_declarator"
+                        | "lexical_declaration"
+                        | "variable_declaration"
+                        | "assignment_expression"
+                        | "expression_statement"
+                ) =>
+            {
+                at = p;
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// The type a `JSDoc` block gives with one of `tags`: `@param {Foo} name`
+/// for the parameter `name`, `@type {Foo}`, `@returns {Foo}`.
+fn tag(doc: &str, tags: &[&str], name: Option<&str>) -> Option<String> {
+    let mut rest = doc;
+    while let Some(at) = rest.find('@') {
+        rest = &rest[at + 1..];
+        let word_end = rest
+            .find(|c: char| !c.is_ascii_alphabetic())
+            .unwrap_or(rest.len());
+        if !tags.contains(&&rest[..word_end]) {
+            continue;
+        }
+        let after = rest[word_end..].trim_start();
+        let Some(body) = after.strip_prefix('{') else {
+            continue;
+        };
+        let mut depth = 1;
+        let close = body.char_indices().find_map(|(i, c)| {
+            match c {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                _ => {}
+            }
+            (depth == 0).then_some(i)
+        })?;
+        let ty = &body[..close];
+        let Some(name) = name else {
+            return Some(ty.to_owned());
+        };
+        let named = body[close + 1..]
+            .trim_start()
+            .trim_start_matches('[')
+            .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
+            .next();
+        if named == Some(name) {
+            return Some(ty.to_owned());
+        }
+    }
+    None
+}
+
+/// What a function's `JSDoc` gives with one of `tags`.
+fn documented(function: Node, tags: &[&str], name: Option<&str>, source: &[u8]) -> Receiver {
+    jsdoc(function, source)
+        .and_then(|doc| tag(doc, tags, name))
+        .map_or(Receiver::Unknown, |ty| jsdoc_typed(&ty))
+}
+
+fn jsdoc_typed(ty: &str) -> Receiver {
+    jsdoc_type(ty).map_or(Receiver::Unknown, Receiver::Typed)
+}
+
+/// The class a `JSDoc` type names: `Foo`, `?Foo`, `Foo|null`, `Promise<Foo>`,
+/// `import('./x').Foo`, `module:x~Foo`. `None` for a built-in, a union of
+/// classes, an array or a record.
+fn jsdoc_type(ty: &str) -> Option<String> {
+    let ty = ty
+        .trim()
+        .trim_start_matches(['?', '!'])
+        .trim_end_matches('=');
+    let parts: Vec<&str> = split_union(ty)
+        .into_iter()
+        .map(str::trim)
+        .filter(|p| !matches!(*p, "null" | "undefined" | "void"))
+        .collect();
+    let [one] = parts[..] else { return None };
+    if one.len() != ty.len() {
+        return jsdoc_type(one);
+    }
+    if let Some(inner) = one
+        .strip_prefix("Promise<")
+        .and_then(|r| r.strip_suffix('>'))
+    {
+        return jsdoc_type(inner);
+    }
+    let base = one.split('<').next().unwrap_or(one);
+    if base.contains(['[', '(', '{', '*']) && !base.starts_with("import(") {
+        return None;
+    }
+    let last = base
+        .rsplit(['.', '~', '#', ':', ')'])
+        .next()
+        .unwrap_or(base)
+        .trim();
+    (last.starts_with(char::is_uppercase)
+        && last
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '$'))
+    .then(|| last.to_owned())
+}
+
+/// `A|B<C|D>` → `A`, `B<C|D>`.
+fn split_union(ty: &str) -> Vec<&str> {
+    let mut parts = vec![];
+    let (mut depth, mut start) = (0i32, 0);
+    for (i, c) in ty.char_indices() {
+        match c {
+            '<' | '(' | '{' | '[' => depth += 1,
+            '>' | ')' | '}' | ']' => depth -= 1,
+            '|' if depth == 0 => {
+                parts.push(&ty[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&ty[start..]);
+    parts
 }
 
 fn typed(ty: Option<Node>, source: &[u8]) -> Receiver {
@@ -319,10 +521,15 @@ fn type_name(ty: Node, source: &[u8]) -> Option<String> {
 /// What a function or method says it returns; of a variable, what the
 /// function it holds says.
 pub(super) fn returns(def: Node, source: &[u8]) -> Option<String> {
-    let def = if def.kind() == "variable_declarator" {
+    let function = if def.kind() == "variable_declarator" {
         def.child_by_field_name("value")?
     } else {
         def
     };
-    type_name(def.child_by_field_name("return_type")?, source)
+    match function.child_by_field_name("return_type") {
+        Some(ty) => type_name(ty, source),
+        None => jsdoc(def, source)
+            .and_then(|doc| tag(doc, &["returns", "return"], None))
+            .and_then(|ty| jsdoc_type(&ty)),
+    }
 }

@@ -59,7 +59,7 @@ pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
             .child_by_field_name("function")
             .filter(|f| f.kind() == "selector_expression")
             .and_then(|f| f.child_by_field_name("operand")),
-        Lang::TypeScript | Lang::Tsx if call.kind() == "call_expression" => call
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript if call.kind() == "call_expression" => call
             .child_by_field_name("function")
             .filter(|f| f.kind() == "member_expression")
             .and_then(|f| f.child_by_field_name("object")),
@@ -118,7 +118,7 @@ pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
         },
         Lang::Python => python::value(value, source, 0),
         Lang::Go => go::value(value, source, 0),
-        Lang::TypeScript | Lang::Tsx => typescript::value(value, source, 0),
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript => typescript::value(value, source, 0),
         _ => Receiver::Unchecked,
     }
 }
@@ -1198,7 +1198,7 @@ pub(crate) fn signature(lang: Lang, def: Node, source: &[u8]) -> (Option<String>
             .map(|t| if t == "Self" { "self".to_owned() } else { t }),
         (Lang::Python, _) => python::returns(def, source),
         (Lang::Go, _) => go::returns(def, source),
-        (Lang::TypeScript | Lang::Tsx, _) => typescript::returns(def, source),
+        (Lang::TypeScript | Lang::Tsx | Lang::JavaScript, _) => typescript::returns(def, source),
         _ => None,
     };
     let extends = (lang == Lang::CSharp && def.kind() == "method_declaration")
