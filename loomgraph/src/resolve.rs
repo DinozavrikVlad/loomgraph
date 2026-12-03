@@ -421,7 +421,8 @@ impl<'a> Resolver<'a> {
         let sql = self.sources[fi].lang == Some(Lang::Sql);
         let constant = |c: &usize| {
             let kind = self.def(*c).kind;
-            (kind == DefKind::Constant || (sql && kind.is_type())) && self.reaches(fi, *c)
+            (matches!(kind, DefKind::Constant | DefKind::Class) || (sql && kind.is_type()))
+                && self.reaches(fi, *c)
         };
         let named = |name: &str| -> Vec<usize> {
             self.by_name
@@ -432,6 +433,10 @@ impl<'a> Resolver<'a> {
                 .filter(constant)
                 .collect()
         };
+        // A CSS class or custom property is global to the page.
+        if read.name.starts_with('.') || read.name.starts_with("--") {
+            return self.tiers(fi, &named(&read.name), imported);
+        }
         let Some(owner) = &read.owner else {
             if let Some(b) = bindings
                 .iter()
@@ -826,7 +831,7 @@ impl<'a> Resolver<'a> {
                 vec![self.bash_import(&s.path, i)]
             }
             Some(Lang::Dart) => vec![self.dart_import(&s.path, i)],
-            Some(Lang::C | Lang::Cpp) => vec![self.c_include(&s.path, i)],
+            Some(Lang::C | Lang::Cpp | Lang::Css) => vec![self.c_include(&s.path, i)],
             Some(Lang::Kotlin) => vec![self.kotlin_import(i)],
             Some(Lang::Nix) => vec![self.nix_import(&s.path, i)],
             Some(Lang::Swift) => vec![Binding {
@@ -980,8 +985,8 @@ impl<'a> Resolver<'a> {
 
     // C and C++
 
-    /// `#include "x.h"`: next to the file, from the root, or the one file in
-    /// the tree whose path ends so. The include path of the build is
+    /// `#include "x.h"` or a CSS `@import "x.css"`: next to the file, from
+    /// the root, or the one file in the tree whose path ends so. The include path of the build is
     /// unknown.
     fn c_include(&self, path: &str, i: &Import) -> Binding {
         let spec = i.path.as_str();

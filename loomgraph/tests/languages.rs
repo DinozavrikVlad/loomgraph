@@ -136,6 +136,13 @@ fn nix() {
     check("nix");
 }
 
+/// Classes and custom properties; markup and scripts that name a class
+/// reference it, unless two style sheets define it.
+#[test]
+fn css() {
+    check("css");
+}
+
 /// Each script of `package.json` and each job of a GitHub Actions workflow
 /// is a node: it runs the files it names and calls the scripts it starts.
 #[test]

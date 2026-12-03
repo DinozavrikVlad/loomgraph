@@ -1,0 +1,11 @@
+---
+import "../styles/global.css";
+import { Card } from "../components/Card";
+---
+<main class="hint
+  card">
+  <Card wide={true} />
+</main>
+<script>
+  document.querySelectorAll(".hint").forEach((el) => el.remove());
+</script>

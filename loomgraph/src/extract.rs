@@ -20,6 +20,8 @@ pub enum DefKind {
     Constant,
     /// A script of `package.json`.
     Script,
+    /// A CSS class, named with its dot: `.card`.
+    Class,
 }
 
 impl DefKind {
@@ -33,6 +35,7 @@ impl DefKind {
             "macro" => DefKind::Macro,
             "constant" => DefKind::Constant,
             "script" => DefKind::Script,
+            "class" => DefKind::Class,
             _ => return None,
         })
     }
@@ -48,6 +51,7 @@ impl DefKind {
             DefKind::Macro => "macro",
             DefKind::Constant => "constant",
             DefKind::Script => "script",
+            DefKind::Class => "class",
         }
     }
 
@@ -170,8 +174,18 @@ struct Hit<'t> {
 #[must_use]
 pub fn extract(lang: Lang, source: &str) -> FileFacts {
     if lang == Lang::Astro {
-        let (code, tags) = crate::astro::script(source);
+        let (code, tags, classes) = crate::astro::script(source);
         let mut facts = parse(lang, &code);
+        facts.reads.extend(classes.into_iter().map(|t| Call {
+            name: t.name,
+            owner: Some("class".to_owned()),
+            qualifier: None,
+            member: false,
+            from: None,
+            nesting: 0,
+            line: t.line,
+        }));
+        class_reads(&mut facts);
         facts.calls.extend(tags.into_iter().map(|t| Call {
             name: t.name,
             owner: t.owner,
@@ -185,6 +199,16 @@ pub fn extract(lang: Lang, source: &str) -> FileFacts {
         return facts;
     }
     let mut facts = parse(lang, source);
+    if matches!(lang, Lang::TypeScript | Lang::Tsx | Lang::JavaScript) {
+        class_reads(&mut facts);
+    }
+    if lang == Lang::Css {
+        // `.card.wide` holds `.card`, yet neither belongs to the other.
+        for d in facts.defs.iter_mut().filter(|d| d.kind == DefKind::Class) {
+            d.name.insert(0, '.');
+            d.owners.clear();
+        }
+    }
     if lang == Lang::Npm {
         npm_scripts(source, &mut facts);
     }
@@ -283,6 +307,58 @@ fn command_uses(command: &str, from: Option<usize>, line: u32, facts: &mut FileF
             });
         }
     }
+}
+
+/// The CSS classes a string names, read like constants: the words of a
+/// `class` attribute or a `classList` call, the dotted names of a selector.
+/// Each becomes `.name`, as the CSS side names it.
+fn class_reads(facts: &mut FileFacts) {
+    let reads = std::mem::take(&mut facts.reads);
+    for read in reads {
+        let names: Vec<String> = match read.owner.as_deref() {
+            Some("class" | "className" | "classList") => read
+                .name
+                .split_whitespace()
+                .filter(|w| is_class_name(w))
+                .map(|w| format!(".{w}"))
+                .collect(),
+            Some("querySelector" | "querySelectorAll" | "closest" | "matches") => read
+                .name
+                .split('.')
+                .skip(1)
+                .map(|rest| {
+                    rest.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+                        .next()
+                        .unwrap_or_default()
+                })
+                .filter(|w| is_class_name(w))
+                .map(|w| format!(".{w}"))
+                .collect(),
+            _ => {
+                facts.reads.push(read);
+                continue;
+            }
+        };
+        for name in names {
+            facts.reads.push(Call {
+                name,
+                owner: None,
+                qualifier: None,
+                ..read.clone()
+            });
+        }
+    }
+    facts.reads.sort_by_key(|c| c.line);
+}
+
+/// `card`, `-wide`, `btn_2`: what a CSS class name can be without escapes.
+fn is_class_name(word: &str) -> bool {
+    word.chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '-')
+        && word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// A systemd unit takes the name systemd gives it: `ws-queue` under

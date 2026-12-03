@@ -1,0 +1,40 @@
+node file src/components/Card.tsx
+node function src/components/Card.tsx::Card L1
+node function src/components/Card.tsx::dismiss L5
+node file src/legacy/old.css
+node class src/legacy/old.css::.shared L2
+node file src/pages/index.astro
+node file src/styles/global.css
+node constant src/styles/global.css::--hint-shift L11
+node class src/styles/global.css::.card L4
+node class src/styles/global.css::.hint L10
+node class src/styles/global.css::.hint-dismissed L10
+node class src/styles/global.css::.shared L15
+node class src/styles/global.css::.wide L9
+node file src/styles/tokens.css
+node constant src/styles/tokens.css::--brand L2
+node constant src/styles/tokens.css::--gap L3
+edge contains src/components/Card.tsx -> src/components/Card.tsx::Card
+edge contains src/components/Card.tsx -> src/components/Card.tsx::dismiss
+edge references src/components/Card.tsx::Card -> src/styles/global.css::.card
+edge references src/components/Card.tsx::dismiss -> src/styles/global.css::.card
+edge references src/components/Card.tsx::dismiss -> src/styles/global.css::.hint-dismissed
+edge references src/components/Card.tsx::dismiss -> src/styles/global.css::.wide
+edge contains src/legacy/old.css -> src/legacy/old.css::.shared
+edge calls src/pages/index.astro -> src/components/Card.tsx::Card
+edge imports src/pages/index.astro -> src/components/Card.tsx
+edge imports src/pages/index.astro -> src/styles/global.css
+edge references src/pages/index.astro -> src/styles/global.css::.card
+edge references src/pages/index.astro -> src/styles/global.css::.hint
+edge contains src/styles/global.css -> src/styles/global.css::--hint-shift
+edge contains src/styles/global.css -> src/styles/global.css::.card
+edge contains src/styles/global.css -> src/styles/global.css::.hint
+edge contains src/styles/global.css -> src/styles/global.css::.hint-dismissed
+edge contains src/styles/global.css -> src/styles/global.css::.shared
+edge contains src/styles/global.css -> src/styles/global.css::.wide
+edge imports src/styles/global.css -> src/styles/tokens.css
+edge references src/styles/global.css -> src/styles/global.css::--hint-shift
+edge references src/styles/global.css -> src/styles/tokens.css::--brand
+edge references src/styles/global.css -> src/styles/tokens.css::--gap
+edge contains src/styles/tokens.css -> src/styles/tokens.css::--brand
+edge contains src/styles/tokens.css -> src/styles/tokens.css::--gap

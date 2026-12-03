@@ -1,0 +1,17 @@
+@import "./tokens.css";
+@import "tailwindcss";
+
+.card {
+  padding: var(--gap);
+  border-color: var(--brand);
+}
+
+.card.wide,
+.hint:not(.hint-dismissed):hover {
+  --hint-shift: 2px;
+  transform: translateY(var(--hint-shift));
+}
+
+.shared {
+  color: red;
+}

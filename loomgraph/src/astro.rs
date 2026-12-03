@@ -1,8 +1,9 @@
 //! An Astro component as the TSX a parser can read: the frontmatter, the
 //! bodies of `<script>` tags and the `{…}` expressions of the template stay,
 //! everything else becomes spaces, so lines and columns still match the
-//! file. The template's component tags (`<Header />`) come out separately:
-//! as markup they can't be parsed.
+//! file. The template's component tags (`<Header />`) and the classes its
+//! `class` attributes name come out separately: as markup they can't be
+//! parsed.
 
 /// A component tag in the template: `Header` in `<Header />`, or `Icons`
 /// and `Check` in `<Icons.Check />`.
@@ -13,20 +14,22 @@ pub struct Tag {
     pub line: u32,
 }
 
-/// The readable TSX of `source` and the component tags of its template.
+/// The readable TSX of `source`, the component tags of its template and
+/// the classes of its `class` attributes, each named without its dot.
 #[must_use]
-pub fn script(source: &str) -> (String, Vec<Tag>) {
+pub fn script(source: &str) -> (String, Vec<Tag>, Vec<Tag>) {
     let mut s = Scan {
         src: source.as_bytes(),
         out: source.as_bytes().to_vec(),
         at: 0,
         tags: vec![],
+        classes: vec![],
     };
     s.frontmatter();
     s.template();
     // Only ASCII bytes were replaced, by ASCII bytes.
     let text = String::from_utf8(s.out).unwrap_or_default();
-    (text, s.tags)
+    (text, s.tags, s.classes)
 }
 
 struct Scan<'a> {
@@ -34,6 +37,7 @@ struct Scan<'a> {
     out: Vec<u8>,
     at: usize,
     tags: Vec<Tag>,
+    classes: Vec<Tag>,
 }
 
 impl Scan<'_> {
@@ -131,14 +135,50 @@ impl Scan<'_> {
                     return;
                 }
                 b'"' | b'\'' => {
-                    self.at = self.src[self.at + 1..]
+                    let end = self.src[self.at + 1..]
                         .iter()
                         .position(|&c| c == b)
-                        .map_or(self.src.len(), |p| self.at + p + 2);
+                        .map_or(self.src.len(), |p| self.at + p + 1);
+                    let head = &self.src[..self.at];
+                    if head.ends_with(b"class=")
+                        && head.len() > 6
+                        && head[head.len() - 7].is_ascii_whitespace()
+                    {
+                        self.class_words(self.at + 1, end);
+                    }
+                    self.at = (end + 1).min(self.src.len());
                 }
                 b'{' => self.expression(),
                 _ => self.at += 1,
             }
+        }
+    }
+
+    /// The words of a `class` attribute's value at `from..to`.
+    fn class_words(&mut self, from: usize, to: usize) {
+        let mut line = self.line(from);
+        let mut word = String::new();
+        for &b in &self.src[from..to] {
+            if b.is_ascii_whitespace() {
+                if !word.is_empty() {
+                    let name = std::mem::take(&mut word);
+                    self.classes.push(Tag {
+                        name,
+                        owner: None,
+                        line,
+                    });
+                }
+                line += u32::from(b == b'\n');
+            } else {
+                word.push(char::from(b));
+            }
+        }
+        if !word.is_empty() {
+            self.classes.push(Tag {
+                name: word,
+                owner: None,
+                line,
+            });
         }
     }
 
@@ -213,7 +253,7 @@ mod tests {
     #[test]
     fn keeps_code_and_lines() {
         let src = "---\nimport Card from './Card.astro';\n---\n<h1 class=\"a{b}\">{title(x)}</h1>\n<!-- {no()} -->\n<style>p { color: red }</style>\n<Icons.Check size={n} />\n<script>run();</script>\n";
-        let (text, tags) = script(src);
+        let (text, tags, classes) = script(src);
         assert_eq!(text.lines().count(), src.lines().count());
         assert_eq!(text.len(), src.len());
         assert!(text.contains("import Card from './Card.astro';"));
@@ -231,11 +271,19 @@ mod tests {
                 line: 7
             }]
         );
+        assert_eq!(
+            classes,
+            vec![Tag {
+                name: "a{b}".into(),
+                owner: None,
+                line: 4
+            }]
+        );
     }
 
     #[test]
     fn an_unclosed_expression_stays_blank() {
-        let (text, _) = script("<p>{open(</p>\n");
+        let (text, _, _) = script("<p>{open(</p>\n");
         assert!(!text.contains("open"));
     }
 }

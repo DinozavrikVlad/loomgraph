@@ -56,3 +56,18 @@
 (member_expression
   object: (identifier) @owner
   property: (property_identifier) @name (#match? @name "^[A-Z][A-Z0-9_]+$")) @reference.read
+
+; A CSS class named in code: `el.classList.add("open")`,
+; `document.querySelector(".card")`. The program splits the string into
+; classes.
+(call_expression
+  function: (member_expression
+    object: (member_expression property: (property_identifier) @owner)
+    property: (property_identifier) @_method)
+  arguments: (arguments (string (string_fragment) @name))
+  (#eq? @owner "classList")
+  (#any-of? @_method "add" "remove" "toggle" "contains" "replace")) @reference.read
+(call_expression
+  function: (member_expression property: (property_identifier) @owner)
+  arguments: (arguments . (string (string_fragment) @name))
+  (#any-of? @owner "querySelector" "querySelectorAll" "closest" "matches")) @reference.read

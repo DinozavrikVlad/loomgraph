@@ -1,0 +1,4 @@
+/* Defines .shared too: a use of it is ambiguous and gets no edge. */
+.shared {
+  color: blue;
+}

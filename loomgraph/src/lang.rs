@@ -21,6 +21,7 @@ pub enum Lang {
     Swift,
     PowerShell,
     Nix,
+    Css,
     /// The scripts of a `package.json`.
     Npm,
     /// A GitHub Actions workflow: its jobs and what their steps run.
@@ -28,7 +29,7 @@ pub enum Lang {
 }
 
 impl Lang {
-    pub const ALL: [Lang; 18] = [
+    pub const ALL: [Lang; 19] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -45,6 +46,7 @@ impl Lang {
         Lang::Swift,
         Lang::PowerShell,
         Lang::Nix,
+        Lang::Css,
         Lang::Npm,
         Lang::Workflow,
     ];
@@ -75,6 +77,7 @@ impl Lang {
             "swift" => Lang::Swift,
             "ps1" | "psm1" => Lang::PowerShell,
             "nix" => Lang::Nix,
+            "css" => Lang::Css,
             // A header can be either; C++ reads C.
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" => Lang::Cpp,
             _ => return None,
@@ -83,8 +86,9 @@ impl Lang {
 
     /// The name stored in the graph.
     /// Whether code in `self` can call into code in `other`: TypeScript and
-    /// JavaScript import each other, so do C and C++, and a workflow runs npm
-    /// scripts; other languages stay apart.
+    /// JavaScript import each other, so do C and C++, a workflow runs npm
+    /// scripts, and markup and scripts name CSS classes; other languages stay
+    /// apart.
     #[must_use]
     pub fn reaches(self, other: Lang) -> bool {
         let ecma = |l| {
@@ -98,6 +102,7 @@ impl Lang {
             || (ecma(self) && ecma(other))
             || (c(self) && c(other))
             || (self == Lang::Workflow && other == Lang::Npm)
+            || (ecma(self) && other == Lang::Css)
     }
 
     /// Whether a function is callable only in its own file and in files that
@@ -154,6 +159,7 @@ impl Lang {
             Lang::Swift => "swift",
             Lang::PowerShell => "powershell",
             Lang::Nix => "nix",
+            Lang::Css => "css",
             Lang::Npm => "npm",
             Lang::Workflow => "workflow",
         }
@@ -177,6 +183,7 @@ impl Lang {
             Lang::Swift => tree_sitter_swift::LANGUAGE.into(),
             Lang::PowerShell => tree_sitter_powershell::LANGUAGE.into(),
             Lang::Nix => tree_sitter_nix::LANGUAGE.into(),
+            Lang::Css => tree_sitter_css::LANGUAGE.into(),
             Lang::Npm => tree_sitter_json::LANGUAGE.into(),
             Lang::Workflow => tree_sitter_yaml::LANGUAGE.into(),
         }
@@ -203,6 +210,7 @@ impl Lang {
             Lang::Swift => include_str!("../queries/swift.scm").to_owned(),
             Lang::PowerShell => include_str!("../queries/powershell.scm").to_owned(),
             Lang::Nix => include_str!("../queries/nix.scm").to_owned(),
+            Lang::Css => include_str!("../queries/css.scm").to_owned(),
             Lang::Npm => include_str!("../queries/npm.scm").to_owned(),
             Lang::Workflow => include_str!("../queries/workflow.scm").to_owned(),
         }
