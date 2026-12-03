@@ -25,6 +25,7 @@ pub enum Lang {
     ObjC,
     Java,
     CSharp,
+    Php,
     /// The scripts of a `package.json`.
     Npm,
     /// A GitHub Actions workflow: its jobs and what their steps run.
@@ -32,7 +33,7 @@ pub enum Lang {
 }
 
 impl Lang {
-    pub const ALL: [Lang; 22] = [
+    pub const ALL: [Lang; 23] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -53,6 +54,7 @@ impl Lang {
         Lang::ObjC,
         Lang::Java,
         Lang::CSharp,
+        Lang::Php,
         Lang::Npm,
         Lang::Workflow,
     ];
@@ -87,6 +89,7 @@ impl Lang {
             "m" | "mm" => Lang::ObjC,
             "java" => Lang::Java,
             "cs" => Lang::CSharp,
+            "php" => Lang::Php,
             // A header can be either; C++ reads C.
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" => Lang::Cpp,
             _ => return None,
@@ -192,6 +195,7 @@ impl Lang {
             Lang::ObjC => "objc",
             Lang::Java => "java",
             Lang::CSharp => "csharp",
+            Lang::Php => "php",
             Lang::Npm => "npm",
             Lang::Workflow => "workflow",
         }
@@ -219,6 +223,7 @@ impl Lang {
             Lang::ObjC => tree_sitter_objc::LANGUAGE.into(),
             Lang::Java => tree_sitter_java::LANGUAGE.into(),
             Lang::CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
+            Lang::Php => tree_sitter_php::LANGUAGE_PHP.into(),
             Lang::Npm => tree_sitter_json::LANGUAGE.into(),
             Lang::Workflow => tree_sitter_yaml::LANGUAGE.into(),
         }
@@ -249,6 +254,7 @@ impl Lang {
             Lang::ObjC => [C, include_str!("../queries/objc.scm")].concat(),
             Lang::Java => include_str!("../queries/java.scm").to_owned(),
             Lang::CSharp => include_str!("../queries/csharp.scm").to_owned(),
+            Lang::Php => include_str!("../queries/php.scm").to_owned(),
             Lang::Npm => include_str!("../queries/npm.scm").to_owned(),
             Lang::Workflow => include_str!("../queries/workflow.scm").to_owned(),
         }

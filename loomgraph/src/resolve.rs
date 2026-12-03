@@ -651,7 +651,7 @@ impl<'a> Resolver<'a> {
         }
         let mut member = call.member;
         if let Some(owner) = &call.owner {
-            let own = matches!(owner.as_str(), "self" | "Self" | "this" | "cls");
+            let own = matches!(owner.as_str(), "self" | "Self" | "this" | "cls" | "static");
             let owner = if own {
                 self.own_type(fi, call)
             } else {
@@ -881,6 +881,7 @@ impl<'a> Resolver<'a> {
             Some(Lang::Kotlin) => vec![self.kotlin_import(i)],
             Some(Lang::Java) => vec![self.java_import(i)],
             Some(Lang::CSharp) => vec![self.csharp_import(i)],
+            Some(Lang::Php) => vec![self.php_import(&s.path, i)],
             Some(Lang::Nix) => vec![self.nix_import(&s.path, i)],
             Some(Lang::Swift) => vec![Binding {
                 target: Target::External(format!("module:swift:{}", i.path)),
@@ -1125,6 +1126,54 @@ impl<'a> Resolver<'a> {
         };
         Binding {
             alias: i.alias.clone(),
+            target,
+            ..Binding::default()
+        }
+    }
+
+    // PHP
+
+    /// `require __DIR__ . '/x.php'`: a file, found like a C include.
+    /// `use App\Util\Strings;`: the file whose path ends `App/Util/Strings.php`,
+    /// `Util/Strings.php` or `Strings.php`, the longest that is one file, as
+    /// PSR-4 lays classes out; else the one PHP file that defines the name
+    /// at its top; else a package from outside, by its vendor.
+    fn php_import(&self, path: &str, i: &Import) -> Binding {
+        let spec = i.path.trim_start_matches('\\');
+        let target = if spec.contains(['/', '.']) {
+            self.c_include(path, i).target
+        } else {
+            let parts: Vec<&str> = spec.split('\\').collect();
+            let by_path = (0..parts.len()).find_map(|skip| {
+                let tail = format!("/{}.php", parts[skip..].join("/"));
+                let found: Vec<&&str> =
+                    self.by_path.keys().filter(|p| p.ends_with(&tail)).collect();
+                match found.as_slice() {
+                    [one] => Some((**one).to_owned()),
+                    _ => None,
+                }
+            });
+            let name = parts.last().copied().unwrap_or(spec);
+            let by_name: BTreeSet<String> = self
+                .by_name
+                .get(name)
+                .into_iter()
+                .flatten()
+                .filter(|&&c| {
+                    self.sources[self.defs[c].file].lang == Some(Lang::Php)
+                        && self.def(c).owners.is_empty()
+                })
+                .map(|&c| self.sources[self.defs[c].file].path.clone())
+                .collect();
+            let by_name: Vec<String> = by_name.into_iter().collect();
+            match (by_path.as_ref(), by_name.as_slice()) {
+                (Some(f), _) | (None, [f]) => Target::File(f.clone()),
+                _ => Target::External(format!("module:php:{}", parts[0])),
+            }
+        };
+        Binding {
+            alias: i.alias.clone(),
+            item: i.item.clone(),
             target,
             ..Binding::default()
         }

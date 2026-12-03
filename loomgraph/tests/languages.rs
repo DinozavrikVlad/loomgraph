@@ -164,6 +164,13 @@ fn csharp() {
     check("csharp");
 }
 
+/// A class found by its PSR-4 path, a function by `use function`, a file
+/// by `require`; calls through `$this`, `self::` and a class.
+#[test]
+fn php() {
+    check("php");
+}
+
 /// Each script of `package.json` and each job of a GitHub Actions workflow
 /// is a node: it runs the files it names and calls the scripts it starts.
 #[test]

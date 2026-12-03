@@ -1,0 +1,49 @@
+node module module:php:Psr
+node file src/Core/Base.php
+node type src/Core/Base.php::Base L5
+node method src/Core/Base.php::Base::log L9
+node interface src/Core/Base.php::Named L20
+node interface src/Core/Base.php::Plugin L15
+node file src/Core/Runner.php
+node type src/Core/Runner.php::Helper L35
+node method src/Core/Runner.php::Helper::help L37
+node type src/Core/Runner.php::Runner L11
+node method src/Core/Runner.php::Runner::make L29
+node method src/Core/Runner.php::Runner::name L20
+node method src/Core/Runner.php::Runner::run L13
+node method src/Core/Runner.php::Runner::start L25
+node file src/Util/Strings.php
+node type src/Util/Strings.php::Strings L5
+node constant src/Util/Strings.php::Strings::MAX L7
+node method src/Util/Strings.php::Strings::upper L9
+node file src/Util/functions.php
+node function src/Util/functions.php::trim_all L5
+edge contains src/Core/Base.php -> src/Core/Base.php::Base
+edge contains src/Core/Base.php -> src/Core/Base.php::Named
+edge contains src/Core/Base.php -> src/Core/Base.php::Plugin
+edge contains src/Core/Base.php::Base -> src/Core/Base.php::Base::log
+edge inherits src/Core/Base.php::Plugin -> src/Core/Base.php::Named
+edge contains src/Core/Runner.php -> src/Core/Runner.php::Helper
+edge contains src/Core/Runner.php -> src/Core/Runner.php::Runner
+edge imports src/Core/Runner.php -> module:php:Psr
+edge imports src/Core/Runner.php -> src/Util/Strings.php
+edge imports src/Core/Runner.php -> src/Util/functions.php
+edge contains src/Core/Runner.php::Helper -> src/Core/Runner.php::Helper::help
+edge contains src/Core/Runner.php::Runner -> src/Core/Runner.php::Runner::make
+edge contains src/Core/Runner.php::Runner -> src/Core/Runner.php::Runner::name
+edge contains src/Core/Runner.php::Runner -> src/Core/Runner.php::Runner::run
+edge contains src/Core/Runner.php::Runner -> src/Core/Runner.php::Runner::start
+edge implements src/Core/Runner.php::Runner -> src/Core/Base.php::Plugin
+edge inherits src/Core/Runner.php::Runner -> src/Core/Base.php::Base
+edge calls src/Core/Runner.php::Runner::make -> src/Core/Runner.php::Helper
+edge calls src/Core/Runner.php::Runner::run -> src/Core/Base.php::Base::log
+edge calls src/Core/Runner.php::Runner::run -> src/Core/Runner.php::Helper::help
+edge calls src/Core/Runner.php::Runner::run -> src/Core/Runner.php::Runner::make
+edge calls src/Core/Runner.php::Runner::run -> src/Core/Runner.php::Runner::start
+edge calls src/Core/Runner.php::Runner::run -> src/Util/Strings.php::Strings::upper
+edge calls src/Core/Runner.php::Runner::run -> src/Util/functions.php::trim_all
+edge references src/Core/Runner.php::Runner::run -> src/Util/Strings.php::Strings::MAX
+edge contains src/Util/Strings.php -> src/Util/Strings.php::Strings
+edge contains src/Util/Strings.php::Strings -> src/Util/Strings.php::Strings::MAX
+edge contains src/Util/Strings.php::Strings -> src/Util/Strings.php::Strings::upper
+edge contains src/Util/functions.php -> src/Util/functions.php::trim_all
