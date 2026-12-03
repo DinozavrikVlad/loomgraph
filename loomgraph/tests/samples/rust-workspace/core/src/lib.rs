@@ -7,7 +7,7 @@ pub struct Counter {
 }
 
 impl Counter {
-    pub fn new() -> Self {
+    pub fn new() -> Self { // gate: graph sample, a Default impl would only add nodes
         Self { value: 0 }
     }
 
@@ -23,13 +23,13 @@ impl Counter {
 pub struct Words;
 
 impl Words {
-    pub fn next(&mut self) -> Option<u32> {
+    pub fn next(&mut self) -> Option<u32> { // gate: named like Iterator::next on purpose
         None
     }
 
     pub fn join(&self) {}
 
-    pub fn len(&self) -> usize {
+    pub fn len(&self) -> usize { // gate: named like a std method on purpose
         0
     }
 }

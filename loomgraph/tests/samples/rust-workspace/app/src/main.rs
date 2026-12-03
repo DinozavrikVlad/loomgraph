@@ -66,7 +66,7 @@ impl state::State {
     }
 }
 
-fn fallible() -> Result<(), String> {
+fn fallible() -> std::result::Result<(), String> {
     let mut c = Counter::open("z").map_err(|e| e)?;
     c.bump();
     Ok(())
