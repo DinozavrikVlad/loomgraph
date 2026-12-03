@@ -1,0 +1,334 @@
+//! How close loomgraph's `calls` edges come to a compiler's. A SCIP index
+//! (`rust-analyzer scip`, `scip-typescript` and the like) lists every
+//! reference to a function as the compiler resolved it; each reference
+//! inside another function or a constant is a pair "caller calls callee",
+//! and so is each `calls` edge of the graph. A node is matched to a SCIP
+//! definition by its file and line.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+use loomgraph::graph::Graph;
+use protobuf::Message;
+use scip::types::Index;
+
+/// `SymbolRole.Definition` in the SCIP schema.
+const DEFINITION: i32 = 1;
+
+pub type Pair = (String, String);
+
+#[derive(Debug, Default)]
+pub struct Score {
+    /// The pairs the index gives.
+    pub truth: BTreeSet<Pair>,
+    /// The pairs the graph gives, among the functions the index knows.
+    pub ours: BTreeSet<Pair>,
+    /// Functions left out: the index gives two definitions one symbol
+    /// (rust-analyzer does so for test crates that share a file).
+    pub duplicates: usize,
+    /// References whose caller or callee has no single node of the graph.
+    pub unmapped: BTreeMap<&'static str, usize>,
+    /// Where the index saw each of its pairs first, `file:line`.
+    pub place: HashMap<Pair, String>,
+}
+
+impl Score {
+    #[must_use]
+    pub fn both(&self) -> usize {
+        self.ours.intersection(&self.truth).count()
+    }
+
+    /// The share of the graph's pairs the index confirms.
+    #[must_use]
+    pub fn precision(&self) -> f64 {
+        ratio(self.both(), self.ours.len())
+    }
+
+    /// The share of the index's pairs the graph finds.
+    #[must_use]
+    pub fn recall(&self) -> f64 {
+        ratio(self.both(), self.truth.len())
+    }
+}
+
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "pair counts stay far below 2^52"
+)]
+fn ratio(part: usize, whole: usize) -> f64 {
+    if whole == 0 {
+        return 0.0;
+    }
+    part as f64 / whole as f64
+}
+
+/// Reads an index written by a SCIP indexer.
+///
+/// # Errors
+///
+/// When the bytes are not a SCIP index.
+pub fn read_index(bytes: &[u8]) -> Result<Index, String> {
+    Index::parse_from_bytes(bytes).map_err(|e| format!("not a SCIP index: {e}"))
+}
+
+/// A start and an end, each `(line, column)` from 0.
+type Span = ((i32, i32), (i32, i32));
+
+/// A SCIP range: `[line, column, end line, end column]`, or three numbers
+/// when it ends on the line it starts.
+fn span(range: &[i32]) -> Option<Span> {
+    match *range {
+        [line, column, end] => Some(((line, column), (line, end))),
+        [line, column, end_line, end] => Some(((line, column), (end_line, end))),
+        _ => None,
+    }
+}
+
+/// A function or a method: the SCIP descriptor of a method ends in `(…).`.
+fn is_function(symbol: &str) -> bool {
+    symbol.ends_with(").") && !symbol.starts_with("local ")
+}
+
+/// A function, a method, a static or a constant: what can hold a call.
+fn is_term(symbol: &str) -> bool {
+    symbol.ends_with('.') && !symbol.starts_with("local ")
+}
+
+/// The graph's definitions by file and line.
+struct Nodes<'g>(HashMap<(&'g str, u32), Vec<&'g str>>);
+
+impl<'g> Nodes<'g> {
+    fn new(graph: &'g Graph) -> Self {
+        let mut at: HashMap<(&str, u32), Vec<&str>> = HashMap::new();
+        for node in &graph.nodes {
+            if node.line > 0 && node.kind != "file" && node.kind != "section" {
+                at.entry((node.file.as_str(), node.line))
+                    .or_default()
+                    .push(node.id.as_str());
+            }
+        }
+        Self(at)
+    }
+
+    /// The one node defined at a SCIP line, counted from 0.
+    fn at(&self, file: &str, line0: i32) -> Option<String> {
+        let line = u32::try_from(line0).ok()? + 1;
+        match self.0.get(&(file, line))?.as_slice() {
+            [one] => Some((*one).to_owned()),
+            _ => None,
+        }
+    }
+}
+
+/// Where each function of the index is defined, and the nodes of the
+/// functions defined in more than one place under one symbol.
+fn functions<'i>(
+    index: &'i Index,
+    nodes: &Nodes,
+    prefix: &str,
+) -> (HashMap<&'i str, (String, i32)>, HashSet<String>) {
+    let mut function = HashMap::new();
+    let mut defined: HashMap<&str, Vec<(String, i32)>> = HashMap::new();
+    for doc in &index.documents {
+        for occ in &doc.occurrences {
+            if occ.symbol_roles & DEFINITION != 0
+                && is_function(&occ.symbol)
+                && let Some(((line, _), _)) = span(&occ.range)
+            {
+                let file = format!("{prefix}{}", doc.relative_path);
+                function.insert(occ.symbol.as_str(), (file.clone(), line));
+                defined.entry(&occ.symbol).or_default().push((file, line));
+            }
+        }
+    }
+    let ambiguous = defined
+        .values()
+        .filter(|places| places.len() > 1)
+        .flatten()
+        .filter_map(|(file, line)| nodes.at(file, *line))
+        .collect();
+    (function, ambiguous)
+}
+
+/// Compares the graph with the index. `prefix` is the folder of the index's
+/// root inside the graph's root, empty when both are the same folder.
+#[must_use]
+pub fn compare(index: &Index, graph: &Graph, prefix: &str) -> Score {
+    let nodes = Nodes::new(graph);
+    let (function, ambiguous) = functions(index, &nodes, prefix);
+    let mut score = Score {
+        duplicates: ambiguous.len(),
+        ..Score::default()
+    };
+    let mut owner: HashMap<&str, (String, i32)> = HashMap::new();
+    for doc in &index.documents {
+        let file = format!("{prefix}{}", doc.relative_path);
+        // The definitions here that span a body: a function, or a static or
+        // a constant whose value may call one.
+        let mut bodies: Vec<(Span, &str)> = Vec::new();
+        for occ in &doc.occurrences {
+            if occ.symbol_roles & DEFINITION != 0
+                && is_term(&occ.symbol)
+                && let Some(body) = span(&occ.enclosing_range)
+                && let Some(((line, _), _)) = span(&occ.range)
+            {
+                bodies.push((body, &occ.symbol));
+                owner
+                    .entry(&occ.symbol)
+                    .or_insert_with(|| (file.clone(), line));
+            }
+        }
+        for occ in &doc.occurrences {
+            if occ.symbol_roles & DEFINITION != 0 {
+                continue;
+            }
+            let (Some(callee), Some((start, _))) =
+                (function.get(occ.symbol.as_str()), span(&occ.range))
+            else {
+                continue;
+            };
+            // The innermost body around the reference starts last.
+            let Some((_, holder)) = bodies
+                .iter()
+                .filter(|((from, to), _)| *from <= start && start <= *to)
+                .max_by_key(|((from, _), _)| *from)
+            else {
+                continue;
+            };
+            let (holder_file, holder_line) = &owner[holder];
+            let a = nodes.at(holder_file, *holder_line);
+            let b = nodes.at(&callee.0, callee.1);
+            if [&a, &b]
+                .iter()
+                .any(|n| n.as_ref().is_some_and(|id| ambiguous.contains(id)))
+            {
+                continue;
+            }
+            match (a, b) {
+                (Some(a), Some(b)) if a != b => {
+                    let place = format!("{file}:{}", start.0 + 1);
+                    score.place.entry((a.clone(), b.clone())).or_insert(place);
+                    score.truth.insert((a, b));
+                }
+                (None, _) => *score.unmapped.entry("caller").or_default() += 1,
+                (_, None) => *score.unmapped.entry("callee").or_default() += 1,
+                _ => *score.unmapped.entry("self").or_default() += 1,
+            }
+        }
+    }
+    let callees: HashSet<String> = function
+        .values()
+        .filter_map(|(file, line)| nodes.at(file, *line))
+        .filter(|id| !ambiguous.contains(id))
+        .collect();
+    score.ours = graph_pairs(index, graph, prefix, &callees, &ambiguous);
+    score
+}
+
+/// The graph's `calls` from a file the index covers to a function it knows.
+fn graph_pairs(
+    index: &Index,
+    graph: &Graph,
+    prefix: &str,
+    callees: &HashSet<String>,
+    ambiguous: &HashSet<String>,
+) -> BTreeSet<Pair> {
+    let files: HashSet<String> = index
+        .documents
+        .iter()
+        .map(|d| format!("{prefix}{}", d.relative_path))
+        .collect();
+    let file_of: HashMap<&str, &str> = graph
+        .nodes
+        .iter()
+        .map(|n| (n.id.as_str(), n.file.as_str()))
+        .collect();
+    graph
+        .edges
+        .iter()
+        .filter(|edge| {
+            edge.relation == "calls"
+                && file_of
+                    .get(edge.source.as_str())
+                    .is_some_and(|f| files.contains(*f))
+                && callees.contains(&edge.target)
+                && !ambiguous.contains(&edge.source)
+        })
+        .map(|edge| (edge.source.clone(), edge.target.clone()))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use loomgraph::graph::{Edge, Graph, Node};
+    use scip::types::{Document, Index, Occurrence};
+
+    use super::compare;
+
+    fn occurrence(symbol: &str, range: &[i32], enclosing: &[i32], roles: i32) -> Occurrence {
+        Occurrence {
+            symbol: symbol.to_owned(),
+            range: range.to_vec(),
+            enclosing_range: enclosing.to_vec(),
+            symbol_roles: roles,
+            ..Occurrence::default()
+        }
+    }
+
+    fn node(name: &str, line: u32) -> Node {
+        Node {
+            id: format!("src/lib.rs::{name}"),
+            label: name.to_owned(),
+            kind: "function".to_owned(),
+            file: "src/lib.rs".to_owned(),
+            line,
+        }
+    }
+
+    fn calls(from: &str, to: &str) -> Edge {
+        Edge {
+            source: format!("src/lib.rs::{from}"),
+            target: format!("src/lib.rs::{to}"),
+            relation: "calls".to_owned(),
+            file: "src/lib.rs".to_owned(),
+            line: 0,
+        }
+    }
+
+    /// `f` calls `g`, and `CACHE`'s value calls `g` too; the graph has
+    /// `f -> g` right, `g -> f` wrong and misses `CACHE -> g`.
+    #[test]
+    fn pairs_come_from_the_innermost_body_around_a_reference() {
+        let f = "rust-analyzer cargo x 0.1.0 f().";
+        let g = "rust-analyzer cargo x 0.1.0 g().";
+        let cache = "rust-analyzer cargo x 0.1.0 CACHE.";
+        let index = Index {
+            documents: vec![Document {
+                relative_path: "src/lib.rs".to_owned(),
+                occurrences: vec![
+                    occurrence(f, &[0, 3, 4], &[0, 0, 2, 1], 1),
+                    occurrence(g, &[1, 4, 5], &[], 0),
+                    occurrence("local 0", &[1, 8, 9], &[], 0),
+                    occurrence(g, &[4, 3, 4], &[4, 0, 6, 1], 1),
+                    occurrence(cache, &[8, 7, 12], &[8, 0, 8, 30], 1),
+                    occurrence(g, &[8, 20, 21], &[], 0),
+                ],
+                ..Document::default()
+            }],
+            ..Index::default()
+        };
+        let graph = Graph {
+            format: 1,
+            nodes: vec![node("f", 1), node("g", 5), node("CACHE", 9)],
+            edges: vec![calls("f", "g"), calls("g", "f")],
+        };
+        let score = compare(&index, &graph, "");
+        let pair = |a: &str, b: &str| (format!("src/lib.rs::{a}"), format!("src/lib.rs::{b}"));
+        assert_eq!(
+            score.truth.iter().cloned().collect::<Vec<_>>(),
+            [pair("CACHE", "g"), pair("f", "g")]
+        );
+        assert_eq!(score.both(), 1);
+        assert!((score.precision() - 0.5).abs() < 1e-9);
+        assert!((score.recall() - 0.5).abs() < 1e-9);
+    }
+}

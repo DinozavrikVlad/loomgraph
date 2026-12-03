@@ -34,3 +34,15 @@ jobs:
       - if: matrix.os == 'ubuntu-latest'
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+
+  # The graph's calls against rust-analyzer's index of this repository; the
+  # floors are in accuracy/projects.toml
+  accuracy:
+    runs-on: ubuntu-latest
+    steps:
+      # nosemgrep: github-actions-mutable-action-tag
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: cargo run --release --locked -p accuracy -- run --check loomgraph

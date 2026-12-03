@@ -89,6 +89,22 @@ The goal is every language [Graphify](https://github.com/Graphify-Labs/graphify)
 reads, and a few it doesn't, such as Nix. A language is a tree-sitter grammar and a query; see
 `loomgraph/queries/README.md`.
 
+## Accuracy
+
+The calls in the graph are checked against a compiler's. A
+[SCIP](https://github.com/scip-code/scip) index, such as `rust-analyzer scip`
+writes, lists every call as the compiler resolved it, and `accuracy/`
+compares the two:
+
+| Project | Language | Precision | Recall |
+| --- | --- | --- | --- |
+| loomgraph | Rust | 99.8% | 93.7% |
+
+Precision is the share of the graph's calls the compiler confirms, recall
+the share of the compiler's calls the graph finds. CI keeps both at or above
+the floors in `accuracy/projects.toml`; `cargo run --release -p accuracy --
+run` measures them.
+
 ## Credits
 
 loomgraph follows the design of Graphify by Safi Shamsi and the Graphify

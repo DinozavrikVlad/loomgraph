@@ -7,6 +7,11 @@ first so we can agree on the approach before you write it.
 
 - `loomgraph/`: the program.
 - `checks/`: tests of the repository itself.
+- `accuracy/`: the graph's calls against a compiler's SCIP index, for the
+  projects in `accuracy/projects.toml`. `cargo run --release -p accuracy --
+  run --check` measures them and fails below a floor; `--sample 12` shows
+  pairs only one side has. Indexing this repository needs rust-analyzer,
+  which `rust-toolchain.toml` installs.
 
 ## Checks
 

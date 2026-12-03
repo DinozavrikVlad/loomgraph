@@ -1,5 +1,5 @@
 [workspace]
-members = ["checks", "loomgraph"]
+members = ["accuracy", "checks", "loomgraph"]
 resolver = "3"
 
 [workspace.package]

@@ -91,6 +91,21 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 Язык это грамматика tree-sitter и запрос к ней, см.
 `loomgraph/queries/README.md`.
 
+## Точность
+
+Вызовы в графе сверяются с компилятором. Индекс
+[SCIP](https://github.com/scip-code/scip), такой, какой пишет
+`rust-analyzer scip`, перечисляет каждый вызов так, как его разрешил
+компилятор, а `accuracy/` сравнивает их:
+
+| Проект | Язык | Точность | Полнота |
+| --- | --- | --- | --- |
+| loomgraph | Rust | 99,8% | 93,7% |
+
+Точность: доля вызовов графа, которые подтверждает компилятор; полнота: доля
+вызовов компилятора, которые нашёл граф. CI держит обе не ниже порогов в
+`accuracy/projects.toml`; меряет их `cargo run --release -p accuracy -- run`.
+
 ## Благодарности
 
 loomgraph повторяет устройство Graphify, авторы Safi Shamsi и участники

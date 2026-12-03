@@ -13,3 +13,5 @@ Notable changes, newest first.
 - `loomgraph explain`: a node and every edge it has, grouped by kind.
 - `loomgraph path`: the shortest chain of edges between two nodes.
 - The repository: license, checks and CI.
+- `accuracy/`: the graph's calls measured against a compiler's SCIP index,
+  with floors CI holds.
