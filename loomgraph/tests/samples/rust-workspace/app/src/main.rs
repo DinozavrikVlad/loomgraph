@@ -60,6 +60,11 @@ fn untyped(words: &[String]) {
 
 fn helper() {}
 
+fn formats() -> String {
+    let shout = |n: u32| n;
+    format!("{}", shout(2))
+}
+
 impl state::State {
     fn go(&mut self) {
         self.counter.bump();

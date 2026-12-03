@@ -3,16 +3,17 @@ node file app/Cargo.toml
 node file app/src/main.rs
 node type app/src/main.rs::App L7
 node method app/src/main.rs::App::tick L12
-node method app/src/main.rs::State::go L64
+node method app/src/main.rs::State::go L69
 node function app/src/main.rs::by_parameter L39
 node function app/src/main.rs::chain L31
-node function app/src/main.rs::fallible L69
+node function app/src/main.rs::fallible L74
+node function app/src/main.rs::formats L63
 node function app/src/main.rs::helper L61
 node function app/src/main.rs::main L17
 node function app/src/main.rs::make L35
-node function app/src/main.rs::make_later L80
+node function app/src/main.rs::make_later L85
 node function app/src/main.rs::untyped L44
-node function app/src/main.rs::waits L75
+node function app/src/main.rs::waits L80
 node file app/src/state.rs
 node type app/src/state.rs::State L5
 node function app/src/state.rs::write L3
@@ -50,6 +51,7 @@ edge contains app/src/main.rs -> app/src/main.rs::App
 edge contains app/src/main.rs -> app/src/main.rs::by_parameter
 edge contains app/src/main.rs -> app/src/main.rs::chain
 edge contains app/src/main.rs -> app/src/main.rs::fallible
+edge contains app/src/main.rs -> app/src/main.rs::formats
 edge contains app/src/main.rs -> app/src/main.rs::helper
 edge contains app/src/main.rs -> app/src/main.rs::main
 edge contains app/src/main.rs -> app/src/main.rs::make
@@ -64,6 +66,7 @@ edge calls app/src/main.rs::App::tick -> core/src/lib.rs::Counter::bump
 edge calls app/src/main.rs::State::go -> core/src/lib.rs::Counter::bump
 edge calls app/src/main.rs::by_parameter -> core/src/lib.rs::Counter::bump
 edge calls app/src/main.rs::chain -> core/src/lib.rs::Counter::bump
+edge calls app/src/main.rs::fallible -> core/src/lib.rs::Counter::bump
 edge calls app/src/main.rs::fallible -> core/src/lib.rs::Counter::open
 edge calls app/src/main.rs::main -> app/src/main.rs::make
 edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::bump
@@ -74,6 +77,7 @@ edge calls app/src/main.rs::make -> core/src/lib.rs::Counter::new
 edge calls app/src/main.rs::make_later -> core/src/lib.rs::Counter::new
 edge calls app/src/main.rs::untyped -> app/src/main.rs::helper
 edge calls app/src/main.rs::waits -> app/src/main.rs::make_later
+edge calls app/src/main.rs::waits -> core/src/lib.rs::Counter::bump
 edge contains app/src/state.rs -> app/src/state.rs::State
 edge contains app/src/state.rs -> app/src/state.rs::write
 edge imports app/src/state.rs -> core/src/lib.rs
@@ -108,5 +112,3 @@ edge contains other/src/lib.rs -> other/src/lib.rs::from_str
 edge contains other/src/lib.rs -> other/src/lib.rs::helper
 edge contains other/src/lib.rs::Cursor -> other/src/lib.rs::Cursor::join
 edge contains other/src/lib.rs::Cursor -> other/src/lib.rs::Cursor::next
-edge calls app/src/main.rs::fallible -> core/src/lib.rs::Counter::bump
-edge calls app/src/main.rs::waits -> core/src/lib.rs::Counter::bump
