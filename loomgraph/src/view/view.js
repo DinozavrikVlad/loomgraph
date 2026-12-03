@@ -594,15 +594,19 @@
 
   // ---- the camera ----
   // The part of the canvas the panels over it leave free: beside a panel
-  // at a side, above a sheet across the bottom. Canvas pixels.
-  function freeBox() {
+  // at a side, above a sheet across the bottom. Canvas pixels. Without
+  // the card, the settings card at the side does not count: the whole graph
+  // stands in the middle of the window and may run under the card.
+  function freeBox(card = true) {
     const own = canvas.getBoundingClientRect();
     let x0 = 0;
     let x1 = width;
     let y1 = height;
-    for (const el of [details, document.getElementById("lg-card")]) {
+    const settings = document.getElementById("lg-card");
+    for (const el of [details, settings]) {
       if (el.hidden || !el.getClientRects().length) continue;
       const box = el.getBoundingClientRect();
+      if (el === settings && !card && box.width < width - 48) continue;
       if (box.width >= width - 48) y1 = Math.min(y1, box.top - own.top);
       else if (box.left - own.left > width / 2) x1 = Math.min(x1, box.left - own.left);
       else x0 = Math.max(x0, box.right - own.left);
@@ -630,7 +634,7 @@
       y1 = Math.max(y1, y[i]);
     }
     if (x0 === Infinity) return null;
-    const [fx0, fx1, fy0, fy1] = freeBox();
+    const [fx0, fx1, fy0, fy1] = freeBox(false);
     const pad = 48;
     const nk = Math.min(4, Math.max(0.02, Math.min((fx1 - fx0 - 2 * pad) / (x1 - x0 || 1), (fy1 - fy0 - 2 * pad) / (y1 - y0 || 1))));
     return [nk, (fx0 + fx1) / 2, (fy0 + fy1) / 2, (x0 + x1) / 2, (y0 + y1) / 2];
@@ -645,7 +649,7 @@
 
   // While the layout moves and the reader has not moved the view, the
   // camera eases after it: out at once when the graph would leave the
-  // free part, in only once the layout is nearly still.
+  // window, in only once the layout is nearly still.
   let autofit = false;
   function followLayout(ms) {
     const t = fitTarget();

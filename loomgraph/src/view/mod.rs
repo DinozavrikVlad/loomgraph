@@ -419,6 +419,23 @@ mod tests {
         assert_eq!(base64(b"ab"), "YWI=");
     }
 
+    /// The owner's choice of 03.12.2026: fitting puts the graph in the
+    /// middle of the window, under the settings card if need be, while a
+    /// picked node stays clear of it. No browser runs here, so this reads
+    /// the script.
+    #[test]
+    fn fitting_centers_on_the_window_and_a_picked_node_avoids_the_card() {
+        let body = |name: &str| {
+            let start = SCRIPT
+                .find(&format!("function {name}("))
+                .unwrap_or_else(|| panic!("no {name}"));
+            let end = SCRIPT[start..].find("\n  }\n").map_or(SCRIPT.len(), |e| start + e);
+            &SCRIPT[start..end]
+        };
+        assert!(body("fitTarget").contains("freeBox(false)"));
+        assert!(body("middle").contains("freeBox()"));
+    }
+
     #[test]
     fn the_largest_folder_splits_into_its_subfolders() {
         let mut nodes = vec![node("module:rust:serde", "serde", "module", "")];

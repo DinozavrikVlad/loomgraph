@@ -43,9 +43,13 @@ color-blind readers in both themes; text never takes a folder's color.
   unfolds. The layout's first steps are a twentieth of a normal step and grow
   to a whole one as it cools (`OPENING_FIRST_STEP`), so the burst apart
   takes about 2 s and the graph comes to rest in about 6 s. The camera eases
-  after it, zooming out at once when the graph would leave the free part of
-  the canvas and in only once it is nearly still; nothing is ever cut by the
-  window's edge. Any move of the view by the reader stops the camera.
+  after it, zooming out at once when the graph would leave the window and in
+  only once it is nearly still; nothing is ever cut by the window's edge.
+  Any move of the view by the reader stops the camera.
+- Fitting, on load and with Fit, puts the graph in the middle of the
+  window; the settings card does not count, and the graph's edge may run
+  under it (the owner's choice, 03.12.2026). The details panel and a sheet
+  from the bottom do count.
 - Highlight on the canvas: a node lights only after the pointer rests on it
   70 ms and goes out 120 ms after it leaves, so a pointer passing over the
   graph changes nothing. Nodes, links and labels fade to their new look,
