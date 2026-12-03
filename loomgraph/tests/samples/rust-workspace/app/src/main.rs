@@ -1,0 +1,47 @@
+use core_lib::Counter;
+use serde_json::*;
+use std::path::Path;
+
+struct App {
+    counter: Counter,
+}
+
+impl App {
+    fn tick(&mut self) {
+        self.counter.bump();
+    }
+}
+
+fn main() {
+    let mut fresh = Counter::new();
+    fresh.bump();
+    let mut opened = Counter::open("x").unwrap();
+    opened.bump();
+    let mut tried = Counter::open("y").expect("opens");
+    tried.bump();
+    Counter::new().bump();
+    let mut declared: Counter = make();
+    declared.bump();
+    make().bump();
+}
+
+fn make() -> Counter {
+    Counter::new()
+}
+
+fn by_parameter(counter: &mut Counter, path: &Path) {
+    counter.bump();
+    path.join("x");
+}
+
+fn untyped(words: &[String]) {
+    let mut it = words.iter();
+    it.next();
+    for w in words {
+        w.len();
+    }
+    helper();
+    from_str::<u32>("1").ok();
+}
+
+fn helper() {}

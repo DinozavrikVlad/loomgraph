@@ -57,6 +57,14 @@ fn rust() {
     check("rust");
 }
 
+/// A call lands only in its own crate or one it depends on; a method called
+/// on a value lands on the value's declared type; `mod common;` in a test
+/// crate is `tests/common/mod.rs`.
+#[test]
+fn rust_workspace() {
+    check("rust-workspace");
+}
+
 #[test]
 fn go() {
     check("go");

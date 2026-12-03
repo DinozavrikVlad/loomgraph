@@ -1,0 +1,71 @@
+node file Cargo.toml
+node file app/Cargo.toml
+node file app/src/main.rs
+node type app/src/main.rs::App L5
+node method app/src/main.rs::App::tick L10
+node function app/src/main.rs::by_parameter L32
+node function app/src/main.rs::helper L47
+node function app/src/main.rs::main L15
+node function app/src/main.rs::make L28
+node function app/src/main.rs::untyped L37
+node file app/tests/common/mod.rs
+node function app/tests/common/mod.rs::make L3
+node function app/tests/common/mod.rs::setup L1
+node file app/tests/flow.rs
+node function app/tests/flow.rs::runs L6
+node file core/Cargo.toml
+node file core/src/lib.rs
+node type core/src/lib.rs::Counter L1
+node method core/src/lib.rs::Counter::bump L14
+node method core/src/lib.rs::Counter::new L6
+node method core/src/lib.rs::Counter::open L10
+node type core/src/lib.rs::Words L19
+node method core/src/lib.rs::Words::join L26
+node method core/src/lib.rs::Words::len L28
+node method core/src/lib.rs::Words::next L22
+node function core/src/lib.rs::helper L33
+node module module:rust:serde_json
+node file other/Cargo.toml
+node file other/src/lib.rs
+node type other/src/lib.rs::Cursor L1
+node method other/src/lib.rs::Cursor::join L8
+node method other/src/lib.rs::Cursor::next L4
+node function other/src/lib.rs::from_str L13
+node function other/src/lib.rs::helper L11
+edge contains app/src/main.rs -> app/src/main.rs::App
+edge contains app/src/main.rs -> app/src/main.rs::by_parameter
+edge contains app/src/main.rs -> app/src/main.rs::helper
+edge contains app/src/main.rs -> app/src/main.rs::main
+edge contains app/src/main.rs -> app/src/main.rs::make
+edge contains app/src/main.rs -> app/src/main.rs::untyped
+edge imports app/src/main.rs -> core/src/lib.rs
+edge imports app/src/main.rs -> module:rust:serde_json
+edge contains app/src/main.rs::App -> app/src/main.rs::App::tick
+edge calls app/src/main.rs::App::tick -> core/src/lib.rs::Counter::bump
+edge calls app/src/main.rs::by_parameter -> core/src/lib.rs::Counter::bump
+edge calls app/src/main.rs::main -> app/src/main.rs::make
+edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::bump
+edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::new
+edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::open
+edge calls app/src/main.rs::make -> core/src/lib.rs::Counter::new
+edge calls app/src/main.rs::untyped -> app/src/main.rs::helper
+edge contains app/tests/common/mod.rs -> app/tests/common/mod.rs::make
+edge contains app/tests/common/mod.rs -> app/tests/common/mod.rs::setup
+edge contains app/tests/flow.rs -> app/tests/flow.rs::runs
+edge contains app/tests/flow.rs -> app/tests/common/mod.rs
+edge calls app/tests/flow.rs::runs -> app/tests/common/mod.rs::make
+edge calls app/tests/flow.rs::runs -> app/tests/common/mod.rs::setup
+edge contains core/src/lib.rs -> core/src/lib.rs::Counter
+edge contains core/src/lib.rs -> core/src/lib.rs::Words
+edge contains core/src/lib.rs -> core/src/lib.rs::helper
+edge contains core/src/lib.rs::Words -> core/src/lib.rs::Words::join
+edge contains core/src/lib.rs::Words -> core/src/lib.rs::Words::len
+edge contains core/src/lib.rs::Words -> core/src/lib.rs::Words::next
+edge contains core/src/lib.rs::Counter -> core/src/lib.rs::Counter::bump
+edge contains core/src/lib.rs::Counter -> core/src/lib.rs::Counter::new
+edge contains core/src/lib.rs::Counter -> core/src/lib.rs::Counter::open
+edge contains other/src/lib.rs -> other/src/lib.rs::Cursor
+edge contains other/src/lib.rs -> other/src/lib.rs::from_str
+edge contains other/src/lib.rs -> other/src/lib.rs::helper
+edge contains other/src/lib.rs::Cursor -> other/src/lib.rs::Cursor::join
+edge contains other/src/lib.rs::Cursor -> other/src/lib.rs::Cursor::next
