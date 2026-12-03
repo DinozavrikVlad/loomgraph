@@ -88,7 +88,11 @@ fn explain_lists_every_edge_by_kind() {
         ("Calls", vec!["src/store.rs::Store::write"]),
         (
             "Called by",
-            vec!["src/lib.rs::open", "src/store.rs::tests::saves"],
+            vec![
+                "src/lib.rs::open",
+                "src/store.rs::tests::saves",
+                "tests/smoke.rs::in_macros",
+            ],
         ),
     ];
     assert_eq!(

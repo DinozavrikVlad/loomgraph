@@ -203,6 +203,10 @@ pub struct FileFacts {
     /// The namespaces the file's code is declared in: C#.
     pub namespaces: Vec<String>,
     pub fields: Vec<Field>,
+    /// Rust: the macros the file defines that write a function it names.
+    pub fn_macros: Vec<crate::rust_macros::FnMacro>,
+    /// Rust: the macros the file invokes where an item goes.
+    pub macro_items: Vec<crate::rust_macros::MacroItem>,
 }
 
 /// One query match, reduced to what the rest of this module needs.
@@ -585,7 +589,10 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
         .collect();
     let mut out = facts(lang, &hits, bytes);
     match lang {
-        Lang::Rust => out.fields = crate::receiver::rust_fields(tree.root_node(), bytes),
+        Lang::Rust => {
+            out.fields = crate::receiver::rust_fields(tree.root_node(), bytes);
+            (out.fn_macros, out.macro_items) = crate::rust_macros::scan(tree.root_node(), bytes);
+        }
         Lang::Go => out.fields = crate::receiver::go_fields(tree.root_node(), bytes),
         _ => {}
     }
@@ -730,16 +737,9 @@ fn uses(lang: Lang, hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &
                 if read && !is_read(hit.node, c.contains_key("qualifier")) {
                     continue;
                 }
-                // `x.f(` in a macro's tokens: a call through a value of no
-                // known type, matched as a bare `f(` by the query.
-                // `fn f(` there is a definition a macro writes.
-                if hit.node.parent().is_some_and(|p| p.kind() == "token_tree")
-                    && hit.node.prev_sibling().is_some_and(|p| {
-                        (p.kind() == "." && !c.contains_key("owner")) || p.kind() == "fn"
-                    })
-                {
+                let Some(token_value) = in_tokens(hit.node, c.contains_key("owner"), source) else {
                     continue;
-                }
+                };
                 let (start, end) = (hit.node.start_byte(), hit.node.end_byte());
                 let from = spans
                     .iter()
@@ -761,8 +761,9 @@ fn uses(lang: Lang, hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &
                         .or(qualifier.as_ref())
                         .map(|o| last_segment(o)),
                     qualifier,
-                    member: c.contains_key("receiver"),
-                    receiver: crate::receiver::of(lang, hit.node, source),
+                    member: c.contains_key("receiver") || token_value.is_some(),
+                    receiver: token_value
+                        .unwrap_or_else(|| crate::receiver::of(lang, hit.node, source)),
                     macro_call: hit.node.kind() == "macro_invocation",
                     from,
                     nesting: nesting(spans, &out.defs, start, end),
@@ -822,6 +823,26 @@ fn uses(lang: Lang, hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &
         }
     }
     settle(&mut out.calls, &call_bytes);
+}
+
+/// A call the query found in a macro's tokens, `name` at `node`: `None`
+/// when it is no call to link, else the value it is made on, if any.
+/// `x.f(` is matched as a bare `f(`: a call through `x`, which only a
+/// variable declared with a type makes a link. `fn f(` there is a
+/// definition a macro writes.
+#[expect(
+    clippy::option_option,
+    reason = "no link, a call, or a call through a value"
+)]
+fn in_tokens(node: Node, has_owner: bool, source: &[u8]) -> Option<Option<Receiver>> {
+    if node.parent().is_some_and(|p| p.kind() == "token_tree")
+        && node
+            .prev_sibling()
+            .is_some_and(|p| (p.kind() == "." && !has_owner) || p.kind() == "fn")
+    {
+        return crate::receiver::rust_token_value(node, source).map(Some);
+    }
+    Some(None)
 }
 
 /// The file a `#[path = "…"]` attribute gives the `mod` item at `node`.

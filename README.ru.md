@@ -107,8 +107,8 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 
 | Проект | Язык | Точность | Полнота |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 100,0% | 93,7% |
-| [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 98,5% | 78,2% |
+| loomgraph | Rust | 100,0% | 94,8% |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 98,6% | 84,6% |
 | [cobra](https://github.com/spf13/cobra) | Go | 99,9% | 99,5% |
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100,0% | 100,0% |
 | [click](https://github.com/pallets/click) | Python | 97,1% | 90,0% |

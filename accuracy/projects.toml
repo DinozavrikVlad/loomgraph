@@ -10,7 +10,7 @@ name = "loomgraph"
 language = "Rust"
 index = "rust-analyzer scip . --output {out}"
 precision = 0.995
-recall = 0.932
+recall = 0.943
 
 [[project]]
 name = "ripgrep"
@@ -18,8 +18,8 @@ language = "Rust"
 repo = "https://github.com/BurntSushi/ripgrep"
 commit = "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f"
 index = "rust-analyzer scip . --output {out}"
-precision = 0.985
-recall = 0.782
+precision = 0.986
+recall = 0.846
 
 [[project]]
 name = "ky"

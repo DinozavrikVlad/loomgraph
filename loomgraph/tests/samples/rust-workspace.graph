@@ -2,18 +2,21 @@ node file Cargo.toml
 node file app/Cargo.toml
 node file app/src/main.rs
 node type app/src/main.rs::App L7
-node method app/src/main.rs::App::tick L12
-node method app/src/main.rs::State::go L70
-node function app/src/main.rs::by_parameter L39
-node function app/src/main.rs::chain L31
-node function app/src/main.rs::fallible L75
-node function app/src/main.rs::formats L64
-node function app/src/main.rs::helper L62
-node function app/src/main.rs::main L17
-node function app/src/main.rs::make L35
-node function app/src/main.rs::make_later L86
-node function app/src/main.rs::untyped L44
-node function app/src/main.rs::waits L81
+node method app/src/main.rs::App::tick L13
+node method app/src/main.rs::State::go L74
+node function app/src/main.rs::by_parameter L43
+node function app/src/main.rs::chain L34
+node function app/src/main.rs::closures L94
+node function app/src/main.rs::fallible L79
+node function app/src/main.rs::formats L68
+node function app/src/main.rs::helper L66
+node function app/src/main.rs::in_tokens L107
+node function app/src/main.rs::main L18
+node function app/src/main.rs::make L39
+node function app/src/main.rs::make_later L90
+node function app/src/main.rs::untyped L48
+node function app/src/main.rs::unwrapped L98
+node function app/src/main.rs::waits L85
 node file app/src/state.rs
 node type app/src/state.rs::State L5
 node function app/src/state.rs::write L3
@@ -21,7 +24,9 @@ node file app/tests/common/mod.rs
 node function app/tests/common/mod.rs::make L3
 node function app/tests/common/mod.rs::setup L1
 node file app/tests/flow.rs
-node function app/tests/flow.rs::runs L6
+node function app/tests/flow.rs::bumps L21
+node macro app/tests/flow.rs::check L6
+node function app/tests/flow.rs::runs L16
 node file app/tests/suite.rs
 node function app/tests/suite.rs::all L6
 node file app/tests/suite/part.rs
@@ -50,13 +55,16 @@ node function other/src/lib.rs::helper L11
 edge contains app/src/main.rs -> app/src/main.rs::App
 edge contains app/src/main.rs -> app/src/main.rs::by_parameter
 edge contains app/src/main.rs -> app/src/main.rs::chain
+edge contains app/src/main.rs -> app/src/main.rs::closures
 edge contains app/src/main.rs -> app/src/main.rs::fallible
 edge contains app/src/main.rs -> app/src/main.rs::formats
 edge contains app/src/main.rs -> app/src/main.rs::helper
+edge contains app/src/main.rs -> app/src/main.rs::in_tokens
 edge contains app/src/main.rs -> app/src/main.rs::main
 edge contains app/src/main.rs -> app/src/main.rs::make
 edge contains app/src/main.rs -> app/src/main.rs::make_later
 edge contains app/src/main.rs -> app/src/main.rs::untyped
+edge contains app/src/main.rs -> app/src/main.rs::unwrapped
 edge contains app/src/main.rs -> app/src/main.rs::waits
 edge contains app/src/main.rs -> app/src/state.rs
 edge imports app/src/main.rs -> core/src/lib.rs
@@ -65,9 +73,14 @@ edge contains app/src/main.rs::App -> app/src/main.rs::App::tick
 edge calls app/src/main.rs::App::tick -> core/src/lib.rs::Counter::bump via type
 edge calls app/src/main.rs::State::go -> core/src/lib.rs::Counter::bump via type
 edge calls app/src/main.rs::by_parameter -> core/src/lib.rs::Counter::bump via type
+edge calls app/src/main.rs::chain -> app/src/main.rs::unwrapped via file
 edge calls app/src/main.rs::chain -> core/src/lib.rs::Counter::bump via type
+edge calls app/src/main.rs::closures -> core/src/lib.rs::Counter::bump via type
 edge calls app/src/main.rs::fallible -> core/src/lib.rs::Counter::bump via type
 edge calls app/src/main.rs::fallible -> core/src/lib.rs::Counter::open via path
+edge calls app/src/main.rs::in_tokens -> core/src/lib.rs::Counter::bump via type
+edge calls app/src/main.rs::main -> app/src/main.rs::closures via file
+edge calls app/src/main.rs::main -> app/src/main.rs::in_tokens via file
 edge calls app/src/main.rs::main -> app/src/main.rs::make via file
 edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::bump via type
 edge calls app/src/main.rs::main -> core/src/lib.rs::Counter::new via path
@@ -77,6 +90,7 @@ edge calls app/src/main.rs::make -> core/src/lib.rs::Counter::new via path
 edge calls app/src/main.rs::make_later -> core/src/lib.rs::Counter::new via path
 edge calls app/src/main.rs::untyped -> app/src/main.rs::formats via file
 edge calls app/src/main.rs::untyped -> app/src/main.rs::helper via file
+edge calls app/src/main.rs::unwrapped -> core/src/lib.rs::Counter::bump via type
 edge calls app/src/main.rs::waits -> app/src/main.rs::make_later via file
 edge calls app/src/main.rs::waits -> core/src/lib.rs::Counter::bump via type
 edge contains app/src/state.rs -> app/src/state.rs::State
@@ -85,8 +99,15 @@ edge imports app/src/state.rs -> core/src/lib.rs
 edge contains app/src/state.rs::State -> app/src/main.rs::State::go
 edge contains app/tests/common/mod.rs -> app/tests/common/mod.rs::make
 edge contains app/tests/common/mod.rs -> app/tests/common/mod.rs::setup
+edge calls app/tests/flow.rs -> app/tests/flow.rs::check via file
 edge contains app/tests/flow.rs -> app/tests/common/mod.rs
+edge contains app/tests/flow.rs -> app/tests/flow.rs::bumps
+edge contains app/tests/flow.rs -> app/tests/flow.rs::check
 edge contains app/tests/flow.rs -> app/tests/flow.rs::runs
+edge imports app/tests/flow.rs -> core/src/lib.rs
+edge calls app/tests/flow.rs::bumps -> app/tests/common/mod.rs::setup via path
+edge calls app/tests/flow.rs::bumps -> core/src/lib.rs::Counter::bump via type
+edge calls app/tests/flow.rs::check -> core/src/lib.rs::Counter::new via path
 edge calls app/tests/flow.rs::runs -> app/tests/common/mod.rs::make via import
 edge calls app/tests/flow.rs::runs -> app/tests/common/mod.rs::setup via path
 edge contains app/tests/suite.rs -> app/tests/common/mod.rs

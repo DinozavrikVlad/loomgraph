@@ -6,6 +6,7 @@ use std::path::Path;
 
 struct App {
     counter: Counter,
+    backup: Option<Counter>,
 }
 
 impl App {
@@ -26,10 +27,13 @@ fn main() {
     declared.bump();
     make().bump();
     shout();
+    closures(Vec::new());
+    in_tokens(&mut fresh);
 }
 
 fn chain(app: &mut App) {
     app.counter.bump();
+    unwrapped(app, None);
 }
 
 fn make() -> Counter {
@@ -85,4 +89,21 @@ async fn waits() {
 
 async fn make_later() -> Counter {
     Counter::new()
+}
+
+fn closures(counters: Vec<Counter>) {
+    counters.into_iter().for_each(|mut c: Counter| c.bump());
+}
+
+fn unwrapped(app: &mut App, spare: Option<Counter>) {
+    if let Some(mut c) = spare {
+        c.bump();
+    }
+    if let Some(b) = app.backup.as_mut() {
+        b.bump();
+    }
+}
+
+fn in_tokens(counter: &mut Counter) {
+    let _ = format!("{:?}", counter.bump());
 }

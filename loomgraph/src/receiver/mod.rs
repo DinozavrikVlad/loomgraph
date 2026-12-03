@@ -563,6 +563,21 @@ fn rust_value(value: Node, source: &[u8], depth: u8) -> Receiver {
     }
 }
 
+/// The value of `x.f(` in a macro's tokens, `name` being `f`: the type of
+/// variable `x` where the code declares it, else `None`.
+pub(crate) fn rust_token_value(name: Node, source: &[u8]) -> Option<Receiver> {
+    let dot = name.prev_sibling().filter(|d| d.kind() == ".")?;
+    let var = dot.prev_sibling().filter(|v| v.kind() == "identifier")?;
+    if var.prev_sibling().is_some_and(|p| p.kind() == ".") {
+        // `a.b.f(`: a field of a value, read no further.
+        return None;
+    }
+    match rust_variable(var, var.utf8_text(source).ok()?, source, 0) {
+        Receiver::Unknown => None,
+        found => Some(found),
+    }
+}
+
 /// The type of variable `name` where `at` reads it: the nearest `let`
 /// before it in the blocks around it, else a parameter of the function.
 fn rust_variable(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
@@ -620,14 +635,44 @@ fn rust_variable(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
                     .and_then(|t| rust_type(t, source))
                     .map_or(Receiver::Unknown, |t| rust_own(s, t, source));
             }
-            // A binding the compiler types: a closure's parameter, a loop
-            // variable, a pattern of `match`, `if let` or `while let`.
+            // A closure's parameter has the type written with it, or one
+            // the compiler infers.
             "closure_expression" => {
-                if mentions(s.child_by_field_name("parameters")) {
-                    return Receiver::Unknown;
+                let params = s.child_by_field_name("parameters");
+                if mentions(params) {
+                    let typed = params.and_then(|p| {
+                        let mut cursor = p.walk();
+                        p.named_children(&mut cursor)
+                            .filter(|p| p.kind() == "parameter")
+                            .find(|p| binds(p.child_by_field_name("pattern")))
+                    });
+                    return typed
+                        .and_then(|p| p.child_by_field_name("type"))
+                        .and_then(|t| rust_type(t, source))
+                        .map_or(Receiver::Unknown, |t| rust_own(s, t, source));
                 }
             }
-            "for_expression" | "match_arm" | "let_condition" => {
+            // `if let Some(x) = value` or `Ok(x)`: what the value holds,
+            // since its type is read through `Option` and `Result`. The
+            // body is a sibling of the condition, not inside it.
+            "if_expression" | "while_expression" => {
+                let condition = s.child_by_field_name("condition");
+                if condition != Some(child)
+                    && let Some(binding) = let_conditions(condition)
+                        .into_iter()
+                        .rev()
+                        .find(|c| mentions(c.child_by_field_name("pattern")))
+                {
+                    return binding
+                        .child_by_field_name("pattern")
+                        .filter(|p| unwrapped_binding(*p, source) == Some(name))
+                        .and_then(|_| binding.child_by_field_name("value"))
+                        .map_or(Receiver::Unknown, |v| rust_value(v, source, depth + 1));
+                }
+            }
+            // A binding the compiler types: a loop variable, a pattern of
+            // `match`.
+            "for_expression" | "match_arm" => {
                 let pattern = s.child_by_field_name("pattern");
                 if pattern != Some(child) && mentions(pattern) {
                     return Receiver::Unknown;
@@ -639,6 +684,51 @@ fn rust_variable(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
         scope = s.parent();
     }
     Receiver::Unknown
+}
+
+/// The `let` conditions of an `if` or `while` condition, in order: one, or
+/// those of a chain `let a = x && let b = y`.
+fn let_conditions(condition: Option<Node>) -> Vec<Node> {
+    let Some(condition) = condition else {
+        return vec![];
+    };
+    match condition.kind() {
+        "let_condition" => vec![condition],
+        "let_chain" => {
+            let mut cursor = condition.walk();
+            condition
+                .named_children(&mut cursor)
+                .filter(|c| c.kind() == "let_condition")
+                .collect()
+        }
+        _ => vec![],
+    }
+}
+
+/// `x` of the pattern `Some(x)`, `Ok(mut x)`, `Some(ref x)`.
+fn unwrapped_binding<'s>(pattern: Node, source: &'s [u8]) -> Option<&'s str> {
+    if pattern.kind() != "tuple_struct_pattern" {
+        return None;
+    }
+    let ty = pattern
+        .child_by_field_name("type")?
+        .utf8_text(source)
+        .ok()?;
+    if !matches!(ty, "Some" | "Ok") {
+        return None;
+    }
+    let mut cursor = pattern.walk();
+    let parts: Vec<Node> = pattern
+        .named_children(&mut cursor)
+        .filter(|n| n.kind() != "identifier" || n.utf8_text(source).ok() != Some(ty))
+        .collect();
+    let [part] = parts[..] else { return None };
+    let text = part.utf8_text(source).ok()?;
+    let text = text.strip_prefix("mut ").unwrap_or(text);
+    let text = text.strip_prefix("ref ").unwrap_or(text).trim();
+    text.chars()
+        .all(|c| c.is_alphanumeric() || c == '_')
+        .then_some(text)
 }
 
 /// Whether `name` read at `at` is a local of the function around it: a
