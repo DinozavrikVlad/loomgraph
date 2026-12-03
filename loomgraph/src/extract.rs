@@ -102,12 +102,28 @@ pub struct Call {
     pub qualifier: Option<String>,
     /// Made through a receiver (`x.save()`), so it can only land on a method.
     pub member: bool,
+    /// What the receiver is known to be, where the language declares it.
+    pub receiver: Receiver,
     /// The innermost definition the call sits in, as an index into `defs`;
     /// `None` at the top level of the file.
     pub from: Option<usize>,
     /// How many inline module definitions the call sits in.
     pub nesting: u32,
     pub line: u32,
+}
+
+/// The value a method is called on, as far as the file tells.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Receiver {
+    /// Not a call through a value, or a language whose values this doesn't
+    /// type: any method of the name may fit.
+    #[default]
+    Unchecked,
+    /// A value of the named type: only its methods and its ancestors' fit.
+    Typed(String),
+    /// A value of no type the file declares (a literal, an expression, an
+    /// untyped variable): nothing fits.
+    Unknown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -183,6 +199,7 @@ pub fn extract(lang: Lang, source: &str) -> FileFacts {
             owner: Some("class".to_owned()),
             qualifier: None,
             member: false,
+            receiver: Receiver::Unchecked,
             from: None,
             nesting: 0,
             line: t.line,
@@ -193,6 +210,7 @@ pub fn extract(lang: Lang, source: &str) -> FileFacts {
             owner: t.owner,
             qualifier: None,
             member: false,
+            receiver: Receiver::Unchecked,
             from: None,
             nesting: 0,
             line: t.line,
@@ -288,6 +306,7 @@ fn command_uses(command: &str, from: Option<usize>, line: u32, facts: &mut FileF
                 owner: Some("scripts".to_owned()),
                 qualifier: None,
                 member: false,
+                receiver: Receiver::Unchecked,
                 from,
                 nesting: 0,
                 line,
@@ -535,7 +554,7 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
                 || !functions.contains(&(h.node.start_byte(), h.node.end_byte()))
         })
         .collect();
-    facts(&hits, bytes)
+    facts(lang, &hits, bytes)
 }
 
 /// Keeps one hit per node and category: the one with more captures, then
@@ -581,10 +600,10 @@ struct Span {
     owns_methods: bool,
 }
 
-fn facts(hits: &[Hit], source: &[u8]) -> FileFacts {
+fn facts(lang: Lang, hits: &[Hit], source: &[u8]) -> FileFacts {
     let mut out = FileFacts::default();
     let spans = definitions(hits, &mut out);
-    uses(hits, &spans, &mut out, source);
+    uses(lang, hits, &spans, &mut out, source);
     out.calls.sort_by_key(|c| c.line);
     out.reads.sort_by_key(|c| c.line);
     out.relations.sort_by_key(|r| r.line);
@@ -651,7 +670,7 @@ fn definitions(hits: &[Hit], out: &mut FileFacts) -> Vec<Span> {
 }
 
 /// Reads the calls, the relations and the imports into `out`.
-fn uses(hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &[u8]) {
+fn uses(lang: Lang, hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &[u8]) {
     for hit in hits {
         let line = line_of(hit.node);
         let c = &hit.captures;
@@ -691,6 +710,7 @@ fn uses(hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &[u8]) {
                         .map(|o| last_segment(o)),
                     qualifier,
                     member: c.contains_key("receiver"),
+                    receiver: crate::receiver::of(lang, hit.node, source),
                     from,
                     nesting: nesting(spans, &out.defs, start, end),
                     line,

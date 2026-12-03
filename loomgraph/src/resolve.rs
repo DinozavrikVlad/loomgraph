@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::doc::DocFacts;
-use crate::extract::{Call, DefKind, FileFacts, Import, RelationKind};
+use crate::extract::{Call, DefKind, FileFacts, Import, Receiver, RelationKind};
 use crate::graph::{Edge, Node};
 use crate::lang::Lang;
 
@@ -65,6 +65,7 @@ struct DefRef {
 pub fn resolve(sources: &[Source], manifests: &BTreeMap<String, String>) -> (Vec<Node>, Vec<Edge>) {
     let mut r = Resolver::new(sources, manifests);
     r.bindings = r.sources.iter().map(|s| r.file_bindings(s)).collect();
+    r.outside = r.sources.iter().map(|s| r.outside_names(s)).collect();
     r.run()
 }
 
@@ -86,6 +87,9 @@ struct Resolver<'a> {
     dart_packages: BTreeMap<String, String>,
     /// What each file's imports bind, by file.
     bindings: Vec<Vec<Binding>>,
+    /// The names each file imports from outside the tree: `Writer` of
+    /// `import java.io.Writer;`.
+    outside: Vec<BTreeSet<String>>,
 }
 
 fn dir_of(path: &str) -> &str {
@@ -197,6 +201,7 @@ impl<'a> Resolver<'a> {
             namespaces,
             parents,
             bindings: vec![],
+            outside: vec![],
         }
     }
 
@@ -226,6 +231,20 @@ impl<'a> Resolver<'a> {
         self.uses(&self.bindings, &mut edges);
         self.documents(&mut nodes, &mut edges);
         (nodes, edges)
+    }
+
+    fn outside_names(&self, s: &Source) -> BTreeSet<String> {
+        s.facts
+            .imports
+            .iter()
+            .filter(|i| {
+                self.import(s, i)
+                    .iter()
+                    .all(|b| self.target_files(&b.target).is_empty())
+            })
+            .filter_map(|i| i.path.rsplit(['.', '\\', ':', '/']).find(|p| !p.is_empty()))
+            .map(str::to_owned)
+            .collect()
     }
 
     fn file_bindings(&self, s: &Source) -> Vec<Binding> {
@@ -645,6 +664,25 @@ impl<'a> Resolver<'a> {
             .copied()
             .filter(|&c| self.def(c).kind.callable() && self.reaches(fi, c))
             .collect();
+        match &call.receiver {
+            Receiver::Unchecked => {}
+            Receiver::Unknown => return None,
+            // By name, as `this` is: a partial class has a definition per
+            // file.
+            Receiver::Typed(ty) => {
+                let (scope, name) = match ty.rsplit_once("::") {
+                    Some((scope, name)) => (Some(scope), name),
+                    None => (None, ty.as_str()),
+                };
+                if self.outside[fi].contains(name) || !self.type_in_tree(fi, call, scope, name) {
+                    return None;
+                }
+                return match self.inherited(fi, name, &all, imported) {
+                    Through::Module(found) => found,
+                    Through::Other => None,
+                };
+            }
+        }
         let rust = self.sources[fi].lang == Some(Lang::Rust);
         if rust && let Through::Module(found) = self.rust_path_call(fi, call, bindings, &all) {
             return found;
@@ -752,6 +790,39 @@ impl<'a> Resolver<'a> {
             return Through::Module(None);
         }
         Through::Other
+    }
+
+    /// Whether the tree defines the type a receiver is declared with:
+    /// `scope` must be the name it sits in. A Ruby constant written bare is
+    /// looked up in the modules around the call, then at the top: inside
+    /// `Rack::Protection`, `Request` is not `Sinatra::Request`.
+    fn type_in_tree(&self, fi: usize, call: &Call, scope: Option<&str>, name: &str) -> bool {
+        let defs = &self.sources[fi].facts.defs;
+        let nesting: Vec<&str> = call.from.map_or_else(Vec::new, |d| {
+            let def = &defs[d];
+            let mut names: Vec<&str> = def.owners.iter().map(String::as_str).collect();
+            if def.kind.is_type() {
+                names.push(&def.name);
+            }
+            names
+        });
+        let ruby = self.sources[fi].lang == Some(Lang::Ruby);
+        self.by_name
+            .get(name)
+            .into_iter()
+            .flatten()
+            .filter(|&&c| self.def(c).kind.is_type() && self.reaches(fi, c))
+            .any(|&c| {
+                let owners = &self.def(c).owners;
+                match scope {
+                    Some(scope) => owners.last().is_some_and(|o| o == scope),
+                    None if ruby => {
+                        owners.len() <= nesting.len()
+                            && owners.iter().zip(&nesting).all(|(a, b)| a == b)
+                    }
+                    None => true,
+                }
+            })
     }
 
     /// A method of `own` or of what it inherits, the nearest level first;

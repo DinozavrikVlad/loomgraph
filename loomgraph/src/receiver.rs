@@ -1,0 +1,591 @@
+//! The type of the value a method is called on, in languages whose
+//! variables say it: Java, C#, PHP and Ruby. `writer.write()` lands on a
+//! method of `writer`'s declared type, or nowhere: a method of the same name
+//! on some other type is a guess.
+
+use tree_sitter::Node;
+
+use crate::extract::Receiver;
+use crate::lang::Lang;
+
+/// What the call at `call` is made on.
+pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
+    let value = match lang {
+        Lang::Java if call.kind() == "method_invocation" => call.child_by_field_name("object"),
+        Lang::CSharp if call.kind() == "invocation_expression" => call
+            .child_by_field_name("function")
+            .filter(|f| f.kind() == "member_access_expression")
+            .and_then(|f| f.child_by_field_name("expression")),
+        Lang::Php
+            if matches!(
+                call.kind(),
+                "member_call_expression" | "nullsafe_member_call_expression"
+            ) =>
+        {
+            call.child_by_field_name("object")
+        }
+        Lang::Ruby if call.kind() == "call" => call.child_by_field_name("receiver"),
+        _ => None,
+    };
+    let Some(value) = value else {
+        return Receiver::Unchecked;
+    };
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
+    match lang {
+        Lang::Java | Lang::CSharp => {
+            let this = |n: Option<Node>| n.is_some_and(|n| text(n) == "this");
+            match value.kind() {
+                "this" | "super" | "base" => Receiver::Unchecked,
+                "identifier" => match declared(lang, value, text(value), false, source) {
+                    Some(found) => found,
+                    // `Strings.trim()`: a type, read as one elsewhere.
+                    None if text(value).starts_with(char::is_uppercase) => Receiver::Unchecked,
+                    None => Receiver::Unknown,
+                },
+                "field_access" if this(value.child_by_field_name("object")) => value
+                    .child_by_field_name("field")
+                    .and_then(|f| declared(lang, value, text(f), true, source))
+                    .unwrap_or(Receiver::Unknown),
+                "member_access_expression" if this(value.child_by_field_name("expression")) => {
+                    value
+                        .child_by_field_name("name")
+                        .and_then(|f| declared(lang, value, text(f), true, source))
+                        .unwrap_or(Receiver::Unknown)
+                }
+                "object_creation_expression" => {
+                    typed(lang, value.child_by_field_name("type"), source)
+                }
+                "parenthesized_expression" => value
+                    .named_child(0)
+                    .filter(|n| n.kind() == "object_creation_expression")
+                    .map_or(Receiver::Unknown, |n| {
+                        typed(lang, n.child_by_field_name("type"), source)
+                    }),
+                // Generic names (`List<T>.Empty`), qualified names and
+                // predefined types are types too.
+                "generic_name" | "qualified_name" | "predefined_type" | "alias_qualified_name"
+                    if lang == Lang::CSharp =>
+                {
+                    Receiver::Unchecked
+                }
+                _ => Receiver::Unknown,
+            }
+        }
+        Lang::Php => php(value, source),
+        Lang::Ruby => ruby(value, source),
+        _ => Receiver::Unchecked,
+    }
+}
+
+/// The type a type node names: `Foo` in `Foo`, `a.b.Foo`, `Foo<T>`,
+/// `Foo?`; `Unknown` for an array, a tuple or a built-in type.
+fn typed(lang: Lang, ty: Option<Node>, source: &[u8]) -> Receiver {
+    type_name(lang, ty, source).map_or(Receiver::Unknown, Receiver::Typed)
+}
+
+fn type_name(lang: Lang, ty: Option<Node>, source: &[u8]) -> Option<String> {
+    let ty = ty?;
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default().to_owned();
+    match (lang, ty.kind()) {
+        (Lang::Java, "type_identifier") | (Lang::CSharp, "identifier") => Some(text(ty)),
+        (Lang::Java, "generic_type") | (Lang::Php, "optional_type") => {
+            type_name(lang, ty.named_child(0), source)
+        }
+        // `Outer.Inner`: the qualifier stays, to tell `Rack::Request` from
+        // the tree's `Sinatra::Request`.
+        (Lang::Java, "scoped_type_identifier") => {
+            Some(qualified(&text(ty.named_child(0)?), &text(last(ty)?)))
+        }
+        (Lang::CSharp, "generic_name") => ty.named_child(0).map(text),
+        (Lang::CSharp, "qualified_name") => Some(qualified(
+            &text(ty.child_by_field_name("qualifier")?),
+            &type_name(lang, ty.child_by_field_name("name"), source)?,
+        )),
+        (Lang::CSharp, "alias_qualified_name") => {
+            type_name(lang, ty.child_by_field_name("name"), source)
+        }
+        (Lang::CSharp, "nullable_type") => type_name(lang, ty.child_by_field_name("type"), source),
+        (Lang::Php, "named_type") => {
+            let name = ty.named_child(0)?;
+            match name.kind() {
+                "name" => Some(text(name)),
+                "qualified_name" => Some(text(last(name)?)),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// The declaration of `name` seen from `at`: a local, a parameter or a
+/// field of the class it sits in, the innermost first. `None` when
+/// nothing in the file declares it.
+fn declared(lang: Lang, at: Node, name: &str, fields: bool, source: &[u8]) -> Option<Receiver> {
+    let mut scope = at.parent();
+    while let Some(s) = scope {
+        let class = matches!(
+            s.kind(),
+            "class_body" | "enum_body" | "interface_body" | "declaration_list"
+        );
+        if (!fields || class)
+            && let Some(found) = in_scope(lang, s, name, class, source)
+        {
+            return Some(found);
+        }
+        scope = s.parent();
+    }
+    None
+}
+
+/// The declaration of `name` that the node `scope` holds itself, among its
+/// children, or among the parameters it lists.
+fn in_scope(lang: Lang, scope: Node, name: &str, class: bool, source: &[u8]) -> Option<Receiver> {
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
+    let mut nodes = vec![scope];
+    let mut cursor = scope.walk();
+    for child in scope.named_children(&mut cursor) {
+        nodes.push(child);
+        if matches!(
+            child.kind(),
+            "formal_parameters"
+                | "parameter_list"
+                | "resource_specification"
+                | "inferred_parameters"
+                | "variable_declaration"
+        ) {
+            let mut inner = child.walk();
+            nodes.extend(child.named_children(&mut inner));
+        }
+    }
+    // `x -> x.run()`: a parameter whose type the compiler infers.
+    if scope.kind() == "lambda_expression" {
+        let params = scope.child_by_field_name("parameters");
+        let inferred = nodes.iter().chain(params.as_ref()).any(|n| {
+            n.kind() == "identifier"
+                && text(*n) == name
+                && Some(*n) != scope.child_by_field_name("body")
+        });
+        if inferred {
+            return Some(Receiver::Unknown);
+        }
+    }
+    for node in nodes {
+        // A class scope holds fields; a method's, locals and parameters.
+        let field = matches!(
+            node.kind(),
+            "field_declaration" | "constant_declaration" | "property_declaration"
+        );
+        if class != field && node != scope {
+            continue;
+        }
+        if let Some(found) = declares(lang, node, name, source) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// The type `node` gives `name`, if `node` declares it.
+fn declares(lang: Lang, node: Node, name: &str, source: &[u8]) -> Option<Receiver> {
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
+    let named = |n: Option<Node>| n.is_some_and(|n| text(n) == name);
+    match node.kind() {
+        // Java: `Foo x = …;`, `var x = new Foo();`, a field.
+        "local_variable_declaration" | "field_declaration" | "constant_declaration"
+            if lang == Lang::Java =>
+        {
+            let mut cursor = node.walk();
+            let declarator = node
+                .children_by_field_name("declarator", &mut cursor)
+                .find(|d| named(d.child_by_field_name("name")))?;
+            Some(with_value(
+                lang,
+                node.child_by_field_name("type"),
+                declarator.child_by_field_name("value"),
+                source,
+            ))
+        }
+        // C#: the declaration under a local or a field statement.
+        "local_declaration_statement" | "field_declaration" | "event_field_declaration" => {
+            let mut cursor = node.walk();
+            let declaration = node
+                .named_children(&mut cursor)
+                .find(|c| c.kind() == "variable_declaration")?;
+            declares(lang, declaration, name, source)
+        }
+        "variable_declaration" => {
+            let mut cursor = node.walk();
+            let declarator = node.named_children(&mut cursor).find(|d| {
+                d.kind() == "variable_declarator" && named(d.child_by_field_name("name"))
+            })?;
+            let mut inner = declarator.walk();
+            let value = declarator
+                .named_children(&mut inner)
+                .find(|c| Some(*c) != declarator.child_by_field_name("name"));
+            Some(with_value(
+                lang,
+                node.child_by_field_name("type"),
+                value,
+                source,
+            ))
+        }
+        "formal_parameter"
+        | "resource"
+        | "enhanced_for_statement"
+        | "parameter"
+        | "property_declaration"
+        | "catch_declaration"
+            if named(node.child_by_field_name("name")) =>
+        {
+            let value = node.child_by_field_name("value");
+            Some(with_value(
+                lang,
+                node.child_by_field_name("type"),
+                value,
+                source,
+            ))
+        }
+        "foreach_statement" if named(node.child_by_field_name("left")) => {
+            Some(typed(lang, node.child_by_field_name("type"), source))
+        }
+        // `catch (IOException | Error e)` or `catch (Foo e)`.
+        "catch_formal_parameter" if named(node.child_by_field_name("name")) => {
+            let mut cursor = node.walk();
+            let ty = node
+                .named_children(&mut cursor)
+                .find(|c| c.kind() == "catch_type")
+                .filter(|t| t.named_child_count() == 1)
+                .and_then(|t| t.named_child(0));
+            Some(typed(lang, ty, source))
+        }
+        "spread_parameter" => {
+            let mut cursor = node.walk();
+            let declares_it = node
+                .named_children(&mut cursor)
+                .any(|c| c.kind() == "variable_declarator" && named(c.child_by_field_name("name")));
+            declares_it.then_some(Receiver::Unknown)
+        }
+        _ => None,
+    }
+}
+
+/// The type written, or for `var` the type the value is made of.
+fn with_value(lang: Lang, ty: Option<Node>, value: Option<Node>, source: &[u8]) -> Receiver {
+    let inferred = ty.is_some_and(|t| {
+        t.kind() == "implicit_type"
+            || (t.kind() == "type_identifier" && t.utf8_text(source).ok() == Some("var"))
+    });
+    if !inferred {
+        return typed(lang, ty, source);
+    }
+    match value {
+        Some(v) if v.kind() == "object_creation_expression" => {
+            typed(lang, v.child_by_field_name("type"), source)
+        }
+        _ => Receiver::Unknown,
+    }
+}
+
+// PHP
+
+/// `$x->run()`: a parameter's type, or `new Foo()` assigned to `$x` in the
+/// same function. `$this->x->run()`: the declared type of property `x`.
+fn php(value: Node, source: &[u8]) -> Receiver {
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
+    match value.kind() {
+        "variable_name" if text(value) == "$this" => Receiver::Unchecked,
+        "variable_name" => php_variable(value, text(value), source),
+        "member_access_expression"
+            if value
+                .child_by_field_name("object")
+                .is_some_and(|o| text(o) == "$this") =>
+        {
+            value
+                .child_by_field_name("name")
+                .filter(|n| n.kind() == "name")
+                .map_or(Receiver::Unknown, |n| php_property(value, text(n), source))
+        }
+        "object_creation_expression" => php_new(value, source),
+        "parenthesized_expression" => value
+            .named_child(0)
+            .filter(|n| n.kind() == "object_creation_expression")
+            .map_or(Receiver::Unknown, |n| php_new(n, source)),
+        _ => Receiver::Unknown,
+    }
+}
+
+const PHP_FUNCTIONS: [&str; 4] = [
+    "method_declaration",
+    "function_definition",
+    "anonymous_function",
+    "arrow_function",
+];
+
+fn php_variable(at: Node, var: &str, source: &[u8]) -> Receiver {
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
+    let mut scope = at.parent();
+    while let Some(f) = scope {
+        if !PHP_FUNCTIONS.contains(&f.kind()) {
+            scope = f.parent();
+            continue;
+        }
+        if let Some(params) = f.child_by_field_name("parameters") {
+            let mut cursor = params.walk();
+            if let Some(p) = params.named_children(&mut cursor).find(|p| {
+                p.child_by_field_name("name")
+                    .is_some_and(|n| text(n) == var)
+            }) {
+                return typed(Lang::Php, p.child_by_field_name("type"), source);
+            }
+        }
+        let values = assigned(f, &PHP_FUNCTIONS, |left| {
+            left.kind() == "variable_name" && text(left) == var
+        });
+        if !values.is_empty() {
+            return agreed(values.into_iter().map(|v| match v.kind() {
+                "object_creation_expression" => php_new(v, source),
+                _ => Receiver::Unknown,
+            }));
+        }
+        // A closure sees the variables of the function around it.
+        if !matches!(f.kind(), "anonymous_function" | "arrow_function") {
+            return Receiver::Unknown;
+        }
+        scope = f.parent();
+    }
+    Receiver::Unknown
+}
+
+/// The declared type of property `name` of the class `at` sits in: a typed
+/// property or a promoted constructor parameter.
+fn php_property(at: Node, name: &str, source: &[u8]) -> Receiver {
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
+    let var = format!("${name}");
+    let Some(body) = ancestor(at, &["declaration_list"]) else {
+        return Receiver::Unknown;
+    };
+    let mut cursor = body.walk();
+    for member in body.named_children(&mut cursor) {
+        match member.kind() {
+            "property_declaration" => {
+                let mut inner = member.walk();
+                let declares_it = member.named_children(&mut inner).any(|e| {
+                    e.kind() == "property_element"
+                        && e.child_by_field_name("name")
+                            .is_some_and(|n| text(n) == var)
+                });
+                if declares_it {
+                    return typed(Lang::Php, member.child_by_field_name("type"), source);
+                }
+            }
+            "method_declaration"
+                if member
+                    .child_by_field_name("name")
+                    .is_some_and(|n| text(n) == "__construct") =>
+            {
+                let Some(params) = member.child_by_field_name("parameters") else {
+                    continue;
+                };
+                let mut inner = params.walk();
+                if let Some(p) = params.named_children(&mut inner).find(|p| {
+                    p.kind() == "property_promotion_parameter"
+                        && p.child_by_field_name("name")
+                            .is_some_and(|n| text(n) == var)
+                }) {
+                    return typed(Lang::Php, p.child_by_field_name("type"), source);
+                }
+            }
+            _ => {}
+        }
+    }
+    Receiver::Unknown
+}
+
+fn php_new(node: Node, source: &[u8]) -> Receiver {
+    let mut cursor = node.walk();
+    let class = node
+        .named_children(&mut cursor)
+        .find(|c| matches!(c.kind(), "name" | "qualified_name"));
+    let name = class.and_then(|c| {
+        if c.kind() == "name" {
+            return Some(c);
+        }
+        last(c)
+    });
+    name.and_then(|n| n.utf8_text(source).ok())
+        .filter(|n| !matches!(*n, "self" | "static" | "parent"))
+        .map_or(Receiver::Unknown, |n| Receiver::Typed(n.to_owned()))
+}
+
+// Ruby
+
+const RUBY_METHODS: [&str; 2] = ["method", "singleton_method"];
+const RUBY_CLASSES: [&str; 3] = ["class", "module", "singleton_class"];
+
+/// `x.run`: `x = Foo.new` in the same method, and nothing else assigned to
+/// it. `@x.run`: `@x = Foo.new` in the same class. `Foo.new.run`.
+fn ruby(value: Node, source: &[u8]) -> Receiver {
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
+    match value.kind() {
+        "self" | "constant" | "scope_resolution" => Receiver::Unchecked,
+        "identifier" => {
+            let var = text(value);
+            let Some(scope) = ancestor(value, &["method", "singleton_method", "program"]) else {
+                return Receiver::Unknown;
+            };
+            if ruby_parameter(scope, value, var, source) {
+                return Receiver::Unknown;
+            }
+            let values = assigned(
+                scope,
+                &[&RUBY_METHODS[..], &RUBY_CLASSES[..]].concat(),
+                |left| left.kind() == "identifier" && text(left) == var,
+            );
+            agreed(values.into_iter().map(|v| ruby_new(v, source)))
+        }
+        "instance_variable" => {
+            let var = text(value);
+            let Some(scope) = ancestor(value, &RUBY_CLASSES) else {
+                return Receiver::Unknown;
+            };
+            let values = assigned(scope, &RUBY_CLASSES, |left| {
+                left.kind() == "instance_variable" && text(left) == var
+            });
+            agreed(values.into_iter().map(|v| ruby_new(v, source)))
+        }
+        "call" => ruby_new(value, source),
+        _ => Receiver::Unknown,
+    }
+}
+
+/// Whether `var` is a parameter of the method `scope` or of a block that
+/// holds `at`.
+fn ruby_parameter(scope: Node, at: Node, var: &str, source: &[u8]) -> bool {
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
+    let lists = |n: Node| -> bool {
+        let mut cursor = n.walk();
+        n.named_children(&mut cursor)
+            .filter(|c| {
+                matches!(
+                    c.kind(),
+                    "method_parameters" | "block_parameters" | "lambda_parameters"
+                )
+            })
+            .any(|params| {
+                let mut stack = vec![params];
+                while let Some(p) = stack.pop() {
+                    if p.kind() == "identifier" && text(p) == var {
+                        return true;
+                    }
+                    let mut inner = p.walk();
+                    stack.extend(p.named_children(&mut inner));
+                }
+                false
+            })
+    };
+    let mut node = at.parent();
+    while let Some(n) = node {
+        if lists(n) {
+            return true;
+        }
+        if n == scope {
+            return false;
+        }
+        node = n.parent();
+    }
+    false
+}
+
+/// `Foo.new(…)` or `A::Foo.new`: a `Foo`.
+fn ruby_new(node: Node, source: &[u8]) -> Receiver {
+    if node.kind() != "call"
+        || node
+            .child_by_field_name("method")
+            .and_then(|m| m.utf8_text(source).ok())
+            != Some("new")
+    {
+        return Receiver::Unknown;
+    }
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
+    let class = node
+        .child_by_field_name("receiver")
+        .and_then(|r| match r.kind() {
+            "constant" => Some(text(r).to_owned()),
+            "scope_resolution" => {
+                let name = text(r.child_by_field_name("name")?);
+                Some(match r.child_by_field_name("scope") {
+                    Some(scope) => qualified(text(scope), name),
+                    None => name.to_owned(),
+                })
+            }
+            _ => None,
+        });
+    class.map_or(Receiver::Unknown, Receiver::Typed)
+}
+
+// Shared
+
+/// The values assigned in `scope` to what `left` accepts, not looking into
+/// the nested scopes `stop` names.
+fn assigned<'t>(scope: Node<'t>, stop: &[&str], left: impl Fn(Node<'t>) -> bool) -> Vec<Node<'t>> {
+    let mut found = vec![];
+    let mut stack = vec![];
+    let mut cursor = scope.walk();
+    stack.extend(scope.named_children(&mut cursor));
+    while let Some(n) = stack.pop() {
+        if stop.contains(&n.kind()) {
+            continue;
+        }
+        if matches!(
+            n.kind(),
+            "assignment" | "operator_assignment" | "assignment_expression"
+        ) && n.child_by_field_name("left").is_some_and(&left)
+            && let Some(right) = n.child_by_field_name("right")
+        {
+            found.push(right);
+        }
+        let mut inner = n.walk();
+        stack.extend(n.named_children(&mut inner));
+    }
+    found
+}
+
+/// One type when every value agrees on it; `Unknown` otherwise, and when
+/// there is no value.
+fn agreed(values: impl Iterator<Item = Receiver>) -> Receiver {
+    let mut seen: Option<Receiver> = None;
+    for v in values {
+        match (&seen, &v) {
+            (_, Receiver::Unknown | Receiver::Unchecked) => return Receiver::Unknown,
+            (Some(s), v) if s != v => return Receiver::Unknown,
+            _ => seen = Some(v),
+        }
+    }
+    seen.unwrap_or(Receiver::Unknown)
+}
+
+fn ancestor<'t>(node: Node<'t>, kinds: &[&str]) -> Option<Node<'t>> {
+    let mut at = node.parent();
+    while let Some(n) = at {
+        if kinds.contains(&n.kind()) {
+            return Some(n);
+        }
+        at = n.parent();
+    }
+    None
+}
+
+fn last(node: Node) -> Option<Node> {
+    let count = node.named_child_count().checked_sub(1)?;
+    node.named_child(u32::try_from(count).ok()?)
+}
+
+/// `Sinatra::Request` of `Sinatra::Request` or `app.Sinatra.Request`: the
+/// type and the one name it sits in.
+fn qualified(scope: &str, name: &str) -> String {
+    let scope = scope
+        .rsplit(['.', ':'])
+        .find(|s| !s.is_empty())
+        .unwrap_or(scope);
+    format!("{scope}::{name}")
+}
