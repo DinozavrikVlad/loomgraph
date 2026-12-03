@@ -453,15 +453,24 @@ fn php_new(node: Node, source: &[u8]) -> Receiver {
 /// called on the wrapper itself.
 const RUST_WRAPPERS: [&str; 5] = ["Box", "Rc", "Arc", "Result", "Option"];
 
-/// Methods that give the value inside a `Result` or an `Option`, or the
-/// value itself.
-const RUST_UNWRAPS: [&str; 6] = [
+/// Methods that give the value inside a `Result` or an `Option`, the value
+/// itself, or a wrapper of the same value that `?` or a deref opens:
+/// `open(p).map_err(…)?` is what `open` returns.
+const RUST_UNWRAPS: [&str; 14] = [
     "unwrap",
     "expect",
     "unwrap_or_default",
     "unwrap_or_else",
     "clone",
     "to_owned",
+    "map_err",
+    "context",
+    "with_context",
+    "ok_or",
+    "ok_or_else",
+    "ok",
+    "as_ref",
+    "as_mut",
 ];
 
 /// The type a Rust value has, when the code says it: a struct literal, a
@@ -516,7 +525,7 @@ fn rust_value(value: Node, source: &[u8], depth: u8) -> Receiver {
                 None => result(value),
             }
         }
-        "try_expression" | "parenthesized_expression" => value
+        "try_expression" | "parenthesized_expression" | "await_expression" => value
             .named_child(0)
             .map_or(Receiver::Unknown, |v| rust_value(v, source, depth + 1)),
         "reference_expression" => value
