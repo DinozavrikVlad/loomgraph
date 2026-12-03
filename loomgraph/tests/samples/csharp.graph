@@ -5,26 +5,30 @@ node type src/App/Core/Base.cs::Base L3
 node method src/App/Core/Base.cs::Base::Log L7
 node type src/App/Core/Base.cs::Clock L14
 node method src/App/Core/Base.cs::Clock::Tick L16
-node type src/App/Core/Base.cs::ClockExtensions L19
-node method src/App/Core/Base.cs::ClockExtensions::Pause L21
-node interface src/App/Core/Base.cs::INamed L29
-node interface src/App/Core/Base.cs::IPlugin L24
+node type src/App/Core/Base.cs::ClockExtensions L25
+node method src/App/Core/Base.cs::ClockExtensions::Pause L27
+node method src/App/Core/Base.cs::ClockExtensions::Touch L29
+node type src/App/Core/Base.cs::Gauge L19
+node method src/App/Core/Base.cs::Gauge::Tick L21
+node interface src/App/Core/Base.cs::INamed L39
+node interface src/App/Core/Base.cs::IPlugin L34
 node file src/App/Core/Runner.cs
-node type src/App/Core/Runner.cs::Clock L56
-node method src/App/Core/Runner.cs::Clock::Reset L58
+node type src/App/Core/Runner.cs::Clock L58
+node method src/App/Core/Runner.cs::Clock::Reset L60
 node type src/App/Core/Runner.cs::Runner L8
 node method src/App/Core/Runner.cs::Runner::Assist L26
 node method src/App/Core/Runner.cs::Runner::AssistField L32
-node method src/App/Core/Runner.cs::Runner::Chain L38
-node method src/App/Core/Runner.cs::Runner::Halt L40
-node type src/App/Core/Runner.cs::Runner::Helper L48
-node method src/App/Core/Runner.cs::Runner::Helper::Again L52
-node method src/App/Core/Runner.cs::Runner::Helper::Help L50
+node method src/App/Core/Runner.cs::Runner::Chain L40
+node method src/App/Core/Runner.cs::Runner::Halt L42
+node type src/App/Core/Runner.cs::Runner::Helper L50
+node method src/App/Core/Runner.cs::Runner::Helper::Again L54
+node method src/App/Core/Runner.cs::Runner::Helper::Help L52
 node method src/App/Core/Runner.cs::Runner::Hold L36
+node method src/App/Core/Runner.cs::Runner::Measure L38
 node method src/App/Core/Runner.cs::Runner::Name L22
 node method src/App/Core/Runner.cs::Runner::Run L14
 node method src/App/Core/Runner.cs::Runner::Start L24
-node method src/App/Core/Runner.cs::Runner::Stop L46
+node method src/App/Core/Runner.cs::Runner::Stop L48
 node method src/App/Core/Runner.cs::Runner::Wait L34
 node file src/App/Util/Strings.cs
 node type src/App/Util/Strings.cs::Strings L3
@@ -35,11 +39,14 @@ edge contains namespace:csharp:App.Util -> src/App/Util/Strings.cs
 edge contains src/App/Core/Base.cs -> src/App/Core/Base.cs::Base
 edge contains src/App/Core/Base.cs -> src/App/Core/Base.cs::Clock
 edge contains src/App/Core/Base.cs -> src/App/Core/Base.cs::ClockExtensions
+edge contains src/App/Core/Base.cs -> src/App/Core/Base.cs::Gauge
 edge contains src/App/Core/Base.cs -> src/App/Core/Base.cs::INamed
 edge contains src/App/Core/Base.cs -> src/App/Core/Base.cs::IPlugin
 edge contains src/App/Core/Base.cs::Base -> src/App/Core/Base.cs::Base::Log
 edge contains src/App/Core/Base.cs::Clock -> src/App/Core/Base.cs::Clock::Tick
 edge contains src/App/Core/Base.cs::ClockExtensions -> src/App/Core/Base.cs::ClockExtensions::Pause
+edge contains src/App/Core/Base.cs::ClockExtensions -> src/App/Core/Base.cs::ClockExtensions::Touch
+edge contains src/App/Core/Base.cs::Gauge -> src/App/Core/Base.cs::Gauge::Tick
 edge implements src/App/Core/Base.cs::IPlugin -> src/App/Core/Base.cs::INamed
 edge contains src/App/Core/Runner.cs -> src/App/Core/Runner.cs::Clock
 edge contains src/App/Core/Runner.cs -> src/App/Core/Runner.cs::Runner
@@ -52,6 +59,7 @@ edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::
 edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Halt
 edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Helper
 edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Hold
+edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Measure
 edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Name
 edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Run
 edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Start
@@ -68,6 +76,9 @@ edge calls src/App/Core/Runner.cs::Runner::Chain -> src/App/Core/Runner.cs::Runn
 edge contains src/App/Core/Runner.cs::Runner::Helper -> src/App/Core/Runner.cs::Runner::Helper::Again
 edge contains src/App/Core/Runner.cs::Runner::Helper -> src/App/Core/Runner.cs::Runner::Helper::Help
 edge calls src/App/Core/Runner.cs::Runner::Hold -> src/App/Core/Base.cs::ClockExtensions::Pause
+edge calls src/App/Core/Runner.cs::Runner::Measure -> src/App/Core/Base.cs::ClockExtensions::Touch
+edge calls src/App/Core/Runner.cs::Runner::Measure -> src/App/Core/Base.cs::Gauge
+edge calls src/App/Core/Runner.cs::Runner::Measure -> src/App/Core/Base.cs::Gauge::Tick
 edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Base.cs::Base::Log
 edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Helper
 edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Helper::Help

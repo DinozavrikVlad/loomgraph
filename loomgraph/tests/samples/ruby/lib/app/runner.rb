@@ -7,6 +7,8 @@ module App
   class Runner < Base
     include Logging
 
+    attr_reader :helper
+
     def initialize
       @helper = Helper.new
     end
@@ -25,6 +27,19 @@ module App
 
     def assist_field
       @helper.help(3)
+    end
+
+    # A method called bare: its reader, or what its body ends with.
+    def assist_reader
+      helper.help(6)
+    end
+
+    def build
+      Helper.new
+    end
+
+    def assist_built
+      build.help(7)
     end
 
     def report

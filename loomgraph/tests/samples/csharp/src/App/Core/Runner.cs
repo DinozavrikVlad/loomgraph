@@ -35,6 +35,8 @@ public class Runner : Base, IPlugin
 
     void Hold() => _clock.Pause();
 
+    void Measure() => new Gauge().Touch().Tick();
+
     void Chain() => new Helper().Again().Help(4);
 
     void Halt()
