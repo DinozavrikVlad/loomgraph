@@ -98,7 +98,7 @@ and `accuracy/` compares the two on open projects pinned to a commit:
 
 | Project | Language | Precision | Recall |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 99.7% | 94.3% |
+| loomgraph | Rust | 100.0% | 94.3% |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 98.5% | 78.2% |
 | [cobra](https://github.com/spf13/cobra) | Go | 99.9% | 99.5% |
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100.0% | 100.0% |
