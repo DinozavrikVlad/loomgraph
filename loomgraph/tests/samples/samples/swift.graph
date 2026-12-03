@@ -1,0 +1,31 @@
+node file Runner/AppDelegate.swift
+node type Runner/AppDelegate.swift::AppDelegate L8
+node method Runner/AppDelegate.swift::AppDelegate::application L9
+node method Runner/AppDelegate.swift::AppDelegate::register L19
+node type Runner/AppDelegate.swift::Base L4
+node method Runner/AppDelegate.swift::Base::setup L5
+node file Runner/Plugin.swift
+node interface Runner/Plugin.swift::Attaching L1
+node type Runner/Plugin.swift::Plugin L5
+node method Runner/Plugin.swift::Plugin::attach L6
+node function Runner/Plugin.swift::helper L9
+node module module:swift:Flutter
+node module module:swift:UIKit
+edge contains Runner/AppDelegate.swift -> Runner/AppDelegate.swift::AppDelegate
+edge contains Runner/AppDelegate.swift -> Runner/AppDelegate.swift::Base
+edge imports Runner/AppDelegate.swift -> module:swift:Flutter
+edge imports Runner/AppDelegate.swift -> module:swift:UIKit
+edge contains Runner/AppDelegate.swift::AppDelegate -> Runner/AppDelegate.swift::AppDelegate::application
+edge contains Runner/AppDelegate.swift::AppDelegate -> Runner/AppDelegate.swift::AppDelegate::register
+edge inherits Runner/AppDelegate.swift::AppDelegate -> Runner/AppDelegate.swift::Base
+edge calls Runner/AppDelegate.swift::AppDelegate::application -> Runner/AppDelegate.swift::AppDelegate::register
+edge calls Runner/AppDelegate.swift::AppDelegate::application -> Runner/AppDelegate.swift::Base::setup
+edge calls Runner/AppDelegate.swift::AppDelegate::application -> Runner/Plugin.swift::Plugin
+edge calls Runner/AppDelegate.swift::AppDelegate::application -> Runner/Plugin.swift::Plugin::attach
+edge calls Runner/AppDelegate.swift::AppDelegate::register -> Runner/Plugin.swift::helper
+edge contains Runner/AppDelegate.swift::Base -> Runner/AppDelegate.swift::Base::setup
+edge contains Runner/Plugin.swift -> Runner/Plugin.swift::Attaching
+edge contains Runner/Plugin.swift -> Runner/Plugin.swift::Plugin
+edge contains Runner/Plugin.swift -> Runner/Plugin.swift::helper
+edge contains Runner/Plugin.swift::Plugin -> Runner/Plugin.swift::Plugin::attach
+edge inherits Runner/Plugin.swift::Plugin -> Runner/Plugin.swift::Attaching

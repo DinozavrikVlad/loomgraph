@@ -1,0 +1,18 @@
+---
+import Card from '../components/Card.astro';
+import { Counter } from '../components/Counter';
+import { title } from '../lib/text';
+
+function heading(s: string) {
+  return title(s);
+}
+const items = ['a', 'b'];
+---
+<!-- {slugify(no)} -->
+<h1 data-x="{heading(no)}">{heading('Home')}</h1>
+{items.map((name) => <Card name={name} />)}
+<Counter client:load />
+<script>
+  import { slugify } from '../lib/text';
+  slugify('x');
+</script>

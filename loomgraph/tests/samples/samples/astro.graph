@@ -1,0 +1,21 @@
+node file src/components/Card.astro
+node file src/components/Counter.tsx
+node function src/components/Counter.tsx::Counter L1
+node file src/lib/text.ts
+node function src/lib/text.ts::slugify L1
+node function src/lib/text.ts::title L5
+node file src/pages/index.astro
+node function src/pages/index.astro::heading L6
+edge calls src/components/Card.astro -> src/lib/text.ts::slugify
+edge imports src/components/Card.astro -> src/lib/text.ts
+edge contains src/components/Counter.tsx -> src/components/Counter.tsx::Counter
+edge contains src/lib/text.ts -> src/lib/text.ts::slugify
+edge contains src/lib/text.ts -> src/lib/text.ts::title
+edge calls src/pages/index.astro -> src/components/Counter.tsx::Counter
+edge calls src/pages/index.astro -> src/lib/text.ts::slugify
+edge calls src/pages/index.astro -> src/pages/index.astro::heading
+edge contains src/pages/index.astro -> src/pages/index.astro::heading
+edge imports src/pages/index.astro -> src/components/Card.astro
+edge imports src/pages/index.astro -> src/components/Counter.tsx
+edge imports src/pages/index.astro -> src/lib/text.ts
+edge calls src/pages/index.astro::heading -> src/lib/text.ts::title

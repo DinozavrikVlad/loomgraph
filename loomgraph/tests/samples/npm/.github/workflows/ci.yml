@@ -1,5 +1,6 @@
 name: CI
 on: [push]
+permissions: {}
 defaults:
   run:
     shell: bash
@@ -8,6 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: npm ci
       - name: Checks
         run: |

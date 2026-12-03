@@ -1,0 +1,42 @@
+node file app/src/main/kotlin/com/example/app/Base.kt
+node type app/src/main/kotlin/com/example/app/Base.kt::Base L7
+node method app/src/main/kotlin/com/example/app/Base.kt::Base::validate L8
+node type app/src/main/kotlin/com/example/app/Base.kt::Named L3
+node method app/src/main/kotlin/com/example/app/Base.kt::Named::label L4
+node file app/src/main/kotlin/com/example/app/MainActivity.kt
+node type app/src/main/kotlin/com/example/app/MainActivity.kt::Helper L27
+node method app/src/main/kotlin/com/example/app/MainActivity.kt::Helper::run L28
+node type app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity L8
+node method app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::create L23
+node method app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::label L9
+node method app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::onCreate L11
+node method app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start L17
+node constant app/src/main/kotlin/com/example/app/MainActivity.kt::TAG L6
+node file app/src/main/kotlin/com/example/app/util/Strings.kt
+node type app/src/main/kotlin/com/example/app/util/Strings.kt::Strings L3
+node method app/src/main/kotlin/com/example/app/util/Strings.kt::Strings::clean L4
+node module module:kotlin:android
+edge contains app/src/main/kotlin/com/example/app/Base.kt -> app/src/main/kotlin/com/example/app/Base.kt::Base
+edge contains app/src/main/kotlin/com/example/app/Base.kt -> app/src/main/kotlin/com/example/app/Base.kt::Named
+edge contains app/src/main/kotlin/com/example/app/Base.kt::Base -> app/src/main/kotlin/com/example/app/Base.kt::Base::validate
+edge contains app/src/main/kotlin/com/example/app/Base.kt::Named -> app/src/main/kotlin/com/example/app/Base.kt::Named::label
+edge contains app/src/main/kotlin/com/example/app/MainActivity.kt -> app/src/main/kotlin/com/example/app/MainActivity.kt::Helper
+edge contains app/src/main/kotlin/com/example/app/MainActivity.kt -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity
+edge contains app/src/main/kotlin/com/example/app/MainActivity.kt -> app/src/main/kotlin/com/example/app/MainActivity.kt::TAG
+edge imports app/src/main/kotlin/com/example/app/MainActivity.kt -> app/src/main/kotlin/com/example/app/util/Strings.kt
+edge imports app/src/main/kotlin/com/example/app/MainActivity.kt -> module:kotlin:android
+edge contains app/src/main/kotlin/com/example/app/MainActivity.kt::Helper -> app/src/main/kotlin/com/example/app/MainActivity.kt::Helper::run
+edge contains app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::create
+edge contains app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::label
+edge contains app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::onCreate
+edge contains app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start
+edge implements app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity -> app/src/main/kotlin/com/example/app/Base.kt::Named
+edge inherits app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity -> app/src/main/kotlin/com/example/app/Base.kt::Base
+edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::create -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity
+edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::label -> app/src/main/kotlin/com/example/app/util/Strings.kt::Strings::clean
+edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::onCreate -> app/src/main/kotlin/com/example/app/Base.kt::Base::validate
+edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::onCreate -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start
+edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start -> app/src/main/kotlin/com/example/app/MainActivity.kt::Helper
+edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start -> app/src/main/kotlin/com/example/app/MainActivity.kt::Helper::run
+edge contains app/src/main/kotlin/com/example/app/util/Strings.kt -> app/src/main/kotlin/com/example/app/util/Strings.kt::Strings
+edge contains app/src/main/kotlin/com/example/app/util/Strings.kt::Strings -> app/src/main/kotlin/com/example/app/util/Strings.kt::Strings::clean

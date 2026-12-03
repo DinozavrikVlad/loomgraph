@@ -9,4 +9,4 @@ build() {
 }
 
 build
-bash "$HERE/notify.sh" done
+bash "$HERE/notify.sh" "done"

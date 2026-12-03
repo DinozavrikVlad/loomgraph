@@ -1,0 +1,22 @@
+node file migrations/0001_users.sql
+node type migrations/0001_users.sql::Teams L6
+node type migrations/0001_users.sql::users L1
+node file migrations/0002_posts.sql
+node type migrations/0002_posts.sql::authors L15
+node function migrations/0002_posts.sql::post_count L11
+node type migrations/0002_posts.sql::posts L1
+node file migrations/0003_alter.sql
+edge contains migrations/0001_users.sql -> migrations/0001_users.sql::Teams
+edge contains migrations/0001_users.sql -> migrations/0001_users.sql::users
+edge references migrations/0001_users.sql::Teams -> migrations/0001_users.sql::users
+edge contains migrations/0002_posts.sql -> migrations/0002_posts.sql::authors
+edge contains migrations/0002_posts.sql -> migrations/0002_posts.sql::post_count
+edge contains migrations/0002_posts.sql -> migrations/0002_posts.sql::posts
+edge references migrations/0002_posts.sql -> migrations/0002_posts.sql::posts
+edge calls migrations/0002_posts.sql::authors -> migrations/0002_posts.sql::post_count
+edge references migrations/0002_posts.sql::authors -> migrations/0001_users.sql::users
+edge references migrations/0002_posts.sql::authors -> migrations/0002_posts.sql::posts
+edge references migrations/0002_posts.sql::posts -> migrations/0001_users.sql::Teams
+edge references migrations/0002_posts.sql::posts -> migrations/0001_users.sql::users
+edge references migrations/0003_alter.sql -> migrations/0001_users.sql::Teams
+edge references migrations/0003_alter.sql -> migrations/0001_users.sql::users

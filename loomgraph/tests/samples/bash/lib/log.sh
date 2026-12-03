@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 log() {
   echo "$*" >&2
 }

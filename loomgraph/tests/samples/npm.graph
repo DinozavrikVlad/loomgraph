@@ -1,13 +1,13 @@
 node file .github/workflows/ci.yml
-node script .github/workflows/ci.yml::jobs::lint L16
-node script .github/workflows/ci.yml::jobs::test L7
+node script .github/workflows/ci.yml::jobs::lint L19
+node script .github/workflows/ci.yml::jobs::test L8
 node file package.json
 node script package.json::scripts::build L4
 node script package.json::scripts::check:tasks L5
 node script package.json::scripts::lint L6
 node script package.json::scripts::test L7
 node file scripts/check-tasks.mjs
-node function scripts/check-tasks.mjs::check L1
+node function scripts/check-tasks.mjs::check L2
 node file scripts/deploy.sh
 node file scripts/lint.ts
 node function scripts/lint.ts::lint L1
