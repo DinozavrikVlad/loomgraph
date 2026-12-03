@@ -1,4 +1,5 @@
 node module module:python:os
+node module module:python:typing
 node file pkg/__init__.py
 node file pkg/models.py
 node type pkg/models.py::Base L1
@@ -8,9 +9,43 @@ node method pkg/models.py::User::save L7
 node file pkg/service.py
 node constant pkg/service.py::TIMEOUT L7
 node function pkg/service.py::create L10
+node file pkg/typed.py
+node type pkg/typed.py::Draft L52
+node method pkg/typed.py::Draft::save L53
+node type pkg/typed.py::Editor L14
+node method pkg/typed.py::Editor::__init__ L17
+node method pkg/typed.py::Editor::annotated L34
+node method pkg/typed.py::Editor::by_class_annotation L28
+node method pkg/typed.py::Editor::by_field L25
+node method pkg/typed.py::Editor::by_parameter L22
+node method pkg/typed.py::Editor::function_value L48
+node method pkg/typed.py::Editor::loop L44
+node method pkg/typed.py::Editor::optional L41
+node method pkg/typed.py::Editor::returned L38
+node method pkg/typed.py::Editor::untyped L31
+node type pkg/typed.py::Report L6
+node method pkg/typed.py::Report::render L10
+node method pkg/typed.py::Report::save L7
+node function pkg/typed.py::cli L66
+node function pkg/typed.py::lookup L57
+node function pkg/typed.py::make L61
+node function pkg/typed.py::reads L70
 node file pkg/util.py
 node constant pkg/util.py::RETRIES L1
 node function pkg/util.py::clean L4
+node function pkg/util.py::open L8
+node file src/lib/__init__.py
+node file src/lib/core.py
+node type src/lib/core.py::Runner L9
+node method src/lib/core.py::Runner::start L10
+node function src/lib/core.py::run L1
+node function src/lib/core.py::stop L5
+node function src/lib/core.py::wrap L14
+node file tests/test_lib.py
+node function tests/test_lib.py::test_decorated L15
+node function tests/test_lib.py::test_decorated::inner L17
+node function tests/test_lib.py::test_module L5
+node function tests/test_lib.py::test_names L10
 edge contains pkg/models.py -> pkg/models.py::Base
 edge contains pkg/models.py -> pkg/models.py::User
 edge contains pkg/models.py::Base -> pkg/models.py::Base::validate
@@ -27,6 +62,61 @@ edge calls pkg/service.py::create -> pkg/models.py::User
 edge calls pkg/service.py::create -> pkg/models.py::User::save
 edge calls pkg/service.py::create -> pkg/util.py::clean
 edge references pkg/service.py::create -> pkg/util.py::RETRIES
+edge contains pkg/typed.py -> pkg/typed.py::Draft
+edge contains pkg/typed.py -> pkg/typed.py::Editor
+edge contains pkg/typed.py -> pkg/typed.py::Report
+edge contains pkg/typed.py -> pkg/typed.py::cli
+edge contains pkg/typed.py -> pkg/typed.py::lookup
+edge contains pkg/typed.py -> pkg/typed.py::make
+edge contains pkg/typed.py -> pkg/typed.py::reads
+edge imports pkg/typed.py -> module:python:typing
+edge imports pkg/typed.py -> pkg/models.py
+edge contains pkg/typed.py::Draft -> pkg/typed.py::Draft::save
+edge inherits pkg/typed.py::Draft -> pkg/typed.py::Report
+edge calls pkg/typed.py::Draft::save -> pkg/typed.py::Report::save
+edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::__init__
+edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::annotated
+edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::by_class_annotation
+edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::by_field
+edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::by_parameter
+edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::function_value
+edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::loop
+edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::optional
+edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::returned
+edge contains pkg/typed.py::Editor -> pkg/typed.py::Editor::untyped
+edge calls pkg/typed.py::Editor::__init__ -> pkg/models.py::User
+edge calls pkg/typed.py::Editor::__init__ -> pkg/typed.py::Report
+edge calls pkg/typed.py::Editor::annotated -> pkg/typed.py::Report::save
+edge calls pkg/typed.py::Editor::annotated -> pkg/typed.py::lookup
+edge calls pkg/typed.py::Editor::by_class_annotation -> pkg/models.py::Base::validate
+edge calls pkg/typed.py::Editor::by_field -> pkg/typed.py::Report::save
+edge calls pkg/typed.py::Editor::by_parameter -> pkg/models.py::User::save
+edge calls pkg/typed.py::Editor::optional -> pkg/typed.py::Report::save
+edge calls pkg/typed.py::Editor::optional -> pkg/typed.py::make
+edge calls pkg/typed.py::Editor::returned -> pkg/models.py::User::save
+edge calls pkg/typed.py::Editor::returned -> pkg/typed.py::Report
+edge calls pkg/typed.py::Editor::returned -> pkg/typed.py::Report::render
+edge contains pkg/typed.py::Report -> pkg/typed.py::Report::render
+edge contains pkg/typed.py::Report -> pkg/typed.py::Report::save
+edge calls pkg/typed.py::Report::render -> pkg/models.py::User
 edge contains pkg/util.py -> pkg/util.py::RETRIES
 edge contains pkg/util.py -> pkg/util.py::clean
+edge contains pkg/util.py -> pkg/util.py::open
 edge references pkg/util.py::clean -> pkg/util.py::RETRIES
+edge imports src/lib/__init__.py -> src/lib/core.py
+edge contains src/lib/core.py -> src/lib/core.py::Runner
+edge contains src/lib/core.py -> src/lib/core.py::run
+edge contains src/lib/core.py -> src/lib/core.py::stop
+edge contains src/lib/core.py -> src/lib/core.py::wrap
+edge contains src/lib/core.py::Runner -> src/lib/core.py::Runner::start
+edge contains tests/test_lib.py -> tests/test_lib.py::test_decorated
+edge contains tests/test_lib.py -> tests/test_lib.py::test_module
+edge contains tests/test_lib.py -> tests/test_lib.py::test_names
+edge imports tests/test_lib.py -> src/lib/__init__.py
+edge contains tests/test_lib.py::test_decorated -> tests/test_lib.py::test_decorated::inner
+edge calls tests/test_lib.py::test_decorated::inner -> src/lib/core.py::wrap
+edge calls tests/test_lib.py::test_module -> src/lib/core.py::Runner
+edge calls tests/test_lib.py::test_module -> src/lib/core.py::Runner::start
+edge calls tests/test_lib.py::test_module -> src/lib/core.py::run
+edge calls tests/test_lib.py::test_names -> src/lib/core.py::run
+edge calls tests/test_lib.py::test_names -> src/lib/core.py::stop

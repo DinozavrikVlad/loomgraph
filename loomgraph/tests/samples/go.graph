@@ -1,3 +1,7 @@
+node file doc/doc.go
+node function doc/doc.go::Write L5
+node file doc/util.go
+node function doc/util.go::helper L3
 node file go.mod
 node file main.go
 node constant main.go::Limit L10
@@ -11,8 +15,29 @@ node function store/store.go::New L13
 node interface store/store.go::Saver L9
 node type store/store.go::Store L5
 node method store/store.go::Store::Save L17
+node file store/typed.go
+node function store/typed.go::ByFirstResult L23
+node function store/typed.go::ByIndex L45
+node function store/typed.go::ByRange L39
+node function store/typed.go::ByResultField L51
+node function store/typed.go::ByVar L18
+node type store/typed.go::Index L5
+node method store/typed.go::Index::ByField L10
+node method store/typed.go::Index::ExternalField L14
+node function store/typed.go::NewIndex L49
+node function store/typed.go::Open L29
+node function store/typed.go::helper L33
+node type store/typed.go::label L55
+node method store/typed.go::label::String L57
+node type store/typed.go::stores L35
+node method store/typed.go::stores::Last L37
 node file store/write.go
 node method store/write.go::Store::write L3
+edge contains doc/doc.go -> doc/doc.go::Write
+edge imports doc/doc.go -> store/
+edge calls doc/doc.go::Write -> doc/util.go::helper
+edge calls doc/doc.go::Write -> store/store.go::New
+edge contains doc/util.go -> doc/util.go::helper
 edge contains main.go -> main.go::Limit
 edge contains main.go -> main.go::helper
 edge contains main.go -> main.go::main
@@ -23,6 +48,7 @@ edge calls main.go::main -> store/store.go::New
 edge calls main.go::main -> store/store.go::Store::Save
 edge references main.go::main -> store/store.go::Max
 edge contains store/ -> store/store.go
+edge contains store/ -> store/typed.go
 edge contains store/ -> store/write.go
 edge contains store/store.go -> store/store.go::Max
 edge contains store/store.go -> store/store.go::New
@@ -32,3 +58,28 @@ edge calls store/store.go::New -> store/store.go::Store
 edge contains store/store.go::Store -> store/store.go::Store::Save
 edge contains store/store.go::Store -> store/write.go::Store::write
 edge calls store/store.go::Store::Save -> store/write.go::Store::write
+edge contains store/typed.go -> store/typed.go::ByFirstResult
+edge contains store/typed.go -> store/typed.go::ByIndex
+edge contains store/typed.go -> store/typed.go::ByRange
+edge contains store/typed.go -> store/typed.go::ByResultField
+edge contains store/typed.go -> store/typed.go::ByVar
+edge contains store/typed.go -> store/typed.go::Index
+edge contains store/typed.go -> store/typed.go::NewIndex
+edge contains store/typed.go -> store/typed.go::Open
+edge contains store/typed.go -> store/typed.go::helper
+edge contains store/typed.go -> store/typed.go::label
+edge contains store/typed.go -> store/typed.go::stores
+edge calls store/typed.go::ByFirstResult -> store/store.go::Store::Save
+edge calls store/typed.go::ByFirstResult -> store/typed.go::Open
+edge calls store/typed.go::ByIndex -> store/write.go::Store::write
+edge calls store/typed.go::ByRange -> store/store.go::Store::Save
+edge calls store/typed.go::ByResultField -> store/store.go::Store::Save
+edge calls store/typed.go::ByResultField -> store/typed.go::NewIndex
+edge calls store/typed.go::ByVar -> store/write.go::Store::write
+edge contains store/typed.go::Index -> store/typed.go::Index::ByField
+edge contains store/typed.go::Index -> store/typed.go::Index::ExternalField
+edge calls store/typed.go::Index::ByField -> store/store.go::Store::Save
+edge calls store/typed.go::NewIndex -> store/typed.go::Index
+edge calls store/typed.go::Open -> store/store.go::New
+edge contains store/typed.go::label -> store/typed.go::label::String
+edge contains store/typed.go::stores -> store/typed.go::stores::Last

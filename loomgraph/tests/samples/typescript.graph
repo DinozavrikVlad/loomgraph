@@ -13,6 +13,22 @@ node type src/store.ts::Store L1
 node method src/store.ts::Store::constructor L2
 node method src/store.ts::Store::save L4
 node method src/store.ts::Store::write L8
+node file src/typed.ts
+node type src/typed.ts::Cache L11
+node method src/typed.ts::Cache::#evict L50
+node method src/typed.ts::Cache::awaited L36
+node method src/typed.ts::Cache::byField L16
+node method src/typed.ts::Cache::byNew L41
+node method src/typed.ts::Cache::byParameter L28
+node method src/typed.ts::Cache::byResult L20
+node method src/typed.ts::Cache::constructor L14
+node method src/typed.ts::Cache::fetch L46
+node method src/typed.ts::Cache::privateMethod L24
+node method src/typed.ts::Cache::untyped L32
+node type src/typed.ts::Repo L3
+node method src/typed.ts::Repo::find L4
+node method src/typed.ts::Repo::save L8
+node function src/typed.ts::global L53
 node file src/util.ts
 node constant src/util.ts::MAX_PATH L3
 node constant src/util.ts::SEP L4
@@ -42,6 +58,34 @@ edge contains src/store.ts::Store -> src/store.ts::Store::constructor
 edge contains src/store.ts::Store -> src/store.ts::Store::save
 edge contains src/store.ts::Store -> src/store.ts::Store::write
 edge calls src/store.ts::Store::save -> src/store.ts::Store::write
+edge contains src/typed.ts -> src/typed.ts::Cache
+edge contains src/typed.ts -> src/typed.ts::Repo
+edge contains src/typed.ts -> src/typed.ts::global
+edge imports src/typed.ts -> src/store.ts
+edge calls src/typed.ts::Cache -> src/store.ts::Store
+edge contains src/typed.ts::Cache -> src/typed.ts::Cache::#evict
+edge contains src/typed.ts::Cache -> src/typed.ts::Cache::awaited
+edge contains src/typed.ts::Cache -> src/typed.ts::Cache::byField
+edge contains src/typed.ts::Cache -> src/typed.ts::Cache::byNew
+edge contains src/typed.ts::Cache -> src/typed.ts::Cache::byParameter
+edge contains src/typed.ts::Cache -> src/typed.ts::Cache::byResult
+edge contains src/typed.ts::Cache -> src/typed.ts::Cache::constructor
+edge contains src/typed.ts::Cache -> src/typed.ts::Cache::fetch
+edge contains src/typed.ts::Cache -> src/typed.ts::Cache::privateMethod
+edge contains src/typed.ts::Cache -> src/typed.ts::Cache::untyped
+edge calls src/typed.ts::Cache::awaited -> src/store.ts::Store::save
+edge calls src/typed.ts::Cache::awaited -> src/typed.ts::Cache::fetch
+edge calls src/typed.ts::Cache::byField -> src/store.ts::Store::save
+edge calls src/typed.ts::Cache::byNew -> src/typed.ts::Repo
+edge calls src/typed.ts::Cache::byNew -> src/typed.ts::Repo::save
+edge calls src/typed.ts::Cache::byParameter -> src/typed.ts::Repo::save
+edge calls src/typed.ts::Cache::byResult -> src/store.ts::Store::save
+edge calls src/typed.ts::Cache::byResult -> src/typed.ts::Repo::find
+edge calls src/typed.ts::Cache::fetch -> src/store.ts::Store
+edge calls src/typed.ts::Cache::privateMethod -> src/typed.ts::Cache::#evict
+edge contains src/typed.ts::Repo -> src/typed.ts::Repo::find
+edge contains src/typed.ts::Repo -> src/typed.ts::Repo::save
+edge calls src/typed.ts::Repo::find -> src/store.ts::Store
 edge contains src/util.ts -> src/util.ts::MAX_PATH
 edge contains src/util.ts -> src/util.ts::SEP
 edge contains src/util.ts -> src/util.ts::clean
