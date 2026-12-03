@@ -37,6 +37,10 @@
   --text-l: 16px;
   --text-xl: 18px;
   --control: 32px;
+  /* A row in a list: a check box, a folder. */
+  --row: 28px;
+  /* The settings card and the column. */
+  --panel-w: 300px;
   --fast: 120ms;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -130,11 +134,50 @@ body {
   white-space: nowrap;
 }
 
+/* ---- the layouts to try: html[data-layout] is a, b, c, or m below 768 px ---- */
+
+.lg-variants {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-raised);
+  color: var(--text-2);
+}
+
+.lg-variants .lg-theme {
+  background: var(--panel);
+}
+
+.lg-shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+:root[data-layout="b"] .lg-shell {
+  flex-direction: row;
+}
+
+.lg-bar,
+.lg-column,
+.lg-card,
+.lg-left,
+.lg-legend-box,
+.lg-float {
+  display: none;
+}
+
 .lg-bar {
   position: relative;
   z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
+  grid-template-areas: "start mid end";
+  /* The search stands in the middle while the sides have room for it. */
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 480px) minmax(max-content, 1fr);
   align-items: center;
   gap: var(--space-2) var(--space-4);
   padding: var(--space-2) var(--space-4);
@@ -142,10 +185,231 @@ body {
   background: var(--panel);
 }
 
+:root[data-layout="c"] .lg-bar,
+:root[data-layout="m"] .lg-bar {
+  display: grid;
+}
+
+.lg-bar-start {
+  grid-area: start;
+  min-width: 0;
+}
+
+.lg-bar-mid {
+  grid-area: mid;
+  min-width: 0;
+}
+
+.lg-bar-end {
+  grid-area: end;
+}
+
+.lg-column {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  flex-direction: column;
+  width: var(--panel-w);
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+
+:root[data-layout="b"] .lg-column {
+  display: flex;
+}
+
+.lg-column-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+}
+
+/* Rows keep their hover inset, so their text lines up with the head's. */
+.lg-column-body {
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  overflow: auto;
+}
+
+.lg-column-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.lg-card {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  z-index: 2;
+  flex-direction: column;
+  width: var(--panel-w);
+  /* Leaves room for Fit below it. */
+  max-height: calc(100% - 2 * var(--space-4) - var(--control) - var(--space-2));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+:root[data-layout="a"] .lg-card,
+:root[data-layout="m"] .lg-card[data-open] {
+  display: flex;
+}
+
+.lg-card-head {
+  display: none;
+}
+
+.lg-card-title {
+  margin: 0;
+  font-size: var(--text-l);
+}
+
+.lg-card-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.lg-card-top .lg-search {
+  flex: 1;
+}
+
+.lg-card-body {
+  min-height: 0;
+  padding: 0 var(--space-2) var(--space-2);
+  overflow: auto;
+}
+
+#lg-toggle[aria-expanded="true"] {
+  background: var(--panel-raised);
+}
+
+.lg-left {
+  position: absolute;
+  top: var(--space-4);
+  bottom: var(--space-4);
+  left: var(--space-4);
+  z-index: 2;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: min(380px, calc(100% - var(--panel-w) - 3 * var(--space-4)));
+  /* The canvas takes the pointer between the parts. */
+  pointer-events: none;
+}
+
+.lg-left > * {
+  pointer-events: auto;
+}
+
+:root[data-layout="a"] .lg-left {
+  display: flex;
+}
+
+:root[data-layout="a"] .lg-title {
+  max-width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+:root[data-layout="a"] .lg-details {
+  position: static;
+  flex: 0 1 auto;
+  width: 100%;
+  min-height: 0;
+}
+
+.lg-float {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 2;
+}
+
+:root[data-layout="a"] .lg-float {
+  display: flex;
+}
+
+.lg-float .lg-button {
+  box-shadow: var(--shadow);
+}
+
+/* A section of settings; where it is always open, its head is only a title. */
+.lg-sec + .lg-sec {
+  border-top: 1px solid var(--line);
+}
+
+.lg-sec-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control);
+  margin: var(--space-1) 0;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-1);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+  transition: background-color var(--fast) ease-out;
+}
+
+.lg-sec-head::-webkit-details-marker {
+  display: none;
+}
+
+.lg-sec-head:hover {
+  background: var(--panel-raised);
+}
+
+.lg-sec-head .lg-meta {
+  margin-left: auto;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.lg-fixed > .lg-sec-head {
+  pointer-events: none;
+}
+
+.lg-sec[open] {
+  padding-bottom: var(--space-2);
+}
+
+.lg-sheet .lg-sec + .lg-sec {
+  border-top: 0;
+}
+
+.lg-sheet .lg-sec,
+.lg-legend-box .lg-sec {
+  padding-bottom: 0;
+}
+
+.lg-sheet .lg-sec-head,
+.lg-legend-box .lg-sec-head {
+  min-height: 0;
+  margin-top: 0;
+}
+
+.lg-sec-body {
+  padding: 0 var(--space-1);
+}
+
 .lg-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-2);
+  gap: 0 var(--space-2);
   min-width: 0;
   margin: 0;
   font-size: var(--text-xl);
@@ -170,11 +434,9 @@ body {
 .lg-search {
   position: relative;
   display: flex;
-  flex: 1 1 240px;
   align-items: center;
   min-width: 0;
   gap: var(--space-2);
-  max-width: 480px;
 }
 
 .lg-label {
@@ -197,8 +459,9 @@ body {
 .lg-results {
   position: absolute;
   top: calc(100% + var(--space-1));
-  right: 0;
   left: 0;
+  z-index: 3;
+  width: max(100%, 280px);
   max-height: min(60vh, 420px);
   margin: 0;
   padding: var(--space-1);
@@ -245,8 +508,8 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-2);
-  margin-left: auto;
 }
 
 .lg-button {
@@ -302,21 +565,8 @@ body {
   box-shadow: var(--shadow);
 }
 
-.lg-set {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.lg-legend {
-  margin-bottom: var(--space-2);
-  padding: 0;
-  font-weight: 600;
-}
-
 .lg-checks {
   display: grid;
-  gap: var(--space-1);
 }
 
 .lg-check,
@@ -326,6 +576,11 @@ body {
   gap: var(--space-2);
   min-height: var(--control);
   cursor: pointer;
+}
+
+.lg-check {
+  min-height: var(--row);
+  padding: 0 var(--space-1);
 }
 
 .lg-check input,
@@ -389,6 +644,7 @@ body {
 .lg-main {
   position: relative;
   flex: 1;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -418,7 +674,7 @@ body {
   left: var(--space-4);
   max-width: min(320px, calc(100% - 2 * var(--space-4)));
   max-height: 40%;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3);
   overflow: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-2);
@@ -435,12 +691,16 @@ body {
   list-style: none;
 }
 
+:root[data-layout="c"] .lg-legend-box {
+  display: block;
+}
+
 .lg-group {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  min-height: 28px;
+  min-height: var(--row);
   padding: 0 var(--space-1);
   border: 0;
   border-radius: var(--radius-1);
@@ -571,46 +831,51 @@ body {
 }
 
 
-@media (max-width: 767px) {
-  .lg-bar {
-    padding: var(--space-2) var(--space-3);
-  }
+/* Below 768 px every layout is the same: the bar, the search on its own row,
+   and the settings and the details as sheets from the bottom. */
+:root[data-layout="m"] .lg-bar {
+  grid-template-areas: "start end" "mid mid";
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--space-2) var(--space-3);
+}
 
-  .lg-search {
-    order: 3;
-    flex-basis: 100%;
-    max-width: none;
-  }
+:root[data-layout="m"] .lg-card,
+:root[data-layout="m"] .lg-details {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  max-height: 60%;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  border-radius: var(--radius-2) var(--radius-2) 0 0;
+}
 
-  .lg-tools {
-    margin-left: 0;
-  }
+:root[data-layout="m"] .lg-card {
+  z-index: 3;
+  max-height: 70%;
+}
 
-  /* The tools start the row here, so the sheet opens to the right. */
-  .lg-sheet {
-    right: auto;
-    left: 0;
-  }
+:root[data-layout="m"] .lg-details {
+  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+}
 
-  .lg-legend-box {
-    bottom: var(--space-3);
-    left: var(--space-3);
-    max-height: 30%;
-  }
+:root[data-layout="m"] .lg-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4) var(--space-1);
+}
 
-  .lg-details {
-    top: auto;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    width: 100%;
-    max-height: 60%;
-    padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
-    border-right: 0;
-    border-bottom: 0;
-    border-left: 0;
-    border-radius: var(--radius-2) var(--radius-2) 0 0;
-  }
+:root[data-layout="m"] .lg-card-top {
+  display: none;
+}
+
+:root[data-layout="m"] .lg-card-body {
+  padding: 0 var(--space-3) var(--space-4);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -637,7 +902,7 @@ body {
     inset: -1px 0;
   }
 
-  .lg-group {
-    min-height: var(--control);
+  :root {
+    --row: 44px;
   }
 }

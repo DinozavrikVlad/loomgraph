@@ -34,7 +34,9 @@ color-blind readers in both themes; text never takes a folder's color.
   node's name), `--text-xl` 18 (the title). The system font; places in the
   system monospace.
 - Radius: `--radius-1` 6 (controls), `--radius-2` 10 (sheets and panels).
-- Controls: `--control` 32 high, 44 under a coarse pointer.
+- Controls: `--control` 32 high, 44 under a coarse pointer. A row in a
+  list (a check box, a folder): `--row` 28, 44 under a coarse pointer.
+- Width of the settings card or column: `--panel-w` 300.
 - Motion: `--fast` 120 ms for hover; the camera flies 240 ms. With reduced
   motion the layout settles before the first paint and the camera jumps.
 - Highlight on the canvas: a node lights only after the pointer rests on it
