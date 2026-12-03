@@ -1458,12 +1458,27 @@ impl<'a> Resolver<'a> {
         Through::Module(one(&found))
     }
 
-    /// The directory that holds the submodules of the module in `path`.
-    fn rust_module_dir(path: &str) -> String {
+    /// The directory that holds the submodules of the module in `path`. A
+    /// crate root keeps them beside it: `lib.rs`, `main.rs`, and each file of
+    /// a package's `tests/`, `examples/`, `benches/` and `src/bin/`, whose
+    /// `mod common;` is `tests/common/mod.rs`.
+    fn rust_module_dir(&self, path: &str) -> String {
         let (dir, file) = path.rsplit_once('/').unwrap_or(("", path));
-        match file {
-            "lib.rs" | "main.rs" | "mod.rs" => dir.to_owned(),
-            f => join(dir, f.trim_end_matches(".rs")),
+        let root = matches!(file, "lib.rs" | "main.rs" | "mod.rs") || {
+            let (package, sub) = match dir.rsplit_once('/') {
+                Some((up, "bin")) if up == "src" || up.ends_with("/src") => {
+                    (dir_of(up), "src/bin")
+                }
+                Some((up, sub)) => (up, sub),
+                None => ("", dir),
+            };
+            matches!(sub, "tests" | "examples" | "benches" | "src/bin")
+                && self.rust_crates.values().any(|d| d == package)
+        };
+        if root {
+            dir.to_owned()
+        } else {
+            join(dir, file.trim_end_matches(".rs"))
         }
     }
 
@@ -1500,7 +1515,7 @@ impl<'a> Resolver<'a> {
 
     fn rust_import(&self, path: &str, i: &Import) -> Vec<Binding> {
         if i.module_decl {
-            let dir = Self::rust_module_dir(path);
+            let dir = self.rust_module_dir(path);
             return vec![Binding {
                 alias: Some(i.path.clone()),
                 item: None,
@@ -1535,7 +1550,7 @@ impl<'a> Resolver<'a> {
         let mut rest = &segments[segments.len().min(1)..];
         let start = match first {
             "crate" => self.rust_crate_src(path),
-            "self" => Some(Self::rust_module_dir(path)),
+            "self" => Some(self.rust_module_dir(path)),
             "super" => {
                 let mut up = 1;
                 while rest.first().is_some_and(|s| s == "super") {
@@ -1544,7 +1559,7 @@ impl<'a> Resolver<'a> {
                 }
                 // Inline modules (`mod tests { … }`) are climbed out of
                 // first, and they all live in this file.
-                let mut dir = Self::rust_module_dir(path);
+                let mut dir = self.rust_module_dir(path);
                 if up <= nesting {
                     return Binding {
                         alias,
@@ -1568,11 +1583,11 @@ impl<'a> Resolver<'a> {
             }
             // A submodule of this module, named without `self::`.
             name if self
-                .rust_module_file(&Self::rust_module_dir(path), name)
+                .rust_module_file(&self.rust_module_dir(path), name)
                 .is_some() =>
             {
                 rest = segments;
-                Some(Self::rust_module_dir(path))
+                Some(self.rust_module_dir(path))
             }
             name => match self.rust_crates.get(name) {
                 Some(dir) => Some(join(dir, "src")),
