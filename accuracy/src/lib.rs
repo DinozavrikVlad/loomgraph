@@ -436,8 +436,7 @@ fn graph_pairs(
             // A call from no function the index knows, such as one at the
             // top of a file or in an anonymous callback there, has no pair
             // in the index to be checked against.
-            (source != target && holders.contains(&source))
-                .then_some(((source, target), edge.via))
+            (source != target && holders.contains(&source)).then_some(((source, target), edge.via))
         })
         .collect()
 }
