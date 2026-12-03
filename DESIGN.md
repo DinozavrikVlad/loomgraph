@@ -37,6 +37,11 @@ color-blind readers in both themes; text never takes a folder's color.
 - Controls: `--control` 32 high, 44 under a coarse pointer.
 - Motion: `--fast` 120 ms for hover; the camera flies 240 ms. With reduced
   motion the layout settles before the first paint and the camera jumps.
+- Highlight on the canvas: a node lights only after the pointer rests on it
+  70 ms and goes out 120 ms after it leaves, so a pointer passing over the
+  graph changes nothing. Nodes, links and labels fade to their new look,
+  95% of the way in 150 ms in and 120 ms out; a label that wins or loses its
+  place fades too. Nothing on the canvas changes in a single frame.
 
 ## Parts
 
