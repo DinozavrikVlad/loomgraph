@@ -1,3 +1,7 @@
+mod util;
+
+pub use util::*;
+
 pub struct Counter {
     pub value: u32,
 }

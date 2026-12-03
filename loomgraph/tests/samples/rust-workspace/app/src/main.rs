@@ -1,4 +1,6 @@
-use core_lib::Counter;
+mod state;
+
+use core_lib::{Counter, shout};
 use serde_json::*;
 use std::path::Path;
 
@@ -23,6 +25,11 @@ fn main() {
     let mut declared: Counter = make();
     declared.bump();
     make().bump();
+    shout();
+}
+
+fn chain(app: &mut App) {
+    app.counter.bump();
 }
 
 fn make() -> Counter {
@@ -45,3 +52,9 @@ fn untyped(words: &[String]) {
 }
 
 fn helper() {}
+
+impl state::State {
+    fn go(&mut self) {
+        self.counter.bump();
+    }
+}
