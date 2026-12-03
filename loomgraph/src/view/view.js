@@ -220,8 +220,9 @@
 
   const stack = new Int32Array(4096);
 
-  function tick() {
-    alpha += (alphaTarget - alpha) * alphaDecay;
+  // One step of the layout; dt below 1 is a slower step of the same motion.
+  function tick(dt = 1) {
+    alpha += (alphaTarget - alpha) * (1 - Math.pow(1 - alphaDecay, dt));
     let x0 = Infinity;
     let y0 = Infinity;
     let x1 = -Infinity;
@@ -241,7 +242,7 @@
     cell(x0 - 1, y0 - 1, Math.max(x1 - x0, y1 - y0) + 2);
     for (let i = 0; i < N; i++) if (shown[i]) insert(i);
     // Repulsion.
-    const strength = -40 * alpha;
+    const strength = -40 * alpha * dt;
     for (let i = 0; i < N; i++) {
       if (!shown[i]) continue;
       let top = 0;
@@ -271,12 +272,12 @@
       if (!edgeShown[e]) continue;
       const s = src[e];
       const t = dst[e];
-      const dx = x[t] + vx[t] - x[s] - vx[s] || 1e-6;
-      const dy = y[t] + vy[t] - y[s] - vy[s] || 1e-6;
+      const dx = x[t] + vx[t] * dt - x[s] - vx[s] * dt || 1e-6;
+      const dy = y[t] + vy[t] * dt - y[s] - vy[s] * dt || 1e-6;
       const l = Math.sqrt(dx * dx + dy * dy);
       const rest = data.relations[rel[e]] === "contains" ? 24 : 48;
       const strengthE = 1 / Math.min(degree[s], degree[t]);
-      const k = ((l - rest) / l) * alpha * strengthE;
+      const k = ((l - rest) / l) * alpha * strengthE * dt;
       const bias = degree[s] / (degree[s] + degree[t]);
       vx[t] -= dx * k * bias;
       vy[t] -= dy * k * bias;
@@ -284,19 +285,20 @@
       vy[s] += dy * k * (1 - bias);
     }
     // A weak pull to the middle keeps parts that no link joins in view.
+    const damping = Math.pow(1 - velocityDecay, dt);
     for (let i = 0; i < N; i++) {
       if (!shown[i]) continue;
-      vx[i] -= x[i] * 0.02 * alpha;
-      vy[i] -= y[i] * 0.02 * alpha;
+      vx[i] -= x[i] * 0.02 * alpha * dt;
+      vy[i] -= y[i] * 0.02 * alpha * dt;
       if (fixed[i]) {
         vx[i] = 0;
         vy[i] = 0;
         continue;
       }
-      vx[i] *= 1 - velocityDecay;
-      vy[i] *= 1 - velocityDecay;
-      x[i] += vx[i];
-      y[i] += vy[i];
+      vx[i] *= damping;
+      vy[i] *= damping;
+      x[i] += vx[i] * dt;
+      y[i] += vy[i] * dt;
     }
   }
 
@@ -591,27 +593,9 @@
   }
 
   // ---- the camera ----
-  function fit(animate) {
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
-    for (let i = 0; i < N; i++) {
-      if (!shown[i]) continue;
-      x0 = Math.min(x0, x[i]);
-      y0 = Math.min(y0, y[i]);
-      x1 = Math.max(x1, x[i]);
-      y1 = Math.max(y1, y[i]);
-    }
-    if (x0 === Infinity) return;
-    const pad = 48;
-    const nk = Math.min(4, Math.max(0.02, Math.min((width - 2 * pad) / (x1 - x0 || 1), (height - 2 * pad) / (y1 - y0 || 1))));
-    camera(nk, width / 2 - ((x0 + x1) / 2) * nk, height / 2 - ((y0 + y1) / 2) * nk, animate);
-  }
-
-  // The middle of what the panels over the canvas leave free: beside a
-  // panel at a side, above a sheet across the bottom.
-  function middle() {
+  // The part of the canvas the panels over it leave free: beside a panel
+  // at a side, above a sheet across the bottom. Canvas pixels.
+  function freeBox() {
     const own = canvas.getBoundingClientRect();
     let x0 = 0;
     let x1 = width;
@@ -623,7 +607,60 @@
       else if (box.left - own.left > width / 2) x1 = Math.min(x1, box.left - own.left);
       else x0 = Math.max(x0, box.right - own.left);
     }
-    return [(x0 + x1) / 2, y1 / 2];
+    return [x0, x1, 0, y1];
+  }
+
+  function middle() {
+    const [x0, x1, y0, y1] = freeBox();
+    return [(x0 + x1) / 2, (y0 + y1) / 2];
+  }
+
+  // The zoom that fits what is shown into the free part, the middle of
+  // that part, and the middle of what is shown; null when nothing is.
+  function fitTarget() {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (let i = 0; i < N; i++) {
+      if (!shown[i]) continue;
+      x0 = Math.min(x0, x[i]);
+      y0 = Math.min(y0, y[i]);
+      x1 = Math.max(x1, x[i]);
+      y1 = Math.max(y1, y[i]);
+    }
+    if (x0 === Infinity) return null;
+    const [fx0, fx1, fy0, fy1] = freeBox();
+    const pad = 48;
+    const nk = Math.min(4, Math.max(0.02, Math.min((fx1 - fx0 - 2 * pad) / (x1 - x0 || 1), (fy1 - fy0 - 2 * pad) / (y1 - y0 || 1))));
+    return [nk, (fx0 + fx1) / 2, (fy0 + fy1) / 2, (x0 + x1) / 2, (y0 + y1) / 2];
+  }
+
+  function fit(animate) {
+    const t = fitTarget();
+    if (!t) return;
+    const [nk, sx, sy, wx, wy] = t;
+    camera(nk, sx - wx * nk, sy - wy * nk, animate);
+  }
+
+  // While the layout moves and the reader has not moved the view, the
+  // camera eases after it: out at once when the graph would leave the
+  // free part, in only once the layout is nearly still.
+  let autofit = false;
+  function followLayout(ms) {
+    const t = fitTarget();
+    if (!t) return;
+    const [nk, sx, sy, wx, wy] = t;
+    const still = alpha < 0.05;
+    const want = still ? nk : Math.min(k, nk);
+    const a = 1 - Math.exp(-ms / (still ? 400 : 200));
+    const cx = wx * k + tx;
+    const cy = wy * k + ty;
+    k += (want - k) * a;
+    tx = cx + (sx - cx) * a - wx * k;
+    ty = cy + (sy - cy) * a - wy * k;
+    dirty = true;
+    if (alpha <= alphaMin && Math.abs(k - nk) < 0.005 * nk) autofit = false;
   }
 
   function centerOn(i) {
@@ -682,22 +719,31 @@
   }
 
   // ---- the loop ----
-  let fitted = false;
+  // The first layout eases in: its first, hottest steps are the shortest,
+  // so the burst apart reads as an unfolding, and it reaches the usual pace
+  // as it comes to rest.
+  const OPENING_FIRST_STEP = 0.05;
+  let opening = false;
+  let lastFrame = 0;
   function frame(now) {
+    const ms = lastFrame ? Math.min(64, now - lastFrame) : 16;
+    lastFrame = now;
     if (flight) fly(now);
     if (alpha > alphaMin || alphaTarget > 0) {
-      tick();
+      let dt = 1;
+      if (opening) {
+        dt = Math.min(1, Math.max(OPENING_FIRST_STEP, 1 - alpha));
+        if (alpha < 0.05) opening = false;
+      }
+      tick(dt);
       dirty = true;
       if (follow >= 0 && !flight && shown[follow]) {
         const [mx, my] = middle();
         tx = mx - x[follow] * k;
         ty = my - y[follow] * k;
       }
-      if (!fitted && !touched && alpha < 0.3) {
-        fit(true);
-        fitted = true;
-      }
     }
+    if (autofit && !touched && !flight && follow < 0) followLayout(ms);
     hoverIntent(now);
     if (fade(now)) dirty = true;
     if (dirty) draw();
@@ -989,9 +1035,9 @@
     refresh();
     setNeighbors();
     reheat(0.3);
-    if (!reduced.matches) fitted = false;
     touched = false;
     if (reduced.matches) fit(false);
+    else autofit = true;
   });
 
   // ---- search ----
@@ -1309,9 +1355,15 @@
   if (reduced.matches) {
     for (let n = 0; n < 300 && alpha > alphaMin; n++) tick();
     fit(false);
-    fitted = true;
   } else {
+    // The graph starts small in the middle and unfolds to fill the view.
     fit(false);
+    const [mx, my] = middle();
+    k *= 0.4;
+    tx = mx + (tx - mx) * 0.4;
+    ty = my + (ty - my) * 0.4;
+    opening = true;
+    autofit = true;
   }
   requestAnimationFrame(frame);
 })();
