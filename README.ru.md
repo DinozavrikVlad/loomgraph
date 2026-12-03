@@ -114,7 +114,7 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 | [click](https://github.com/pallets/click) | Python | 98,1% | 94,0% |
 | [ws](https://github.com/websockets/ws) | JavaScript | 85,2% | 97,0% |
 | [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 90,6% | 93,0% |
-| [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 89,7% | 68,4% |
+| [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 93,4% | 93,4% |
 
 Точность: доля вызовов графа, которые подтверждает компилятор; полнота: доля
 вызовов компилятора, которые нашёл граф. Вызов это имя, за которым идёт `(`:

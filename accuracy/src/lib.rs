@@ -280,6 +280,22 @@ fn functions<'i>(
             }
         }
     }
+    // Overloads share one node in the graph: scip-java's `f(+1).` with no
+    // node of its own is `f().`'s.
+    let firsts: HashMap<String, (String, i32)> = function
+        .iter()
+        .filter(|(s, _)| !s.contains("(+"))
+        .map(|(s, at)| ((*s).to_owned(), at.clone()))
+        .collect();
+    for (symbol, at) in &mut function {
+        if nodes.at(&at.0, at.1).is_none()
+            && let Some((name, _)) = symbol.rsplit_once("(+")
+            && let Some(first) = firsts.get(&format!("{name}()."))
+            && nodes.at(&first.0, first.1).is_some()
+        {
+            *at = first.clone();
+        }
+    }
     for (symbol, at) in &mut function {
         if nodes.at(&at.0, at.1).is_none()
             && let Some(class) = symbol
