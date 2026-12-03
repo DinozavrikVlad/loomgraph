@@ -150,6 +150,13 @@ fn objc() {
     check("objc");
 }
 
+/// Imports by the usual layout, a static import, calls to the class's own
+/// and inherited methods without `this.`, constants read through a class.
+#[test]
+fn java() {
+    check("java");
+}
+
 /// Each script of `package.json` and each job of a GitHub Actions workflow
 /// is a node: it runs the files it names and calls the scripts it starts.
 #[test]

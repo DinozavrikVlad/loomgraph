@@ -1,0 +1,49 @@
+node module module:java:org.slf4j
+node file src/main/java/com/example/app/Base.java
+node type src/main/java/com/example/app/Base.java::Base L3
+node method src/main/java/com/example/app/Base.java::Base::log L6
+node file src/main/java/com/example/app/Named.java
+node interface src/main/java/com/example/app/Named.java::Named L3
+node file src/main/java/com/example/app/Plugin.java
+node interface src/main/java/com/example/app/Plugin.java::Plugin L3
+node file src/main/java/com/example/app/Runner.java
+node type src/main/java/com/example/app/Runner.java::Runner L9
+node type src/main/java/com/example/app/Runner.java::Runner::Helper L29
+node method src/main/java/com/example/app/Runner.java::Runner::Helper::help L30
+node method src/main/java/com/example/app/Runner.java::Runner::name L20
+node method src/main/java/com/example/app/Runner.java::Runner::run L12
+node method src/main/java/com/example/app/Runner.java::Runner::start L25
+node method src/main/java/com/example/app/Runner.java::Runner::stop L27
+node file src/main/java/com/example/app/util/Strings.java
+node type src/main/java/com/example/app/util/Strings.java::Strings L3
+node constant src/main/java/com/example/app/util/Strings.java::Strings::MAX L4
+node method src/main/java/com/example/app/util/Strings.java::Strings::trim L6
+node method src/main/java/com/example/app/util/Strings.java::Strings::upper L10
+edge contains src/main/java/com/example/app/Base.java -> src/main/java/com/example/app/Base.java::Base
+edge contains src/main/java/com/example/app/Base.java::Base -> src/main/java/com/example/app/Base.java::Base::log
+edge contains src/main/java/com/example/app/Named.java -> src/main/java/com/example/app/Named.java::Named
+edge contains src/main/java/com/example/app/Plugin.java -> src/main/java/com/example/app/Plugin.java::Plugin
+edge inherits src/main/java/com/example/app/Plugin.java::Plugin -> src/main/java/com/example/app/Named.java::Named
+edge contains src/main/java/com/example/app/Runner.java -> src/main/java/com/example/app/Runner.java::Runner
+edge imports src/main/java/com/example/app/Runner.java -> module:java:org.slf4j
+edge imports src/main/java/com/example/app/Runner.java -> src/main/java/com/example/app/util/Strings.java
+edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::Helper
+edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::name
+edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::run
+edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::start
+edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::stop
+edge implements src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Plugin.java::Plugin
+edge inherits src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Base.java::Base
+edge contains src/main/java/com/example/app/Runner.java::Runner::Helper -> src/main/java/com/example/app/Runner.java::Runner::Helper::help
+edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/Base.java::Base::log
+edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/Runner.java::Runner::Helper
+edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/Runner.java::Runner::Helper::help
+edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/Runner.java::Runner::start
+edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/Runner.java::Runner::stop
+edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/util/Strings.java::Strings::trim
+edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/util/Strings.java::Strings::upper
+edge references src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/util/Strings.java::Strings::MAX
+edge contains src/main/java/com/example/app/util/Strings.java -> src/main/java/com/example/app/util/Strings.java::Strings
+edge contains src/main/java/com/example/app/util/Strings.java::Strings -> src/main/java/com/example/app/util/Strings.java::Strings::MAX
+edge contains src/main/java/com/example/app/util/Strings.java::Strings -> src/main/java/com/example/app/util/Strings.java::Strings::trim
+edge contains src/main/java/com/example/app/util/Strings.java::Strings -> src/main/java/com/example/app/util/Strings.java::Strings::upper

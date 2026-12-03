@@ -23,6 +23,7 @@ pub enum Lang {
     Nix,
     Css,
     ObjC,
+    Java,
     /// The scripts of a `package.json`.
     Npm,
     /// A GitHub Actions workflow: its jobs and what their steps run.
@@ -30,7 +31,7 @@ pub enum Lang {
 }
 
 impl Lang {
-    pub const ALL: [Lang; 20] = [
+    pub const ALL: [Lang; 21] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -49,6 +50,7 @@ impl Lang {
         Lang::Nix,
         Lang::Css,
         Lang::ObjC,
+        Lang::Java,
         Lang::Npm,
         Lang::Workflow,
     ];
@@ -81,6 +83,7 @@ impl Lang {
             "nix" => Lang::Nix,
             "css" => Lang::Css,
             "m" | "mm" => Lang::ObjC,
+            "java" => Lang::Java,
             // A header can be either; C++ reads C.
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" => Lang::Cpp,
             _ => return None,
@@ -157,7 +160,10 @@ impl Lang {
 
     #[must_use]
     pub fn implicit_this(self) -> bool {
-        matches!(self, Lang::Dart | Lang::Cpp | Lang::Kotlin | Lang::Swift)
+        matches!(
+            self,
+            Lang::Dart | Lang::Cpp | Lang::Kotlin | Lang::Swift | Lang::Java
+        )
     }
 
     /// The name stored in the graph.
@@ -181,6 +187,7 @@ impl Lang {
             Lang::Nix => "nix",
             Lang::Css => "css",
             Lang::ObjC => "objc",
+            Lang::Java => "java",
             Lang::Npm => "npm",
             Lang::Workflow => "workflow",
         }
@@ -206,6 +213,7 @@ impl Lang {
             Lang::Nix => tree_sitter_nix::LANGUAGE.into(),
             Lang::Css => tree_sitter_css::LANGUAGE.into(),
             Lang::ObjC => tree_sitter_objc::LANGUAGE.into(),
+            Lang::Java => tree_sitter_java::LANGUAGE.into(),
             Lang::Npm => tree_sitter_json::LANGUAGE.into(),
             Lang::Workflow => tree_sitter_yaml::LANGUAGE.into(),
         }
@@ -234,6 +242,7 @@ impl Lang {
             Lang::Nix => include_str!("../queries/nix.scm").to_owned(),
             Lang::Css => include_str!("../queries/css.scm").to_owned(),
             Lang::ObjC => [C, include_str!("../queries/objc.scm")].concat(),
+            Lang::Java => include_str!("../queries/java.scm").to_owned(),
             Lang::Npm => include_str!("../queries/npm.scm").to_owned(),
             Lang::Workflow => include_str!("../queries/workflow.scm").to_owned(),
         }

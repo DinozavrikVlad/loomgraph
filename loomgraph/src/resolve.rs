@@ -840,6 +840,7 @@ impl<'a> Resolver<'a> {
                 vec![self.c_include(&s.path, i)]
             }
             Some(Lang::Kotlin) => vec![self.kotlin_import(i)],
+            Some(Lang::Java) => vec![self.java_import(i)],
             Some(Lang::Nix) => vec![self.nix_import(&s.path, i)],
             Some(Lang::Swift) => vec![Binding {
                 target: Target::External(format!("module:swift:{}", i.path)),
@@ -984,6 +985,67 @@ impl<'a> Resolver<'a> {
         };
         Binding {
             alias: i.alias.clone(),
+            item: i.item.clone(),
+            target,
+            ..Binding::default()
+        }
+    }
+
+    // Java
+
+    /// `import a.b.Strings;`: the file `a/b/Strings.java` if the tree has
+    /// exactly one, as the usual layout puts it, else the one Java file
+    /// that defines the type `Strings` at its top. A static import names a
+    /// member of such a class. The standard library gives no edge; another
+    /// class from outside is a module.
+    fn java_import(&self, i: &Import) -> Binding {
+        let spec = i.path.as_str();
+        let file = |dotted: &str| -> Option<String> {
+            let tail = format!("/{}.java", dotted.replace('.', "/"));
+            let by_path: Vec<&&str> = self.by_path.keys().filter(|p| p.ends_with(&tail)).collect();
+            if let [one] = by_path.as_slice() {
+                return Some((**one).to_owned());
+            }
+            let name = dotted.rsplit('.').next().unwrap_or(dotted);
+            let by_name: Vec<String> = self
+                .by_name
+                .get(name)
+                .into_iter()
+                .flatten()
+                .filter(|&&c| {
+                    self.sources[self.defs[c].file].lang == Some(Lang::Java)
+                        && self.def(c).kind.is_type()
+                        && self.def(c).owners.is_empty()
+                })
+                .map(|&c| self.sources[self.defs[c].file].path.clone())
+                .collect();
+            match by_name.as_slice() {
+                [one] => Some(one.clone()),
+                _ => None,
+            }
+        };
+        let class = spec.rsplit_once('.').map_or(spec, |(head, _)| head);
+        let found = (i.alias.as_deref() != Some("*"))
+            .then(|| file(spec).or_else(|| file(class)))
+            .flatten();
+        let first = spec.split('.').next().unwrap_or(spec);
+        let target = match found {
+            Some(f) => Target::File(f),
+            None if matches!(first, "java" | "javax" | "jdk" | "sun") => Target::Nowhere,
+            None if i.alias.as_deref() == Some("*") => Target::Nowhere,
+            None => {
+                let mut parts = spec.split('.');
+                let module = match (parts.next(), parts.next()) {
+                    (Some(a @ ("com" | "org" | "io" | "net" | "dev" | "me")), Some(b)) => {
+                        format!("{a}.{b}")
+                    }
+                    _ => first.to_owned(),
+                };
+                Target::External(format!("module:java:{module}"))
+            }
+        };
+        Binding {
+            alias: i.item.as_ref().and(i.alias.clone()),
             item: i.item.clone(),
             target,
             ..Binding::default()
