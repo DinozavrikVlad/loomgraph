@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Callable, Optional, TypeVar
 
 from .models import User
 
@@ -69,3 +69,29 @@ def cli():
 
 def reads():
     open("x")
+
+
+R = TypeVar("R", bound=Report)
+
+
+def report() -> Callable[[Callable[..., None]], Report]:
+    return lambda f: Report()
+
+
+def bound_report() -> Report | Callable[..., R]:
+    return Report()
+
+
+@report()
+def daily():
+    pass
+
+
+@bound_report()
+def weekly():
+    pass
+
+
+def decorated():
+    daily.save()
+    weekly.render()

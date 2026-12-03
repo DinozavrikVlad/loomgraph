@@ -111,14 +111,15 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 98,6% | 84,6% |
 | [cobra](https://github.com/spf13/cobra) | Go | 99,9% | 99,5% |
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100,0% | 100,0% |
-| [click](https://github.com/pallets/click) | Python | 97,1% | 90,0% |
+| [click](https://github.com/pallets/click) | Python | 97,2% | 94,0% |
 
 Точность: доля вызовов графа, которые подтверждает компилятор; полнота: доля
 вызовов компилятора, которые нашёл граф. Вызов это имя, за которым идёт `(`:
 функция, переданная значением, не считается. Метод, вызванный у значения,
 попадает на тип, который значению даёт код, или никуда: почти всё
 пропущенное это значение, чей тип выводит только компилятор, например
-`cli`, который делает `@click.group()`. CI держит каждый
+переменная цикла. Функция, которую делает декоратор, например `cli` из
+`@click.group()`, получает тип, который декоратор обещает вернуть. CI держит каждый
 проект не ниже порогов в `accuracy/projects.toml`; меряет их и даёт точность каждого `via` `cargo run --release -p accuracy -- run`.
 
 ## Благодарности

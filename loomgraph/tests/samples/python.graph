@@ -26,10 +26,15 @@ node method pkg/typed.py::Editor::untyped L31
 node type pkg/typed.py::Report L6
 node method pkg/typed.py::Report::render L10
 node method pkg/typed.py::Report::save L7
+node function pkg/typed.py::bound_report L81
 node function pkg/typed.py::cli L66
+node function pkg/typed.py::daily L86
+node function pkg/typed.py::decorated L95
 node function pkg/typed.py::lookup L57
 node function pkg/typed.py::make L61
 node function pkg/typed.py::reads L70
+node function pkg/typed.py::report L77
+node function pkg/typed.py::weekly L91
 node file pkg/util.py
 node constant pkg/util.py::RETRIES L1
 node function pkg/util.py::clean L4
@@ -65,10 +70,15 @@ edge references pkg/service.py::create -> pkg/util.py::RETRIES via path
 edge contains pkg/typed.py -> pkg/typed.py::Draft
 edge contains pkg/typed.py -> pkg/typed.py::Editor
 edge contains pkg/typed.py -> pkg/typed.py::Report
+edge contains pkg/typed.py -> pkg/typed.py::bound_report
 edge contains pkg/typed.py -> pkg/typed.py::cli
+edge contains pkg/typed.py -> pkg/typed.py::daily
+edge contains pkg/typed.py -> pkg/typed.py::decorated
 edge contains pkg/typed.py -> pkg/typed.py::lookup
 edge contains pkg/typed.py -> pkg/typed.py::make
 edge contains pkg/typed.py -> pkg/typed.py::reads
+edge contains pkg/typed.py -> pkg/typed.py::report
+edge contains pkg/typed.py -> pkg/typed.py::weekly
 edge imports pkg/typed.py -> module:python:typing
 edge imports pkg/typed.py -> pkg/models.py
 edge contains pkg/typed.py::Draft -> pkg/typed.py::Draft::save
@@ -99,6 +109,12 @@ edge calls pkg/typed.py::Editor::returned -> pkg/typed.py::Report::render via ty
 edge contains pkg/typed.py::Report -> pkg/typed.py::Report::render
 edge contains pkg/typed.py::Report -> pkg/typed.py::Report::save
 edge calls pkg/typed.py::Report::render -> pkg/models.py::User via import
+edge calls pkg/typed.py::bound_report -> pkg/typed.py::Report via file
+edge calls pkg/typed.py::daily -> pkg/typed.py::report via file
+edge calls pkg/typed.py::decorated -> pkg/typed.py::Report::render via type
+edge calls pkg/typed.py::decorated -> pkg/typed.py::Report::save via type
+edge calls pkg/typed.py::report -> pkg/typed.py::Report via file
+edge calls pkg/typed.py::weekly -> pkg/typed.py::bound_report via file
 edge contains pkg/util.py -> pkg/util.py::RETRIES
 edge contains pkg/util.py -> pkg/util.py::clean
 edge contains pkg/util.py -> pkg/util.py::open

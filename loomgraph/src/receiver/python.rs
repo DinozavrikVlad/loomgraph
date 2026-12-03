@@ -198,7 +198,7 @@ fn bound(body: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
                     return Some(if n.kind() == "class_definition" {
                         Receiver::Unchecked
                     } else {
-                        Receiver::Unknown
+                        decorated(n, source, depth)
                     });
                 }
                 continue;
@@ -268,6 +268,23 @@ fn bound(body: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
             value(v, source, depth + 1)
         }
     })))
+}
+
+/// What the name of function `def` holds: what its outermost decorator
+/// returns when it is called, `@click.group()`, and gives what that
+/// returns the function; else the function, which has no type here.
+fn decorated(def: Node, source: &[u8], depth: u8) -> Receiver {
+    let decorator = def
+        .parent()
+        .filter(|p| p.kind() == "decorated_definition")
+        .and_then(|p| {
+            let mut cursor = p.walk();
+            p.named_children(&mut cursor)
+                .find(|c| c.kind() == "decorator")
+        })
+        .and_then(|d| d.named_child(0))
+        .filter(|e| e.kind() == "call");
+    decorator.map_or(Receiver::Unknown, |call| value(call, source, depth + 1))
 }
 
 /// The value at the end of `a = b = Foo()`.
@@ -410,7 +427,10 @@ pub(super) fn type_name(ty: Node, source: &[u8]) -> Option<String> {
         "identifier" => match text(ty, source) {
             "Self" => Some("self".to_owned()),
             "None" | "Any" | "object" => None,
-            name => Some(name.to_owned()),
+            name => match type_var(ty, name, source) {
+                Some(bound) => type_name(bound?, source),
+                None => Some(name.to_owned()),
+            },
         },
         "attribute" => type_name(ty.child_by_field_name("attribute")?, source),
         "string" => {
@@ -448,6 +468,8 @@ pub(super) fn type_name(ty: Node, source: &[u8]) -> Option<String> {
             };
             match text(base, source) {
                 "Union" => one_of(args, source),
+                // What calling it returns: `@click.group()` gives a `Group`.
+                "Callable" => type_name(*args.last()?, source),
                 w if WRAPPERS.contains(&w) => type_name(*args.first()?, source),
                 c if CONTAINERS.contains(&c) => None,
                 name => Some(name.to_owned()),
@@ -472,7 +494,50 @@ fn subscripts<'t>(node: Node<'t>, field: &str) -> Vec<Node<'t>> {
     node.children_by_field_name(field, &mut cursor).collect()
 }
 
-/// The one class of a union whose other members are `None`.
+/// `Some(bound)` when `name` at `at` is a `TypeVar` the file declares at
+/// its top: `T = TypeVar("T", bound=Base)` is a `Base`, `Some(None)` for
+/// one with no bound; `None` for a name that is no `TypeVar` here.
+#[expect(
+    clippy::option_option,
+    reason = "not a type variable, one with no bound, or its bound"
+)]
+fn type_var<'t>(at: Node<'t>, name: &str, source: &[u8]) -> Option<Option<Node<'t>>> {
+    let mut module = at;
+    while let Some(p) = module.parent() {
+        module = p;
+    }
+    let mut cursor = module.walk();
+    let statements: Vec<Node> = module.named_children(&mut cursor).collect();
+    statements.into_iter().find_map(|s| {
+        let assignment = s.named_child(0).filter(|a| a.kind() == "assignment")?;
+        let left = assignment.child_by_field_name("left")?;
+        let call = assignment
+            .child_by_field_name("right")
+            .filter(|r| r.kind() == "call")?;
+        let function = call.child_by_field_name("function")?;
+        let function = match function.kind() {
+            "attribute" => function.child_by_field_name("attribute")?,
+            _ => function,
+        };
+        if text(left, source) != name || text(function, source) != "TypeVar" {
+            return None;
+        }
+        let args = call.child_by_field_name("arguments")?;
+        let mut cursor = args.walk();
+        let bound = args
+            .named_children(&mut cursor)
+            .filter(|a| a.kind() == "keyword_argument")
+            .find(|a| {
+                a.child_by_field_name("name")
+                    .is_some_and(|n| text(n, source) == "bound")
+            })
+            .and_then(|a| a.child_by_field_name("value"));
+        Some(bound)
+    })
+}
+
+/// The one class of a union whose other members are `None`, or that all
+/// its members name: `Group | Callable[..., Group]`.
 fn one_of(members: Vec<Node>, source: &[u8]) -> Option<String> {
     let mut flat = vec![];
     let mut stack = members;
@@ -492,8 +557,11 @@ fn one_of(members: Vec<Node>, source: &[u8]) -> Option<String> {
             _ => flat.push(m),
         }
     }
-    let [one] = flat[..] else { return None };
-    type_name(one, source)
+    let names: Vec<Option<String>> = flat.into_iter().map(|m| type_name(m, source)).collect();
+    match &names[..] {
+        [first, rest @ ..] if rest.iter().all(|n| n == first) => first.clone(),
+        _ => None,
+    }
 }
 
 /// What a function says it returns; a class, its own instance.
