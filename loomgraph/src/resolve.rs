@@ -9,6 +9,7 @@
 //! the graph, and an agent can't tell it from a true one.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 
 use crate::doc::DocFacts;
 use crate::extract::{Call, DefKind, FileFacts, Import, Receiver, RelationKind};
@@ -80,6 +81,10 @@ struct Resolver<'a> {
     /// Definition ids per file, by qualified name.
     local: Vec<HashMap<String, usize>>,
     rust_crates: BTreeMap<String, String>,
+    /// Per file, its Rust package and the packages whose code it can call:
+    /// its own and those it depends on, by directory. `None` outside any
+    /// package.
+    rust_reach: Vec<Option<Reach>>,
     go_modules: Vec<(String, String)>,
     /// What each type name inherits from, by name, across the tree.
     parents: HashMap<&'a str, Vec<&'a str>>,
@@ -157,6 +162,7 @@ impl<'a> Resolver<'a> {
             local.push(here);
         }
         let mut rust_crates = BTreeMap::new();
+        let mut rust_deps: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut go_modules = vec![];
         let mut dart_packages = BTreeMap::new();
         let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
@@ -179,6 +185,7 @@ impl<'a> Resolver<'a> {
             if path.ends_with("Cargo.toml") {
                 if let Some(name) = cargo_package_name(text) {
                     rust_crates.insert(name.replace('-', "_"), dir.to_owned());
+                    rust_deps.insert(dir.to_owned(), cargo_dependencies(text));
                 }
             } else if path.ends_with("pubspec.yaml") {
                 if let Some(name) = text.lines().find_map(|l| l.strip_prefix("name:")) {
@@ -194,6 +201,7 @@ impl<'a> Resolver<'a> {
         }
         // The longest module path first, so a nested module wins.
         go_modules.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then(a.cmp(b)));
+        let rust_reach = rust_reach(sources, &rust_crates, &rust_deps);
         Resolver {
             sources,
             by_path,
@@ -202,6 +210,7 @@ impl<'a> Resolver<'a> {
             by_name,
             local,
             rust_crates,
+            rust_reach,
             go_modules,
             dart_packages,
             namespaces,
@@ -222,11 +231,19 @@ impl<'a> Resolver<'a> {
 
     /// Whether code in file `fi` can use the definition at `at`: a name
     /// shared across languages is not a link.
+    /// A Rust package reaches only itself and what it depends on: a method
+    /// of the same name in a package it can't use is not a link.
     fn reaches(&self, fi: usize, at: usize) -> bool {
-        match (self.sources[fi].lang, self.sources[self.defs[at].file].lang) {
+        let to = self.defs[at].file;
+        let same_lang = match (self.sources[fi].lang, self.sources[to].lang) {
             (Some(a), Some(b)) => a.reaches(b),
             _ => false,
-        }
+        };
+        same_lang
+            && match (&self.rust_reach[fi], &self.rust_reach[to]) {
+                (Some(from), Some(def)) => from.1.contains(&*def.0),
+                _ => true,
+            }
     }
 
     fn run(&self) -> (Vec<Node>, Vec<Edge>) {
@@ -1848,6 +1865,83 @@ fn one(found: &[usize]) -> Option<usize> {
         [one] => Some(*one),
         _ => None,
     }
+}
+
+/// The packages a Cargo.toml depends on, by name with `_` for `-`: each key
+/// of a dependency table, or its `package = "…"` when it renames one.
+fn cargo_dependencies(text: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut table = String::new();
+    for line in text.lines().map(str::trim) {
+        if let Some(header) = line.strip_prefix('[') {
+            table = header.trim_end_matches(']').trim().to_owned();
+            // `[dependencies.foo]` names its package in the header.
+            if let Some((t, name)) = table.rsplit_once("dependencies.")
+                && (t.is_empty() || t.ends_with('-') || t.ends_with('.'))
+            {
+                out.push(name.trim_matches('"').replace('-', "_"));
+            }
+            continue;
+        }
+        let deps = table == "dependencies"
+            || table.ends_with(".dependencies")
+            || table.ends_with("-dependencies");
+        if !deps || table.starts_with("workspace") {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let key = key.trim().split('.').next().unwrap_or_default();
+        let renamed = value.split_once("package").and_then(|(_, rest)| {
+            let rest = rest.trim_start().strip_prefix('=')?.trim_start();
+            rest.strip_prefix('"')?.split('"').next()
+        });
+        out.push(renamed.unwrap_or(key).trim_matches('"').replace('-', "_"));
+    }
+    out
+}
+
+/// A Rust package's directory and the package directories its code can
+/// call.
+type Reach = (Rc<str>, Rc<BTreeSet<String>>);
+
+/// For each file in a Rust package, its package and what it can call: the
+/// package itself and what it depends on, also through the packages it
+/// depends on (a re-export reaches further than the manifest says).
+fn rust_reach(
+    sources: &[Source],
+    crates: &BTreeMap<String, String>,
+    deps: &BTreeMap<String, Vec<String>>,
+) -> Vec<Option<Reach>> {
+    let mut by_dir: BTreeMap<&str, Reach> = BTreeMap::new();
+    for dir in deps.keys() {
+        let mut seen = BTreeSet::from([dir.clone()]);
+        let mut todo = vec![dir.clone()];
+        while let Some(d) = todo.pop() {
+            for name in deps.get(&d).into_iter().flatten() {
+                if let Some(dep) = crates.get(name)
+                    && seen.insert(dep.clone())
+                {
+                    todo.push(dep.clone());
+                }
+            }
+        }
+        by_dir.insert(dir, (Rc::from(dir.as_str()), Rc::new(seen)));
+    }
+    sources
+        .iter()
+        .map(|s| {
+            if s.lang != Some(Lang::Rust) {
+                return None;
+            }
+            by_dir
+                .iter()
+                .filter(|(d, _)| d.is_empty() || s.path.starts_with(&format!("{d}/")))
+                .max_by_key(|(d, _)| d.len())
+                .map(|(_, r)| r.clone())
+        })
+        .collect()
 }
 
 /// The `name` of the `[package]` table of a Cargo.toml.
