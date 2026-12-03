@@ -22,6 +22,7 @@ pub enum Lang {
     PowerShell,
     Nix,
     Css,
+    ObjC,
     /// The scripts of a `package.json`.
     Npm,
     /// A GitHub Actions workflow: its jobs and what their steps run.
@@ -29,7 +30,7 @@ pub enum Lang {
 }
 
 impl Lang {
-    pub const ALL: [Lang; 19] = [
+    pub const ALL: [Lang; 20] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -47,6 +48,7 @@ impl Lang {
         Lang::PowerShell,
         Lang::Nix,
         Lang::Css,
+        Lang::ObjC,
         Lang::Npm,
         Lang::Workflow,
     ];
@@ -78,17 +80,34 @@ impl Lang {
             "ps1" | "psm1" => Lang::PowerShell,
             "nix" => Lang::Nix,
             "css" => Lang::Css,
+            "m" | "mm" => Lang::ObjC,
             // A header can be either; C++ reads C.
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" => Lang::Cpp,
             _ => return None,
         })
     }
 
-    /// The name stored in the graph.
+    /// The language of a file whose extension two languages share, by what
+    /// it holds: a header that declares an `@interface` or a `@protocol` is
+    /// Objective-C.
+    #[must_use]
+    pub fn refined(self, path: &str, text: &str) -> Lang {
+        let objc = path.rsplit_once('.').is_some_and(|(_, ext)| ext == "h")
+            && text.lines().any(|l| {
+                let l = l.trim_start();
+                l.starts_with("@interface") || l.starts_with("@protocol")
+            });
+        if self == Lang::Cpp && objc {
+            Lang::ObjC
+        } else {
+            self
+        }
+    }
+
     /// Whether code in `self` can call into code in `other`: TypeScript and
-    /// JavaScript import each other, so do C and C++, a workflow runs npm
-    /// scripts, and markup and scripts name CSS classes; other languages stay
-    /// apart.
+    /// JavaScript import each other, so do C, C++ and Objective-C, a workflow
+    /// runs npm scripts, and markup and scripts name CSS classes; other
+    /// languages stay apart.
     #[must_use]
     pub fn reaches(self, other: Lang) -> bool {
         let ecma = |l| {
@@ -97,7 +116,7 @@ impl Lang {
                 Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Astro
             )
         };
-        let c = |l| matches!(l, Lang::C | Lang::Cpp);
+        let c = |l| matches!(l, Lang::C | Lang::Cpp | Lang::ObjC);
         self == other
             || (ecma(self) && ecma(other))
             || (c(self) && c(other))
@@ -141,6 +160,7 @@ impl Lang {
         matches!(self, Lang::Dart | Lang::Cpp | Lang::Kotlin | Lang::Swift)
     }
 
+    /// The name stored in the graph.
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
@@ -160,6 +180,7 @@ impl Lang {
             Lang::PowerShell => "powershell",
             Lang::Nix => "nix",
             Lang::Css => "css",
+            Lang::ObjC => "objc",
             Lang::Npm => "npm",
             Lang::Workflow => "workflow",
         }
@@ -184,6 +205,7 @@ impl Lang {
             Lang::PowerShell => tree_sitter_powershell::LANGUAGE.into(),
             Lang::Nix => tree_sitter_nix::LANGUAGE.into(),
             Lang::Css => tree_sitter_css::LANGUAGE.into(),
+            Lang::ObjC => tree_sitter_objc::LANGUAGE.into(),
             Lang::Npm => tree_sitter_json::LANGUAGE.into(),
             Lang::Workflow => tree_sitter_yaml::LANGUAGE.into(),
         }
@@ -211,6 +233,7 @@ impl Lang {
             Lang::PowerShell => include_str!("../queries/powershell.scm").to_owned(),
             Lang::Nix => include_str!("../queries/nix.scm").to_owned(),
             Lang::Css => include_str!("../queries/css.scm").to_owned(),
+            Lang::ObjC => [C, include_str!("../queries/objc.scm")].concat(),
             Lang::Npm => include_str!("../queries/npm.scm").to_owned(),
             Lang::Workflow => include_str!("../queries/workflow.scm").to_owned(),
         }

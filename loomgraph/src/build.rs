@@ -90,6 +90,10 @@ pub fn build(root: &Path) -> Result<(Graph, Summary), String> {
             } else {
                 None
             };
+            let lang = lang.map(|l| match &text {
+                Some(text) => l.refined(path, text),
+                None => l,
+            });
             let facts = match (lang, &text) {
                 (Some(lang), Some(text)) => extract(lang, text),
                 _ => FileFacts::default(),

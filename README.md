@@ -9,8 +9,8 @@ reading files: what calls this, how these two parts connect, what this
 module is for. The same files always give the same graph.
 
 > Early: `build`, `query`, `explain` and `path` work for Rust, Go,
-> TypeScript, JavaScript, Python, Dart, C and C++, Kotlin, Swift, shell
-> and PowerShell scripts, Astro components, SQL, Nix, CSS and Markdown documents. The first release is in progress; the rest of the plan is below.
+> TypeScript, JavaScript, Python, Dart, C, C++ and Objective-C, Kotlin,
+> Swift, shell and PowerShell scripts, Astro components, SQL, Nix, CSS and Markdown documents. The first release is in progress; the rest of the plan is below.
 
 ## How it works
 
@@ -72,9 +72,9 @@ bytes in `graph.json`.
 
 ## Languages
 
-Rust, Go, TypeScript and TSX, JavaScript and JSX, Python, Dart, C and C++,
-Kotlin, Swift, Bash, PowerShell, Astro, SQL, Nix (functions, systemd units,
-imports and packages), CSS (classes and custom properties, and the markup
+Rust, Go, TypeScript and TSX, JavaScript and JSX, Python, Dart, C, C++ and
+Objective-C, Kotlin, Swift, Bash, PowerShell, Astro, SQL, Nix (functions,
+systemd units, imports and packages), CSS (classes and custom properties, and the markup
 and scripts that name them), the scripts of `package.json` and the jobs of
 GitHub Actions workflows; Markdown for documents. Each comes with a sample project and the graph it must give, in `loomgraph/tests/samples/`.
 The goal is every language [Graphify](https://github.com/Graphify-Labs/graphify)

@@ -9,8 +9,8 @@
 Одинаковые файлы всегда дают одинаковый граф.
 
 > Ранняя версия: `build`, `query`, `explain` и `path` работают для Rust,
-> Go, TypeScript, JavaScript, Python, Dart, C и C++, Kotlin, Swift, скриптов
-> оболочки и PowerShell, компонентов Astro, SQL, Nix, CSS и документов Markdown. Первый выпуск в работе, остальное по плану ниже.
+> Go, TypeScript, JavaScript, Python, Dart, C, C++ и Objective-C, Kotlin,
+> Swift, скриптов оболочки и PowerShell, компонентов Astro, SQL, Nix, CSS и документов Markdown. Первый выпуск в работе, остальное по плану ниже.
 
 ## Как устроен
 
@@ -73,9 +73,9 @@
 
 ## Языки
 
-Rust, Go, TypeScript и TSX, JavaScript и JSX, Python, Dart, C и C++,
-Kotlin, Swift, Bash, PowerShell, Astro, SQL, Nix (функции, юниты systemd,
-импорты и пакеты), CSS (классы и свои свойства, а также разметка и скрипты,
+Rust, Go, TypeScript и TSX, JavaScript и JSX, Python, Dart, C, C++ и
+Objective-C, Kotlin, Swift, Bash, PowerShell, Astro, SQL, Nix (функции,
+юниты systemd, импорты и пакеты), CSS (классы и свои свойства, а также разметка и скрипты,
 которые их называют), скрипты `package.json` и задания GitHub Actions; для
 документов Markdown. У каждого есть образец проекта и граф, который он должен дать, в `loomgraph/tests/samples/`.
 Цель: все языки, которые читает [Graphify](https://github.com/Graphify-Labs/graphify),

@@ -831,7 +831,14 @@ impl<'a> Resolver<'a> {
                 vec![self.bash_import(&s.path, i)]
             }
             Some(Lang::Dart) => vec![self.dart_import(&s.path, i)],
-            Some(Lang::C | Lang::Cpp | Lang::Css) => vec![self.c_include(&s.path, i)],
+            // `@import UIKit;` names a framework, `#import "x.h"` a file.
+            Some(Lang::ObjC) if !i.path.contains(['.', '/']) => vec![Binding {
+                target: Target::External(format!("module:objc:{}", i.path)),
+                ..Binding::default()
+            }],
+            Some(Lang::C | Lang::Cpp | Lang::Css | Lang::ObjC) => {
+                vec![self.c_include(&s.path, i)]
+            }
             Some(Lang::Kotlin) => vec![self.kotlin_import(i)],
             Some(Lang::Nix) => vec![self.nix_import(&s.path, i)],
             Some(Lang::Swift) => vec![Binding {

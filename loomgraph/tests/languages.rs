@@ -143,6 +143,13 @@ fn css() {
     check("css");
 }
 
+/// On top of C: classes, categories, protocols, and messages to `self`, to a
+/// class and to a value.
+#[test]
+fn objc() {
+    check("objc");
+}
+
 /// Each script of `package.json` and each job of a GitHub Actions workflow
 /// is a node: it runs the files it names and calls the scripts it starts.
 #[test]
