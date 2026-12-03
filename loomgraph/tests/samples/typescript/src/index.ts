@@ -1,5 +1,6 @@
 import { Store } from "./store";
 import * as util from "./util";
+// @ts-expect-error: a package from outside, not installed here
 import express from "express";
 import { MAX_PATH } from "./util";
 

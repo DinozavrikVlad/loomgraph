@@ -3,11 +3,11 @@ node file src/App.tsx
 node function src/App.tsx::App L3
 node function src/App.tsx::Panel L8
 node file src/index.ts
-node type src/index.ts::FileStore L10
-node method src/index.ts::FileStore::name L11
-node interface src/index.ts::Named L6
-node method src/index.ts::Named::name L7
-node function src/index.ts::open L16
+node type src/index.ts::FileStore L11
+node method src/index.ts::FileStore::name L12
+node interface src/index.ts::Named L7
+node method src/index.ts::Named::name L8
+node function src/index.ts::open L17
 node file src/store.ts
 node type src/store.ts::Store L1
 node method src/store.ts::Store::constructor L2
@@ -34,6 +34,7 @@ node constant src/util.ts::MAX_PATH L3
 node constant src/util.ts::SEP L4
 node function src/util.ts::clean L1
 node function src/util.ts::join L6
+node file tsconfig.json
 edge contains src/App.tsx -> src/App.tsx::App
 edge contains src/App.tsx -> src/App.tsx::Panel
 edge imports src/App.tsx -> src/index.ts

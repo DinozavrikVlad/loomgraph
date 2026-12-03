@@ -51,5 +51,6 @@ export class Cache {
 }
 
 export function global(): void {
+  // @ts-expect-error: not imported, so no link to util.ts's join
   join("x");
 }
