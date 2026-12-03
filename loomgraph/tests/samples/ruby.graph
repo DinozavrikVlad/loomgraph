@@ -1,0 +1,56 @@
+node file lib/app/base.rb
+node type lib/app/base.rb::App L1
+node type lib/app/base.rb::App::Base L2
+node method lib/app/base.rb::App::Base::run L3
+node file lib/app/logging.rb
+node type lib/app/logging.rb::App L1
+node type lib/app/logging.rb::App::Logging L2
+node method lib/app/logging.rb::App::Logging::log L3
+node file lib/app/runner.rb
+node type lib/app/runner.rb::App L6
+node type lib/app/runner.rb::App::Helper L28
+node method lib/app/runner.rb::App::Helper::help L29
+node type lib/app/runner.rb::App::Runner L7
+node method lib/app/runner.rb::App::Runner::run L10
+node method lib/app/runner.rb::App::Runner::shared L17
+node method lib/app/runner.rb::App::Runner::start L23
+node method lib/app/runner.rb::App::Runner::stop L25
+node file lib/app/util/strings.rb
+node type lib/app/util/strings.rb::App L1
+node type lib/app/util/strings.rb::App::Util L2
+node type lib/app/util/strings.rb::App::Util::Strings L3
+node constant lib/app/util/strings.rb::App::Util::Strings::MAX L4
+node method lib/app/util/strings.rb::App::Util::Strings::upper L6
+node module module:ruby:json
+edge contains lib/app/base.rb -> lib/app/base.rb::App
+edge contains lib/app/base.rb::App -> lib/app/base.rb::App::Base
+edge contains lib/app/base.rb::App::Base -> lib/app/base.rb::App::Base::run
+edge contains lib/app/logging.rb -> lib/app/logging.rb::App
+edge contains lib/app/logging.rb::App -> lib/app/logging.rb::App::Logging
+edge contains lib/app/logging.rb::App::Logging -> lib/app/logging.rb::App::Logging::log
+edge contains lib/app/runner.rb -> lib/app/runner.rb::App
+edge imports lib/app/runner.rb -> lib/app/base.rb
+edge imports lib/app/runner.rb -> lib/app/logging.rb
+edge imports lib/app/runner.rb -> lib/app/util/strings.rb
+edge imports lib/app/runner.rb -> module:ruby:json
+edge contains lib/app/runner.rb::App -> lib/app/runner.rb::App::Helper
+edge contains lib/app/runner.rb::App -> lib/app/runner.rb::App::Runner
+edge contains lib/app/runner.rb::App::Helper -> lib/app/runner.rb::App::Helper::help
+edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::run
+edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::shared
+edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::start
+edge contains lib/app/runner.rb::App::Runner -> lib/app/runner.rb::App::Runner::stop
+edge inherits lib/app/runner.rb::App::Runner -> lib/app/base.rb::App::Base
+edge inherits lib/app/runner.rb::App::Runner -> lib/app/logging.rb::App::Logging
+edge calls lib/app/runner.rb::App::Runner::run -> lib/app/logging.rb::App::Logging::log
+edge calls lib/app/runner.rb::App::Runner::run -> lib/app/runner.rb::App::Helper
+edge calls lib/app/runner.rb::App::Runner::run -> lib/app/runner.rb::App::Helper::help
+edge calls lib/app/runner.rb::App::Runner::run -> lib/app/runner.rb::App::Runner::start
+edge calls lib/app/runner.rb::App::Runner::run -> lib/app/runner.rb::App::Runner::stop
+edge calls lib/app/runner.rb::App::Runner::run -> lib/app/util/strings.rb::App::Util::Strings::upper
+edge references lib/app/runner.rb::App::Runner::run -> lib/app/util/strings.rb::App::Util::Strings::MAX
+edge contains lib/app/util/strings.rb -> lib/app/util/strings.rb::App
+edge contains lib/app/util/strings.rb::App -> lib/app/util/strings.rb::App::Util
+edge contains lib/app/util/strings.rb::App::Util -> lib/app/util/strings.rb::App::Util::Strings
+edge contains lib/app/util/strings.rb::App::Util::Strings -> lib/app/util/strings.rb::App::Util::Strings::MAX
+edge contains lib/app/util/strings.rb::App::Util::Strings -> lib/app/util/strings.rb::App::Util::Strings::upper

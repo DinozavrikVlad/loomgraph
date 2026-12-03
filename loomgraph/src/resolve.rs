@@ -882,6 +882,7 @@ impl<'a> Resolver<'a> {
             Some(Lang::Java) => vec![self.java_import(i)],
             Some(Lang::CSharp) => vec![self.csharp_import(i)],
             Some(Lang::Php) => vec![self.php_import(&s.path, i)],
+            Some(Lang::Ruby) => vec![self.ruby_require(&s.path, i)],
             Some(Lang::Nix) => vec![self.nix_import(&s.path, i)],
             Some(Lang::Swift) => vec![Binding {
                 target: Target::External(format!("module:swift:{}", i.path)),
@@ -1174,6 +1175,32 @@ impl<'a> Resolver<'a> {
         Binding {
             alias: i.alias.clone(),
             item: i.item.clone(),
+            target,
+            ..Binding::default()
+        }
+    }
+
+    // Ruby
+
+    /// `require_relative "util/strings"` and `require "app/runner"`: the
+    /// file next to this one, else under `lib/` or the root, as a load path
+    /// would hold it; else a gem.
+    fn ruby_require(&self, path: &str, i: &Import) -> Binding {
+        let spec = i.path.trim_end_matches(".rb");
+        let file = format!("{spec}.rb");
+        let found = [join(dir_of(path), &file), join("lib", &file), file.clone()]
+            .iter()
+            .filter_map(|p| normalize(p))
+            .find(|p| self.exists(p));
+        let target = match found {
+            Some(f) => Target::File(f),
+            None if spec.starts_with('.') => Target::Nowhere,
+            None => Target::External(format!(
+                "module:ruby:{}",
+                spec.split('/').next().unwrap_or(spec)
+            )),
+        };
+        Binding {
             target,
             ..Binding::default()
         }

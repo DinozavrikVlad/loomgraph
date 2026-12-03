@@ -171,6 +171,13 @@ fn php() {
     check("php");
 }
 
+/// `require_relative` and `require` from `lib/`; a mixed-in module's
+/// methods are callable without `self.`, like a superclass's.
+#[test]
+fn ruby() {
+    check("ruby");
+}
+
 /// Each script of `package.json` and each job of a GitHub Actions workflow
 /// is a node: it runs the files it names and calls the scripts it starts.
 #[test]
