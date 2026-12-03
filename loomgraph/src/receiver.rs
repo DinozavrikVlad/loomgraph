@@ -1,5 +1,5 @@
 //! The type of the value a method is called on, in languages whose
-//! variables say it: Java, C#, PHP and Ruby. `writer.write()` lands on a
+//! variables say it: Java, C#, PHP, Ruby and Rust. `writer.write()` lands on a
 //! method of `writer`'s declared type, or nowhere: a method of the same name
 //! on some other type is a guess.
 
@@ -25,6 +25,10 @@ pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
             call.child_by_field_name("object")
         }
         Lang::Ruby if call.kind() == "call" => call.child_by_field_name("receiver"),
+        Lang::Rust if call.kind() == "call_expression" => call
+            .child_by_field_name("function")
+            .filter(|f| f.kind() == "field_expression")
+            .and_then(|f| f.child_by_field_name("value")),
         _ => None,
     };
     let Some(value) = value else {
@@ -74,6 +78,10 @@ pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
         }
         Lang::Php => php(value, source),
         Lang::Ruby => ruby(value, source),
+        Lang::Rust => match value.kind() {
+            "self" => Receiver::Unchecked,
+            _ => rust_value(value, source, 0),
+        },
         _ => Receiver::Unchecked,
     }
 }
@@ -428,6 +436,234 @@ fn php_new(node: Node, source: &[u8]) -> Receiver {
         .map_or(Receiver::Unknown, |n| Receiver::Typed(n.to_owned()))
 }
 
+// Rust
+
+/// Wrappers a method call sees through: `Box<Foo>`, `Rc<Foo>` and `Arc<Foo>`
+/// deref to `Foo`; a `Result<Foo, E>` or an `Option<Foo>` is a `Foo` once
+/// `?`, `unwrap()` or `expect()` takes it out, and no `Foo` method is
+/// called on the wrapper itself.
+const RUST_WRAPPERS: [&str; 5] = ["Box", "Rc", "Arc", "Result", "Option"];
+
+/// Methods that give the value inside a `Result` or an `Option`, or the
+/// value itself.
+const RUST_UNWRAPS: [&str; 6] = [
+    "unwrap",
+    "expect",
+    "unwrap_or_default",
+    "unwrap_or_else",
+    "clone",
+    "to_owned",
+];
+
+/// The type a Rust value has, when the code says it: a struct literal, a
+/// variable or parameter declared with a type or bound to such a value, a
+/// field of `self`, what a call returns. A closure parameter, a `for` or
+/// `match` binding or an expression is `Unknown`: no method fits.
+fn rust_value(value: Node, source: &[u8], depth: u8) -> Receiver {
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
+    if depth > 4 {
+        return Receiver::Unknown;
+    }
+    match value.kind() {
+        "identifier" => rust_variable(value, text(value), source, depth),
+        "field_expression"
+            if value
+                .child_by_field_name("value")
+                .is_some_and(|v| v.kind() == "self") =>
+        {
+            value
+                .child_by_field_name("field")
+                .map_or(Receiver::Unknown, |f| rust_field(value, text(f), source))
+        }
+        "struct_expression" => value
+            .child_by_field_name("name")
+            .and_then(|n| rust_type(n, source))
+            .map_or(Receiver::Unknown, |t| rust_own(value, t, source)),
+        "call_expression" => {
+            let unwrap = value
+                .child_by_field_name("function")
+                .filter(|f| f.kind() == "field_expression")
+                .filter(|f| {
+                    f.child_by_field_name("field")
+                        .is_some_and(|m| RUST_UNWRAPS.contains(&text(m)))
+                });
+            match unwrap.and_then(|f| f.child_by_field_name("value")) {
+                Some(inner) => rust_value(inner, source, depth + 1),
+                None => result(value),
+            }
+        }
+        "try_expression" | "parenthesized_expression" => value
+            .named_child(0)
+            .map_or(Receiver::Unknown, |v| rust_value(v, source, depth + 1)),
+        "reference_expression" => value
+            .child_by_field_name("value")
+            .map_or(Receiver::Unknown, |v| rust_value(v, source, depth + 1)),
+        _ => Receiver::Unknown,
+    }
+}
+
+/// The type of variable `name` where `at` reads it: the nearest `let`
+/// before it in the blocks around it, else a parameter of the function.
+fn rust_variable(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
+    let binds = |pattern: Option<Node>| {
+        pattern.is_some_and(|p| {
+            let t = p.utf8_text(source).unwrap_or_default();
+            t.strip_prefix("mut ").unwrap_or(t).trim() == name
+        })
+    };
+    let mentions = |pattern: Option<Node>| {
+        pattern.is_some_and(|p| {
+            p.utf8_text(source)
+                .unwrap_or_default()
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .any(|w| w == name)
+        })
+    };
+    let mut child = at;
+    let mut scope = at.parent();
+    while let Some(s) = scope {
+        match s.kind() {
+            "block" => {
+                let mut cursor = s.walk();
+                let last_let = s
+                    .named_children(&mut cursor)
+                    .filter(|c| c.end_byte() <= at.start_byte())
+                    .filter(|c| c.kind() == "let_declaration")
+                    .filter(|c| mentions(c.child_by_field_name("pattern")))
+                    .last();
+                if let Some(decl) = last_let {
+                    if !binds(decl.child_by_field_name("pattern")) {
+                        // Taken apart from a tuple or a struct.
+                        return Receiver::Unknown;
+                    }
+                    if let Some(ty) = decl.child_by_field_name("type") {
+                        return rust_type(ty, source)
+                            .map_or(Receiver::Unknown, |t| rust_own(s, t, source));
+                    }
+                    return decl
+                        .child_by_field_name("value")
+                        .map_or(Receiver::Unknown, |v| rust_value(v, source, depth + 1));
+                }
+            }
+            "function_item" => {
+                let Some(params) = s.child_by_field_name("parameters") else {
+                    return Receiver::Unknown;
+                };
+                let mut cursor = params.walk();
+                let param = params
+                    .named_children(&mut cursor)
+                    .filter(|p| p.kind() == "parameter")
+                    .find(|p| binds(p.child_by_field_name("pattern")));
+                return param
+                    .and_then(|p| p.child_by_field_name("type"))
+                    .and_then(|t| rust_type(t, source))
+                    .map_or(Receiver::Unknown, |t| rust_own(s, t, source));
+            }
+            // A binding the compiler types: a closure's parameter, a loop
+            // variable, a pattern of `match`, `if let` or `while let`.
+            "closure_expression" => {
+                if mentions(s.child_by_field_name("parameters")) {
+                    return Receiver::Unknown;
+                }
+            }
+            "for_expression" | "match_arm" | "let_condition" => {
+                let pattern = s.child_by_field_name("pattern");
+                if pattern != Some(child) && mentions(pattern) {
+                    return Receiver::Unknown;
+                }
+            }
+            _ => {}
+        }
+        child = s;
+        scope = s.parent();
+    }
+    Receiver::Unknown
+}
+
+/// The declared type of field `name` of the type whose `impl` holds `at`,
+/// when the same file declares that struct.
+fn rust_field(at: Node, name: &str, source: &[u8]) -> Receiver {
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
+    let Some(own) = rust_impl_type(at, source) else {
+        return Receiver::Unknown;
+    };
+    let mut root = at;
+    while let Some(p) = root.parent() {
+        root = p;
+    }
+    let mut stack = vec![root];
+    while let Some(n) = stack.pop() {
+        if n.kind() == "struct_item"
+            && n.child_by_field_name("name")
+                .is_some_and(|m| text(m) == own)
+        {
+            let Some(body) = n.child_by_field_name("body") else {
+                return Receiver::Unknown;
+            };
+            let mut cursor = body.walk();
+            return body
+                .named_children(&mut cursor)
+                .filter(|f| f.kind() == "field_declaration")
+                .find(|f| {
+                    f.child_by_field_name("name")
+                        .is_some_and(|m| text(m) == name)
+                })
+                .and_then(|f| f.child_by_field_name("type"))
+                .and_then(|t| rust_type(t, source))
+                .map_or(Receiver::Unknown, |t| rust_own(at, t, source));
+        }
+        if matches!(n.kind(), "source_file" | "declaration_list" | "mod_item") {
+            let mut cursor = n.walk();
+            stack.extend(n.named_children(&mut cursor));
+        }
+    }
+    Receiver::Unknown
+}
+
+/// `Self` is the type of the `impl` around `at`.
+fn rust_own(at: Node, ty: String, source: &[u8]) -> Receiver {
+    if ty != "Self" {
+        return Receiver::Typed(ty);
+    }
+    rust_impl_type(at, source).map_or(Receiver::Unknown, Receiver::Typed)
+}
+
+fn rust_impl_type(at: Node, source: &[u8]) -> Option<String> {
+    let ty = ancestor(at, &["impl_item"])?.child_by_field_name("type")?;
+    rust_type(ty, source).filter(|t| t != "Self")
+}
+
+/// The type a Rust type node names, through references and the wrappers a
+/// call sees through: `Foo` of `&mut Foo`, `Box<Foo>`, `Result<Foo, E>`,
+/// `crate::a::Foo<T>`. `None` for a standard library type, a primitive, a
+/// tuple, a slice, a trait object or a generic parameter's bound.
+fn rust_type(ty: Node, source: &[u8]) -> Option<String> {
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default().to_owned();
+    match ty.kind() {
+        "type_identifier" => Some(text(ty)),
+        "reference_type" => rust_type(ty.child_by_field_name("type")?, source),
+        "scoped_type_identifier" => {
+            let path = text(ty.child_by_field_name("path")?);
+            let root = path.split("::").next().unwrap_or_default();
+            if matches!(root, "std" | "core" | "alloc") {
+                return None;
+            }
+            Some(text(ty.child_by_field_name("name")?))
+        }
+        "generic_type" => {
+            let base = ty.child_by_field_name("type")?;
+            let name = rust_type(base, source)?;
+            if RUST_WRAPPERS.contains(&name.as_str()) {
+                let args = ty.child_by_field_name("type_arguments")?;
+                rust_type(args.named_child(0)?, source)
+            } else {
+                Some(name)
+            }
+        }
+        _ => None,
+    }
+}
+
 // Ruby
 
 const RUBY_METHODS: [&str; 2] = ["method", "singleton_method"];
@@ -729,6 +965,11 @@ pub(crate) fn signature(lang: Lang, def: Node, source: &[u8]) -> (Option<String>
             }
         }
         (Lang::Ruby, "method" | "singleton_method") => ruby_returns(def, source),
+        // `Self` is returned as `self`: the caller knows the type.
+        (Lang::Rust, "function_item") => def
+            .child_by_field_name("return_type")
+            .and_then(|t| rust_type(t, source))
+            .map(|t| if t == "Self" { "self".to_owned() } else { t }),
         _ => None,
     };
     let extends = (lang == Lang::CSharp && def.kind() == "method_declaration")
