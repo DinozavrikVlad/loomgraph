@@ -9,8 +9,8 @@
 name = "loomgraph"
 language = "Rust"
 index = "rust-analyzer scip . --output {out}"
-precision = 0.993
-recall = 0.942
+precision = 0.992
+recall = 0.938
 
 [[project]]
 name = "ripgrep"
@@ -30,7 +30,7 @@ commit = "3541888878c4d303a8bc2ad61815f4e048f55a5d"
 setup = "npm install --ignore-scripts --no-audit --no-fund --no-package-lock"
 index = "npx --yes @sourcegraph/scip-typescript@0.6.2 index --output {out}"
 precision = 1.0
-recall = 0.355
+recall = 1.0
 
 [[project]]
 name = "click"
@@ -41,8 +41,8 @@ commit = "08b803cf32ceb2ae6a772c62d5da42757a897d44"
 # path the indexer resolves none of their calls into it.
 setup = '''printf '{"extraPaths": ["src"]}' > pyrightconfig.json'''
 index = "npx --yes @sourcegraph/scip-python@0.6.8 index . --project-name click --output {out}"
-precision = 0.361
-recall = 0.828
+precision = 0.971
+recall = 0.9
 
 [[project]]
 name = "cobra"
@@ -51,5 +51,5 @@ repo = "https://github.com/spf13/cobra"
 commit = "adbc8813901bba65827259daa8e22ff94ec1f30e"
 setup = "go mod download"
 index = "go run github.com/scip-code/scip-go/cmd/scip-go@v0.2.10 --output {out}"
-precision = 0.895
-recall = 0.987
+precision = 0.999
+recall = 0.995

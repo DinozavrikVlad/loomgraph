@@ -101,18 +101,18 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 
 | Проект | Язык | Точность | Полнота |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 99,6% | 94,6% |
+| loomgraph | Rust | 99,7% | 94,3% |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 98,5% | 78,2% |
-| [cobra](https://github.com/spf13/cobra) | Go | 89,5% | 98,7% |
-| [ky](https://github.com/sindresorhus/ky) | TypeScript | 100,0% | 35,5% |
-| [click](https://github.com/pallets/click) | Python | 36,1% | 82,8% |
+| [cobra](https://github.com/spf13/cobra) | Go | 99,9% | 99,5% |
+| [ky](https://github.com/sindresorhus/ky) | TypeScript | 100,0% | 100,0% |
+| [click](https://github.com/pallets/click) | Python | 97,1% | 90,0% |
 
 Точность: доля вызовов графа, которые подтверждает компилятор; полнота: доля
 вызовов компилятора, которые нашёл граф. Вызов это имя, за которым идёт `(`:
-функция, переданная значением, не считается. В Go и Python ложные вызовы
-почти все от метода, вызванного у значения, чей тип граф пока не читает:
-такой вызов попадает на единственный метод с этим именем в дереве; в
-TypeScript пропущены вызовы закрытых методов `#name`. CI держит каждый
+функция, переданная значением, не считается. Метод, вызванный у значения,
+попадает на тип, который значению даёт код, или никуда: почти всё
+пропущенное это значение, чей тип выводит только компилятор, например
+`cli`, который делает `@click.group()`. CI держит каждый
 проект не ниже порогов в `accuracy/projects.toml`; меряет их `cargo run --release -p accuracy -- run`.
 
 ## Благодарности

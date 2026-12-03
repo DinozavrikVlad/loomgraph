@@ -98,18 +98,18 @@ and `accuracy/` compares the two on open projects pinned to a commit:
 
 | Project | Language | Precision | Recall |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 99.6% | 94.6% |
+| loomgraph | Rust | 99.7% | 94.3% |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 98.5% | 78.2% |
-| [cobra](https://github.com/spf13/cobra) | Go | 89.5% | 98.7% |
-| [ky](https://github.com/sindresorhus/ky) | TypeScript | 100.0% | 35.5% |
-| [click](https://github.com/pallets/click) | Python | 36.1% | 82.8% |
+| [cobra](https://github.com/spf13/cobra) | Go | 99.9% | 99.5% |
+| [ky](https://github.com/sindresorhus/ky) | TypeScript | 100.0% | 100.0% |
+| [click](https://github.com/pallets/click) | Python | 97.1% | 90.0% |
 
 Precision is the share of the graph's calls the compiler confirms, recall
 the share of the compiler's calls the graph finds. A call is a name
-followed by `(`: a function passed as a value is not counted. In Go and
-Python most wrong calls are methods called on a value whose type the graph
-does not read yet, so they land on the one method of that name in the tree;
-in TypeScript, calls of private `#methods` are missed. CI keeps every
+followed by `(`: a function passed as a value is not counted. A method
+called on a value lands on the type the code gives the value, or nowhere:
+most of what is missed is a value whose type only the compiler infers,
+such as `cli` that `@click.group()` makes. CI keeps every
 project at or above the floors in `accuracy/projects.toml`; `cargo run --release -p accuracy --
 run` measures them.
 
