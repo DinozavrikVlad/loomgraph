@@ -10,7 +10,7 @@ name = "loomgraph"
 language = "Rust"
 index = "rust-analyzer scip . --output {out}"
 precision = 0.995
-recall = 0.943
+recall = 0.95
 
 [[project]]
 name = "ripgrep"
@@ -19,7 +19,7 @@ repo = "https://github.com/BurntSushi/ripgrep"
 commit = "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f"
 index = "rust-analyzer scip . --output {out}"
 precision = 0.998
-recall = 0.846
+recall = 0.849
 
 [[project]]
 name = "ky"
@@ -74,8 +74,8 @@ commit = "25ad3ec244ae2e7ec4912b940b666966510baf47"
 setup = "dart pub get && dart pub global activate scip_dart 1.8.1"
 # Named `./`, the folder would count as a nested package and be skipped.
 index = 'dart pub global run scip_dart "$PWD" --output {out}'
-precision = 0.844
-recall = 0.89
+precision = 0.906
+recall = 0.93
 
 [[project]]
 name = "picnic"
@@ -86,5 +86,5 @@ commit = "ab97e6b06ff71328c03a5b690e81b77b64a4b95b"
 # clone so the graph does not read it.
 setup = "curl -fsSL -o ../scip-java-0.14.2 https://github.com/sourcegraph/scip-java/releases/download/v0.14.2/scip-java-v0.14.2 && echo '6620a8f2af822ccfa23fbf8a852560edd05c3834dc8cf779ca507abce71586dc  ../scip-java-0.14.2' | shasum -a 256 -c && chmod +x ../scip-java-0.14.2"
 index = "../scip-java-0.14.2 index --output {out}"
-precision = 0.897
-recall = 0.684
+precision = 0.88
+recall = 0.934

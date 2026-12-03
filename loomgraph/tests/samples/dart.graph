@@ -13,6 +13,21 @@ node type app/lib/models/user.dart::User L13
 node method app/lib/models/user.dart::User::label L18
 node method app/lib/models/user.dart::User::save L20
 node constant app/lib/models/user.dart::maxUsers L26
+node file app/lib/src/store.dart
+node type app/lib/src/store.dart::Auth L37
+node method app/lib/src/store.dart::Auth::step L40
+node type app/lib/src/store.dart::Cache L24
+node method app/lib/src/store.dart::Cache::close L26
+node type app/lib/src/store.dart::Conn L33
+node method app/lib/src/store.dart::Conn::prepare L34
+node type app/lib/src/store.dart::Executor L29
+node method app/lib/src/store.dart::Executor::shut L30
+node type app/lib/src/store.dart::Store L3
+node method app/lib/src/store.dart::Store::add L7
+node method app/lib/src/store.dart::Store::close L8
+node method app/lib/src/store.dart::Store::flush L12
+node method app/lib/src/store.dart::Store::open L10
+node function app/lib/src/store.dart::check L45
 node file app/lib/src/util.dart
 node function app/lib/src/util.dart::clean L3
 node file app/lib/src/util_part.dart
@@ -29,7 +44,7 @@ edge contains app/lib/main.dart::App -> app/lib/main.dart::App::build
 edge calls app/lib/main.dart::App::build -> app/lib/main.dart::helper via file
 edge calls app/lib/main.dart::main -> app/lib/main.dart::App via file
 edge calls app/lib/main.dart::main -> app/lib/models/user.dart::User via imported-file
-edge calls app/lib/main.dart::main -> app/lib/models/user.dart::User::save via imported-file
+edge calls app/lib/main.dart::main -> app/lib/models/user.dart::User::save via type
 edge calls app/lib/main.dart::main -> app/lib/src/util.dart::clean via path
 edge calls app/lib/main.dart::main -> app/lib/src/util_part.dart::shout via path
 edge contains app/lib/models/user.dart -> app/lib/models/user.dart::Base
@@ -46,6 +61,29 @@ edge inherits app/lib/models/user.dart::User -> app/lib/models/user.dart::Base v
 edge inherits app/lib/models/user.dart::User -> app/lib/models/user.dart::Greets via file
 edge calls app/lib/models/user.dart::User::save -> app/lib/models/user.dart::Base::validate via type
 edge calls app/lib/models/user.dart::User::save -> app/lib/models/user.dart::Greets::greet via type
+edge contains app/lib/src/store.dart -> app/lib/src/store.dart::Auth
+edge contains app/lib/src/store.dart -> app/lib/src/store.dart::Cache
+edge contains app/lib/src/store.dart -> app/lib/src/store.dart::Conn
+edge contains app/lib/src/store.dart -> app/lib/src/store.dart::Executor
+edge contains app/lib/src/store.dart -> app/lib/src/store.dart::Store
+edge contains app/lib/src/store.dart -> app/lib/src/store.dart::check
+edge contains app/lib/src/store.dart::Auth -> app/lib/src/store.dart::Auth::step
+edge calls app/lib/src/store.dart::Auth::step -> app/lib/src/store.dart::Store::close via type
+edge contains app/lib/src/store.dart::Cache -> app/lib/src/store.dart::Cache::close
+edge contains app/lib/src/store.dart::Conn -> app/lib/src/store.dart::Conn::prepare
+edge implements app/lib/src/store.dart::Conn -> app/lib/src/store.dart::Executor via file
+edge contains app/lib/src/store.dart::Executor -> app/lib/src/store.dart::Executor::shut
+edge calls app/lib/src/store.dart::Store -> app/lib/src/store.dart::Cache via file
+edge contains app/lib/src/store.dart::Store -> app/lib/src/store.dart::Store::add
+edge contains app/lib/src/store.dart::Store -> app/lib/src/store.dart::Store::close
+edge contains app/lib/src/store.dart::Store -> app/lib/src/store.dart::Store::flush
+edge contains app/lib/src/store.dart::Store -> app/lib/src/store.dart::Store::open
+edge calls app/lib/src/store.dart::Store::flush -> app/lib/src/store.dart::Cache::close via type
+edge calls app/lib/src/store.dart::Store::flush -> app/lib/src/store.dart::Store::close via type
+edge calls app/lib/src/store.dart::Store::flush -> app/lib/src/store.dart::Store::open via type
+edge calls app/lib/src/store.dart::check -> app/lib/src/store.dart::Cache::close via type
+edge calls app/lib/src/store.dart::check -> app/lib/src/store.dart::Conn::prepare via type
+edge calls app/lib/src/store.dart::check -> app/lib/src/store.dart::Executor::shut via type
 edge contains app/lib/src/util.dart -> app/lib/src/util.dart::clean
 edge contains app/lib/src/util.dart -> app/lib/src/util_part.dart
 edge contains app/lib/src/util_part.dart -> app/lib/src/util_part.dart::shout

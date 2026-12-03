@@ -107,13 +107,13 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 
 | Проект | Язык | Точность | Полнота |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 100,0% | 94,8% |
-| [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 99,8% | 84,6% |
+| loomgraph | Rust | 100,0% | 95,4% |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 99,8% | 84,9% |
 | [cobra](https://github.com/spf13/cobra) | Go | 99,9% | 99,5% |
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100,0% | 100,0% |
 | [click](https://github.com/pallets/click) | Python | 98,1% | 94,0% |
 | [ws](https://github.com/websockets/ws) | JavaScript | 85,2% | 97,0% |
-| [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 84,4% | 89,0% |
+| [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 90,6% | 93,0% |
 | [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 89,7% | 68,4% |
 
 Точность: доля вызовов графа, которые подтверждает компилятор; полнота: доля

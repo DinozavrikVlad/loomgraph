@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use crate::doc::DocFacts;
-use crate::extract::{Call, DefKind, FileFacts, Import, Receiver, RelationKind};
+use crate::extract::{Call, DefKind, FileFacts, Import, Receiver};
 use crate::graph::{Edge, Node, Via};
 use crate::lang::Lang;
 
@@ -181,13 +181,13 @@ impl<'a> Resolver<'a> {
                 namespaces.entry(n.clone()).or_default().push(fi);
             }
         }
+        // An interface counts too: a method it declares and the type leaves
+        // to a subtype is called as the interface's.
         for r in sources.iter().flat_map(|s| &s.facts.relations) {
-            if r.kind == RelationKind::Inherits {
-                parents
-                    .entry(r.from.as_str())
-                    .or_default()
-                    .push(r.to.as_str());
-            }
+            parents
+                .entry(r.from.as_str())
+                .or_default()
+                .push(r.to.as_str());
         }
         for (path, text) in manifests {
             let dir = dir_of(path);

@@ -1,6 +1,6 @@
 //! The type of the value a method is called on, in languages whose
-//! variables say it: Java, C#, PHP, Ruby, Rust, Python, Go, TypeScript and
-//! Kotlin.
+//! variables say it: Java, C#, PHP, Ruby, Rust, Python, Go, TypeScript,
+//! Kotlin and Dart.
 //! `writer.write()` lands on a
 //! method of `writer`'s declared type, or nowhere: a method of the same name
 //! on some other type is a guess.
@@ -10,6 +10,7 @@ use tree_sitter::Node;
 use crate::extract::{Field, Receiver};
 use crate::lang::Lang;
 
+mod dart;
 mod go;
 pub(crate) mod kotlin;
 mod python;
@@ -66,53 +67,14 @@ pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
             .filter(|f| f.kind() == "member_expression")
             .and_then(|f| f.child_by_field_name("object")),
         Lang::Kotlin if call.kind() == "call_expression" => return kotlin::of(call, source),
+        Lang::Dart if call.kind() == "call_expression" => return dart::of(call, source),
         _ => None,
     };
     let Some(value) = value else {
         return Receiver::Unchecked;
     };
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
     match lang {
-        Lang::Java | Lang::CSharp => {
-            let this = |n: Option<Node>| n.is_some_and(|n| text(n) == "this");
-            match value.kind() {
-                "this" | "super" | "base" => Receiver::Unchecked,
-                "identifier" => match declared(lang, value, text(value), false, source) {
-                    Some(found) => found,
-                    // `Strings.trim()`: a type, read as one elsewhere.
-                    None if text(value).starts_with(char::is_uppercase) => Receiver::Unchecked,
-                    None => Receiver::Unknown,
-                },
-                "field_access" if this(value.child_by_field_name("object")) => value
-                    .child_by_field_name("field")
-                    .and_then(|f| declared(lang, value, text(f), true, source))
-                    .unwrap_or(Receiver::Unknown),
-                "member_access_expression" if this(value.child_by_field_name("expression")) => {
-                    value
-                        .child_by_field_name("name")
-                        .and_then(|f| declared(lang, value, text(f), true, source))
-                        .unwrap_or(Receiver::Unknown)
-                }
-                "object_creation_expression" => {
-                    typed(lang, value.child_by_field_name("type"), source)
-                }
-                "method_invocation" | "invocation_expression" => result(value),
-                "parenthesized_expression" => value
-                    .named_child(0)
-                    .filter(|n| n.kind() == "object_creation_expression")
-                    .map_or(Receiver::Unknown, |n| {
-                        typed(lang, n.child_by_field_name("type"), source)
-                    }),
-                // Generic names (`List<T>.Empty`), qualified names and
-                // predefined types are types too.
-                "generic_name" | "qualified_name" | "predefined_type" | "alias_qualified_name"
-                    if lang == Lang::CSharp =>
-                {
-                    Receiver::Unchecked
-                }
-                _ => Receiver::Unknown,
-            }
-        }
+        Lang::Java | Lang::CSharp => java_like(lang, value, source),
         Lang::Php => php(value, source),
         Lang::Ruby => ruby(value, source),
         Lang::Rust => match value.kind() {
@@ -123,6 +85,45 @@ pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
         Lang::Go => go::value(value, source, 0),
         Lang::TypeScript | Lang::Tsx | Lang::JavaScript => typescript::value(value, source, 0),
         _ => Receiver::Unchecked,
+    }
+}
+
+/// The type of the value a Java or C# method is called on.
+fn java_like(lang: Lang, value: Node, source: &[u8]) -> Receiver {
+    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
+    let this = |n: Option<Node>| n.is_some_and(|n| text(n) == "this");
+    match value.kind() {
+        "this" | "super" | "base" => Receiver::Unchecked,
+        "identifier" => match declared(lang, value, text(value), false, source) {
+            Some(found) => found,
+            // `Strings.trim()`: a type, read as one elsewhere.
+            None if text(value).starts_with(char::is_uppercase) => Receiver::Unchecked,
+            None => Receiver::Unknown,
+        },
+        "field_access" if this(value.child_by_field_name("object")) => value
+            .child_by_field_name("field")
+            .and_then(|f| declared(lang, value, text(f), true, source))
+            .unwrap_or(Receiver::Unknown),
+        "member_access_expression" if this(value.child_by_field_name("expression")) => value
+            .child_by_field_name("name")
+            .and_then(|f| declared(lang, value, text(f), true, source))
+            .unwrap_or(Receiver::Unknown),
+        "object_creation_expression" => typed(lang, value.child_by_field_name("type"), source),
+        "method_invocation" | "invocation_expression" => result(value),
+        "parenthesized_expression" => value
+            .named_child(0)
+            .filter(|n| n.kind() == "object_creation_expression")
+            .map_or(Receiver::Unknown, |n| {
+                typed(lang, n.child_by_field_name("type"), source)
+            }),
+        // Generic names (`List<T>.Empty`), qualified names and
+        // predefined types are types too.
+        "generic_name" | "qualified_name" | "predefined_type" | "alias_qualified_name"
+            if lang == Lang::CSharp =>
+        {
+            Receiver::Unchecked
+        }
+        _ => Receiver::Unknown,
     }
 }
 
@@ -1203,6 +1204,7 @@ pub(crate) fn signature(lang: Lang, def: Node, source: &[u8]) -> (Option<String>
         (Lang::Go, _) => go::returns(def, source),
         (Lang::TypeScript | Lang::Tsx | Lang::JavaScript, _) => typescript::returns(def, source),
         (Lang::Kotlin, _) => kotlin::returns(def, source),
+        (Lang::Dart, _) => dart::returns(def, source),
         _ => None,
     };
     let extends = (lang == Lang::CSharp && def.kind() == "method_declaration")
