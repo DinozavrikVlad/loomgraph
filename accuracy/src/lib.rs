@@ -372,7 +372,9 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Sco
         .values()
         .filter_map(|(file, line)| nodes.at(file, *line))
         .collect();
-    score.add_ours(graph_pairs(index, graph, prefix, &callees, &holders, &ambiguous));
+    score.add_ours(graph_pairs(
+        index, graph, prefix, &callees, &holders, &ambiguous,
+    ));
     score
 }
 
