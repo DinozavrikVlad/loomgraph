@@ -28,4 +28,6 @@ it resolves only to a method; one without it never resolves to a method.
 In Java, C#, PHP, Ruby, Scala and Groovy the program reads the value's declared type from
 the tree itself (`src/receiver.rs`), so these queries capture the call
 only. Lua declares no types: the program reads the `require`s, the table a
-file returns and the tables its functions belong to (`src/lua.rs`).
+file returns and the tables its functions belong to (`src/lua.rs`). In
+Elixir it reads `alias`, `import`, `require` and `use` and makes one node of
+a function's clauses (`src/elixir.rs`).

@@ -1,0 +1,72 @@
+node file lib/app/format.ex
+node module lib/app/format.ex::App.Format L1
+node function lib/app/format.ex::App.Format::lower L3
+node function lib/app/format.ex::App.Format::shout L2
+node file lib/app/helper.ex
+node module lib/app/helper.ex::App.Helper L1
+node function lib/app/helper.ex::App.Helper::help L2
+node file lib/app/job.ex
+node module lib/app/job.ex::App.Job L1
+node interface lib/app/job.ex::App.Proto L5
+node method lib/app/job.ex::App.Proto::size L6
+node function lib/app/job.ex::size L10
+node file lib/app/runner.ex
+node module lib/app/runner.ex::App.Runner L1
+node module lib/app/runner.ex::App.Runner::Inner L42
+node function lib/app/runner.ex::App.Runner::Inner::go L43
+node function lib/app/runner.ex::App.Runner::finish L39
+node function lib/app/runner.ex::App.Runner::full L20
+node function lib/app/runner.ex::App.Runner::halt L29
+node function lib/app/runner.ex::App.Runner::helper L36
+node function lib/app/runner.ex::App.Runner::run L10
+node function lib/app/runner.ex::App.Runner::step L38
+node function lib/app/runner.ex::App.Runner::stop L40
+node file lib/app/util/strings.ex
+node module lib/app/util/strings.ex::App.Util.Strings L1
+node function lib/app/util/strings.ex::App.Util.Strings::hidden L4
+node function lib/app/util/strings.ex::App.Util.Strings::trim L2
+node function lib/app/util/strings.ex::App.Util.Strings::upper L3
+node file test/app/runner_test.exs
+node module test/app/runner_test.exs::App.RunnerTest L1
+edge contains lib/app/format.ex -> lib/app/format.ex::App.Format
+edge contains lib/app/format.ex::App.Format -> lib/app/format.ex::App.Format::lower
+edge contains lib/app/format.ex::App.Format -> lib/app/format.ex::App.Format::shout
+edge contains lib/app/helper.ex -> lib/app/helper.ex::App.Helper
+edge contains lib/app/helper.ex::App.Helper -> lib/app/helper.ex::App.Helper::help
+edge implements lib/app/helper.ex::App.Helper -> lib/app/job.ex::App.Proto via file
+edge contains lib/app/job.ex -> lib/app/job.ex::App.Job
+edge contains lib/app/job.ex -> lib/app/job.ex::App.Proto
+edge contains lib/app/job.ex -> lib/app/job.ex::size
+edge contains lib/app/job.ex::App.Proto -> lib/app/job.ex::App.Proto::size
+edge contains lib/app/runner.ex -> lib/app/runner.ex::App.Runner
+edge imports lib/app/runner.ex -> lib/app/format.ex
+edge imports lib/app/runner.ex -> lib/app/helper.ex
+edge imports lib/app/runner.ex -> lib/app/util/strings.ex
+edge contains lib/app/runner.ex::App.Runner -> lib/app/runner.ex::App.Runner::Inner
+edge contains lib/app/runner.ex::App.Runner -> lib/app/runner.ex::App.Runner::finish
+edge contains lib/app/runner.ex::App.Runner -> lib/app/runner.ex::App.Runner::full
+edge contains lib/app/runner.ex::App.Runner -> lib/app/runner.ex::App.Runner::halt
+edge contains lib/app/runner.ex::App.Runner -> lib/app/runner.ex::App.Runner::helper
+edge contains lib/app/runner.ex::App.Runner -> lib/app/runner.ex::App.Runner::run
+edge contains lib/app/runner.ex::App.Runner -> lib/app/runner.ex::App.Runner::step
+edge contains lib/app/runner.ex::App.Runner -> lib/app/runner.ex::App.Runner::stop
+edge implements lib/app/runner.ex::App.Runner -> lib/app/job.ex::App.Job via folder
+edge contains lib/app/runner.ex::App.Runner::Inner -> lib/app/runner.ex::App.Runner::Inner::go
+edge calls lib/app/runner.ex::App.Runner::full -> lib/app/runner.ex::App.Runner::Inner::go via path
+edge calls lib/app/runner.ex::App.Runner::full -> lib/app/runner.ex::App.Runner::stop via type
+edge calls lib/app/runner.ex::App.Runner::full -> lib/app/util/strings.ex::App.Util.Strings::upper via path
+edge calls lib/app/runner.ex::App.Runner::run -> lib/app/format.ex::App.Format::shout via import
+edge calls lib/app/runner.ex::App.Runner::run -> lib/app/helper.ex::App.Helper::help via path
+edge calls lib/app/runner.ex::App.Runner::run -> lib/app/runner.ex::App.Runner::finish via file
+edge calls lib/app/runner.ex::App.Runner::run -> lib/app/runner.ex::App.Runner::helper via file
+edge calls lib/app/runner.ex::App.Runner::run -> lib/app/runner.ex::App.Runner::step via file
+edge calls lib/app/runner.ex::App.Runner::run -> lib/app/util/strings.ex::App.Util.Strings::trim via path
+edge contains lib/app/util/strings.ex -> lib/app/util/strings.ex::App.Util.Strings
+edge contains lib/app/util/strings.ex::App.Util.Strings -> lib/app/util/strings.ex::App.Util.Strings::hidden
+edge contains lib/app/util/strings.ex::App.Util.Strings -> lib/app/util/strings.ex::App.Util.Strings::trim
+edge contains lib/app/util/strings.ex::App.Util.Strings -> lib/app/util/strings.ex::App.Util.Strings::upper
+edge calls lib/app/util/strings.ex::App.Util.Strings::trim -> lib/app/util/strings.ex::App.Util.Strings::hidden via file
+edge contains test/app/runner_test.exs -> test/app/runner_test.exs::App.RunnerTest
+edge imports test/app/runner_test.exs -> lib/app/runner.ex
+edge calls test/app/runner_test.exs::App.RunnerTest -> lib/app/job.ex::App.Proto::size via path
+edge calls test/app/runner_test.exs::App.RunnerTest -> lib/app/runner.ex::App.Runner::run via path

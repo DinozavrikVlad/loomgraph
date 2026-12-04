@@ -4,6 +4,7 @@ pub mod answer;
 mod astro;
 pub mod build;
 pub mod doc;
+mod elixir;
 pub mod extract;
 pub mod fresh;
 pub mod graph;

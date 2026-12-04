@@ -30,6 +30,7 @@ pub enum Lang {
     Scala,
     Groovy,
     Lua,
+    Elixir,
     /// The scripts of a `package.json`.
     Npm,
     /// A GitHub Actions workflow: its jobs and what their steps run.
@@ -37,7 +38,7 @@ pub enum Lang {
 }
 
 impl Lang {
-    pub const ALL: [Lang; 27] = [
+    pub const ALL: [Lang; 28] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -63,6 +64,7 @@ impl Lang {
         Lang::Scala,
         Lang::Groovy,
         Lang::Lua,
+        Lang::Elixir,
         Lang::Npm,
         Lang::Workflow,
     ];
@@ -102,6 +104,7 @@ impl Lang {
             "scala" | "sc" => Lang::Scala,
             "groovy" | "gvy" | "gradle" => Lang::Groovy,
             "lua" => Lang::Lua,
+            "ex" | "exs" => Lang::Elixir,
             // A header can be either; C++ reads C.
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" => Lang::Cpp,
             _ => return None,
@@ -234,6 +237,7 @@ impl Lang {
             Lang::Scala => "scala",
             Lang::Groovy => "groovy",
             Lang::Lua => "lua",
+            Lang::Elixir => "elixir",
             Lang::Npm => "npm",
             Lang::Workflow => "workflow",
         }
@@ -266,6 +270,7 @@ impl Lang {
             Lang::Scala => tree_sitter_scala::LANGUAGE.into(),
             Lang::Groovy => dekobon_tree_sitter_groovy::LANGUAGE.into(),
             Lang::Lua => tree_sitter_lua::LANGUAGE.into(),
+            Lang::Elixir => tree_sitter_elixir::LANGUAGE.into(),
             Lang::Npm => tree_sitter_json::LANGUAGE.into(),
             Lang::Workflow => tree_sitter_yaml::LANGUAGE.into(),
         }
@@ -301,6 +306,7 @@ impl Lang {
             Lang::Scala => include_str!("../queries/scala.scm").to_owned(),
             Lang::Groovy => include_str!("../queries/groovy.scm").to_owned(),
             Lang::Lua => include_str!("../queries/lua.scm").to_owned(),
+            Lang::Elixir => include_str!("../queries/elixir.scm").to_owned(),
             Lang::Npm => include_str!("../queries/npm.scm").to_owned(),
             Lang::Workflow => include_str!("../queries/workflow.scm").to_owned(),
         }

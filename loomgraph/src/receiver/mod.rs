@@ -1,6 +1,6 @@
 //! The type of the value a method is called on, in languages whose
 //! variables say it: Java, C#, PHP, Ruby, Rust, Python, Go, TypeScript,
-//! Kotlin, Dart, Swift, Scala, Groovy and Lua.
+//! Kotlin, Dart, Swift, Scala, Groovy, Lua and Elixir.
 //! `writer.write()` lands on a
 //! method of `writer`'s declared type, or nowhere: a method of the same name
 //! on some other type is a guess.
@@ -11,6 +11,7 @@ use crate::extract::{Field, Receiver};
 use crate::lang::Lang;
 
 mod dart;
+mod elixir;
 mod go;
 mod groovy;
 pub(crate) mod kotlin;
@@ -76,6 +77,7 @@ pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
         Lang::Scala if call.kind() == "call_expression" => return scala::of(call, source),
         Lang::Groovy => return groovy::of(call, source),
         Lang::Lua => return lua::of(call, source),
+        Lang::Elixir => return elixir::of(call, source),
         _ => None,
     };
     let Some(value) = value else {

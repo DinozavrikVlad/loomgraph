@@ -220,6 +220,14 @@ fn lua() {
     check("lua");
 }
 
+/// A call names its module or none: `Mod.f()` is read through the file's
+/// `alias`es, a bare `f()` is the module's own or an import's. The clauses
+/// of a function are one node, and a `defp` is seen only in its module.
+#[test]
+fn elixir() {
+    check("elixir");
+}
+
 /// Each script of `package.json` and each job of a GitHub Actions workflow
 /// is a node: it runs the files it names and calls the scripts it starts.
 #[test]

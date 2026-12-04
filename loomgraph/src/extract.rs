@@ -641,6 +641,7 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
         }
         Lang::Groovy => out.imports = groovy_imports(tree.root_node(), bytes),
         Lang::Lua => crate::lua::facts(tree.root_node(), bytes, &mut out),
+        Lang::Elixir => crate::elixir::facts(tree.root_node(), bytes, &mut out),
         _ => {}
     }
     out

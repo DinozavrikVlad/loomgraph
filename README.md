@@ -10,7 +10,7 @@ module is for. The same files always give the same graph.
 
 > Early: `build`, `query`, `explain` and `path` work for Rust, Go,
 > TypeScript, JavaScript, Python, Dart, C, C++ and Objective-C, Java,
-> C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy, Lua, shell and PowerShell scripts, Astro components, SQL, Nix, CSS and Markdown documents. The first release is in progress; the rest of the plan is below.
+> C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy, Lua, Elixir, shell and PowerShell scripts, Astro components, SQL, Nix, CSS and Markdown documents. The first release is in progress; the rest of the plan is below.
 
 ## How it works
 
@@ -52,7 +52,9 @@ extends. A call on a literal, on another
 expression or on a variable of a type from outside the tree gives no link.
 Lua declares no types, so there a call through a value is linked only when
 the value is a module a `require` binds, a table of the file, a global
-table or `self`.
+table or `self`. An Elixir call names its module or none: `Mod.f()` is read
+through the file's `alias`es, a bare `f()` lands in its own module or one
+the file imports, and a call through a variable gives no link.
 A Markdown document gives a node for each heading, nested as the headings
 are, and an edge for each link to a file or heading in the tree. A heading
 is named by its file and the anchor GitHub gives it:
@@ -159,7 +161,7 @@ the program's full path, so an agent started outside a shell finds it too.
 ## Languages
 
 Rust, Go, TypeScript and TSX, JavaScript and JSX, Python, Dart, C, C++ and
-Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy and Gradle scripts, Lua, Bash, PowerShell, Astro, SQL, Nix (functions,
+Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy and Gradle scripts, Lua, Elixir, Bash, PowerShell, Astro, SQL, Nix (functions,
 systemd units, imports and packages), CSS (classes and custom properties, and the markup
 and scripts that name them), the scripts of `package.json` and the jobs of
 GitHub Actions workflows; Markdown for documents. Each comes with a sample project and the graph it must give, in `loomgraph/tests/samples/`.

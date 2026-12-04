@@ -10,7 +10,7 @@
 
 > Ранняя версия: `build`, `query`, `explain` и `path` работают для Rust,
 > Go, TypeScript, JavaScript, Python, Dart, C, C++ и Objective-C, Java,
-> C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy, Lua, скриптов оболочки и PowerShell, компонентов Astro, SQL, Nix, CSS и документов Markdown. Первый выпуск в работе, остальное по плану ниже.
+> C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy, Lua, Elixir, скриптов оболочки и PowerShell, компонентов Astro, SQL, Nix, CSS и документов Markdown. Первый выпуск в работе, остальное по плану ниже.
 
 ## Как устроен
 
@@ -52,7 +52,10 @@ Ruby `Foo.new`, которым кончается тело метода, а ме
 литерала, у другого выражения или у переменной типа извне дерева связи не
 даёт. В Lua типов не объявляют, поэтому там вызов у значения связывается,
 только когда значение это модуль, который привязал `require`, таблица
-файла, глобальная таблица или `self`. Документ Markdown даёт узел на каждый заголовок,
+файла, глобальная таблица или `self`. Вызов в Elixir называет свой модуль
+или никакой: `Mod.f()` читается через `alias` файла, голый `f()` попадает в
+свой модуль или в модуль, который файл импортирует, а вызов через
+переменную связи не даёт. Документ Markdown даёт узел на каждый заголовок,
 вложенный так же, как заголовки, и связь на каждую ссылку на файл или
 заголовок в дереве. Заголовок называется своим файлом и якорем, который даёт
 ему GitHub: `docs/guide.md#install--setup`. Страница без заголовка `#`, как
@@ -160,7 +163,7 @@ Antigravity отказывает инструменту без разрешаю�
 ## Языки
 
 Rust, Go, TypeScript и TSX, JavaScript и JSX, Python, Dart, C, C++ и
-Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy и скрипты Gradle, Lua, Bash, PowerShell, Astro, SQL, Nix (функции,
+Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy и скрипты Gradle, Lua, Elixir, Bash, PowerShell, Astro, SQL, Nix (функции,
 юниты systemd, импорты и пакеты), CSS (классы и свои свойства, а также разметка и скрипты,
 которые их называют), скрипты `package.json` и задания GitHub Actions; для
 документов Markdown. У каждого есть образец проекта и граф, который он должен дать, в `loomgraph/tests/samples/`.
