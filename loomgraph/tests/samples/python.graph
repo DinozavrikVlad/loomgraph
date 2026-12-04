@@ -5,6 +5,12 @@ node file pkg/__init__.py
 node file pkg/models.py
 node type pkg/models.py::Base L1
 node method pkg/models.py::Base::validate L2
+node constant pkg/models.py::GUEST L23
+node type pkg/models.py::Kind L11
+node constant pkg/models.py::Kind::ADMIN L12
+node constant pkg/models.py::Kind::GUEST L13
+node method pkg/models.py::Kind::default L16
+node method pkg/models.py::Kind::is_admin L19
 node type pkg/models.py::User L6
 node method pkg/models.py::User::save L7
 node file pkg/service.py
@@ -55,8 +61,17 @@ node function tests/test_lib.py::test_decorated::inner L17
 node function tests/test_lib.py::test_module L5
 node function tests/test_lib.py::test_names L10
 edge contains pkg/models.py -> pkg/models.py::Base
+edge contains pkg/models.py -> pkg/models.py::GUEST
+edge contains pkg/models.py -> pkg/models.py::Kind
 edge contains pkg/models.py -> pkg/models.py::User
 edge contains pkg/models.py::Base -> pkg/models.py::Base::validate
+edge references pkg/models.py::GUEST -> pkg/models.py::Kind::GUEST via path
+edge contains pkg/models.py::Kind -> pkg/models.py::Kind::ADMIN
+edge contains pkg/models.py::Kind -> pkg/models.py::Kind::GUEST
+edge contains pkg/models.py::Kind -> pkg/models.py::Kind::default
+edge contains pkg/models.py::Kind -> pkg/models.py::Kind::is_admin
+edge references pkg/models.py::Kind::default -> pkg/models.py::Kind::GUEST via type
+edge references pkg/models.py::Kind::is_admin -> pkg/models.py::Kind::ADMIN via type
 edge contains pkg/models.py::User -> pkg/models.py::User::save
 edge inherits pkg/models.py::User -> pkg/models.py::Base via file
 edge calls pkg/models.py::User::save -> pkg/models.py::Base::validate via type
@@ -69,6 +84,8 @@ edge references pkg/service.py::TIMEOUT -> pkg/util.py::RETRIES via import
 edge calls pkg/service.py::create -> pkg/models.py::User via import
 edge calls pkg/service.py::create -> pkg/models.py::User::save via type
 edge calls pkg/service.py::create -> pkg/util.py::clean via path
+edge references pkg/service.py::create -> pkg/models.py::GUEST via import
+edge references pkg/service.py::create -> pkg/models.py::Kind::ADMIN via path
 edge references pkg/service.py::create -> pkg/util.py::RETRIES via path
 edge contains pkg/typed.py -> pkg/typed.py::Draft
 edge contains pkg/typed.py -> pkg/typed.py::Editor

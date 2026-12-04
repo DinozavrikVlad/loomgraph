@@ -1,6 +1,6 @@
 import os
 
-from .models import User
+from .models import GUEST, Kind, User
 from pkg import util
 from pkg.util import RETRIES
 
@@ -11,4 +11,6 @@ def create(name):
     user = User()
     user.save()
     util.RETRIES
+    Kind.ADMIN
+    GUEST
     return util.clean(os.path.join(name))

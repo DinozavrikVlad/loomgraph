@@ -602,10 +602,15 @@ impl<'a> Resolver<'a> {
             {
                 let files = self.target_files(&b.target);
                 let item = b.item.as_deref().unwrap_or(&read.name);
-                let found: Vec<usize> = named(item)
+                let mut found: Vec<usize> = named(item)
                     .into_iter()
                     .filter(|&c| files.contains(&self.defs[c].file))
                     .collect();
+                // Python's `GUEST = Kind.GUEST`: the module's name is the
+                // one imported, not the class's
+                if found.len() > 1 {
+                    found.retain(|&c| self.def(c).owners.is_empty());
+                }
                 return one(&found).map(|c| (c, Via::Import));
             }
             if sql {
@@ -652,7 +657,7 @@ impl<'a> Resolver<'a> {
             return found.map(|c| (c, Via::Path));
         }
         let (owner, via) = match owner.as_str() {
-            "self" | "Self" => (self.own_type(fi, read)?, Via::Type),
+            "self" | "Self" | "cls" => (self.own_type(fi, read)?, Via::Type),
             o => (o.to_owned(), Via::Path),
         };
         if let Some(b) = bindings

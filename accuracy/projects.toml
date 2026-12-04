@@ -49,7 +49,7 @@ setup = '''printf '{"extraPaths": ["src"]}' > pyrightconfig.json'''
 index = "npx --yes @sourcegraph/scip-python@0.6.8 index . --project-name click --output {out}"
 precision = 0.981
 recall = 0.94
-reads_precision = 0.940
+reads_precision = 0.959
 reads_recall = 1.0
 
 [[project]]
