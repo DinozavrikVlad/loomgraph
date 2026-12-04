@@ -9,6 +9,11 @@ node function src/lib.rs::both L33
 node macro src/lib.rs::getter L37
 node function src/lib.rs::open L12
 node macro src/lib.rs::twice L24
+node file src/schema.rs
+node constant src/schema.rs::SCHEMA L1
+node function src/schema.rs::none L4 [mentions create table comment only so no]
+node type src/schema.rs::notes L1
+node type src/schema.rs::recent L1
 node file src/store.rs
 node type src/store.rs::Store L4
 node method src/store.rs::Store::id L22
@@ -43,6 +48,10 @@ edge calls src/lib.rs::both -> src/lib.rs::twice via file
 edge calls src/lib.rs::open -> src/store.rs::Store::new via path
 edge calls src/lib.rs::open -> src/store.rs::Store::save via type
 edge calls src/lib.rs::open -> src/util.rs::clean via import
+edge contains src/schema.rs -> src/schema.rs::SCHEMA
+edge contains src/schema.rs -> src/schema.rs::none
+edge contains src/schema.rs -> src/schema.rs::notes
+edge contains src/schema.rs -> src/schema.rs::recent
 edge contains src/store.rs -> src/store.rs::Store
 edge contains src/store.rs -> src/store.rs::check
 edge contains src/store.rs -> src/store.rs::describe

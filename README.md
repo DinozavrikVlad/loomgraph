@@ -190,7 +190,7 @@ the program's full path, so an agent started outside a shell finds it too.
 ## Languages
 
 Rust, Go, TypeScript and TSX, JavaScript and JSX, Python, Dart, C, C++ and
-Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy and Gradle scripts, Lua, Elixir, Zig, Bash, PowerShell, Astro, SQL, Nix (functions,
+Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy and Gradle scripts, Lua, Elixir, Zig, Bash, PowerShell, Astro, SQL (in `.sql` files and the tables a string of code creates), Nix (functions,
 systemd units, imports and packages), Terraform (resources, data sources, variables, locals,
 outputs and modules, and the references between them), CSS (classes and custom properties, and the markup
 and scripts that name them), the scripts of `package.json` and the jobs of

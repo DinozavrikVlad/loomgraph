@@ -637,6 +637,9 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
         })
         .collect();
     let mut out = facts(lang, &hits, bytes);
+    if lang != Lang::Sql {
+        embedded_tables(tree.root_node(), bytes, &mut out);
+    }
     match lang {
         Lang::Rust => {
             out.fields = crate::receiver::rust_fields(tree.root_node(), bytes);
@@ -654,6 +657,46 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
         _ => {}
     }
     out
+}
+
+/// The tables and views a string of code creates: a Go or Rust store
+/// keeps its schema as `CREATE TABLE` in a string, and a question about
+/// where a table lives names the table.
+fn embedded_tables(root: Node, source: &[u8], out: &mut FileFacts) {
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        if !node.kind().contains("string") {
+            let mut cursor = node.walk();
+            stack.extend(node.children(&mut cursor));
+            continue;
+        }
+        let text = node.utf8_text(source).unwrap_or_default();
+        if !text.to_ascii_lowercase().contains("create table") {
+            continue;
+        }
+        // Without its quotes: to SQL a backtick opens a quoted name.
+        let quotes = ['"', '\'', '`'];
+        let inside = match (text.find(quotes), text.rfind(quotes)) {
+            (Some(start), Some(end)) if start < end => &text[start + 1..end],
+            _ => text,
+        };
+        let raw = node.kind().contains("raw") || text.contains('\n');
+        let sql = if raw {
+            inside.to_owned()
+        } else {
+            inside.replace("\\n", "\n").replace("\\t", "\t")
+        };
+        let at = line_of(node);
+        for d in parse(Lang::Sql, &sql).defs {
+            if d.kind == DefKind::Type {
+                out.defs.push(Def {
+                    name: sql_name(&d.name),
+                    line: if raw { at + d.line - 1 } else { at },
+                    ..d
+                });
+            }
+        }
+    }
 }
 
 /// Each name a Scala `import` brings in: `import a.b.C` is `a.b.C`,

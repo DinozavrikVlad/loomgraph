@@ -190,7 +190,7 @@ Antigravity отказывает инструменту без разрешаю�
 ## Языки
 
 Rust, Go, TypeScript и TSX, JavaScript и JSX, Python, Dart, C, C++ и
-Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy и скрипты Gradle, Lua, Elixir, Zig, Bash, PowerShell, Astro, SQL, Nix (функции,
+Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy и скрипты Gradle, Lua, Elixir, Zig, Bash, PowerShell, Astro, SQL (в файлах `.sql` и таблицы, которые создаёт строка кода), Nix (функции,
 юниты systemd, импорты и пакеты), Terraform (ресурсы, источники данных, переменные, locals,
 выходы и модули и ссылки между ними), CSS (классы и свои свойства, а также разметка и скрипты,
 которые их называют), скрипты `package.json` и задания GitHub Actions; для

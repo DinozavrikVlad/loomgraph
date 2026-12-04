@@ -9,6 +9,10 @@ node function main.go::helper L20
 node function main.go::main L12
 node module module:go:github.com/acme/log
 node package store/
+node file store/schema.go
+node type store/schema.go::Folders L9
+node type store/schema.go::mail_messages L5
+node constant store/schema.go::schema L4 [schema store tables backtick string sql written]
 node file store/store.go
 node constant store/store.go::Max L3
 node function store/store.go::New L13
@@ -47,9 +51,13 @@ edge calls main.go::main -> main.go::helper via file
 edge calls main.go::main -> store/store.go::New via path
 edge calls main.go::main -> store/store.go::Store::Save via type
 edge references main.go::main -> store/store.go::Max via path
+edge contains store/ -> store/schema.go
 edge contains store/ -> store/store.go
 edge contains store/ -> store/typed.go
 edge contains store/ -> store/write.go
+edge contains store/schema.go -> store/schema.go::Folders
+edge contains store/schema.go -> store/schema.go::mail_messages
+edge contains store/schema.go -> store/schema.go::schema
 edge contains store/store.go -> store/store.go::Max
 edge contains store/store.go -> store/store.go::New
 edge contains store/store.go -> store/store.go::Saver
