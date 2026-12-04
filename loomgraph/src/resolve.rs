@@ -253,15 +253,17 @@ impl<'a> Resolver<'a> {
                     rust_deps.insert(dir.to_owned(), cargo_dependencies(text));
                 }
             } else if path.ends_with("pubspec.yaml") {
-                if let Some(name) = text.lines().find_map(|l| l.strip_prefix("name:")) {
-                    dart_packages.insert(
-                        name.trim().trim_matches(['"', '\'']).to_owned(),
-                        dir.to_owned(),
-                    );
+                if let Some(name) = text
+                    .lines()
+                    .find_map(|l| uncommented(l, " #").strip_prefix("name:"))
+                {
+                    dart_packages.insert(unquoted(name).to_owned(), dir.to_owned());
                 }
-            } else if let Some(module) = text.lines().find_map(|l| l.trim().strip_prefix("module "))
+            } else if let Some(module) = text
+                .lines()
+                .find_map(|l| uncommented(l.trim(), "//").strip_prefix("module "))
             {
-                go_modules.push((module.trim().trim_matches('"').to_owned(), dir.to_owned()));
+                go_modules.push((unquoted(module).to_owned(), dir.to_owned()));
             }
         }
         // The longest module path first, so a nested module wins.
@@ -3233,14 +3235,14 @@ fn one(found: &[usize]) -> Option<usize> {
 fn cargo_dependencies(text: &str) -> Vec<String> {
     let mut out = vec![];
     let mut table = String::new();
-    for line in text.lines().map(str::trim) {
+    for line in text.lines().map(|l| uncommented(l.trim(), "#")) {
         if let Some(header) = line.strip_prefix('[') {
             header.trim_end_matches(']').trim().clone_into(&mut table);
             // `[dependencies.foo]` names its package in the header.
             if let Some((t, name)) = table.rsplit_once("dependencies.")
                 && (t.is_empty() || t.ends_with('-') || t.ends_with('.'))
             {
-                out.push(name.trim_matches('"').replace('-', "_"));
+                out.push(unquoted(name).replace('-', "_"));
             }
             continue;
         }
@@ -3256,9 +3258,10 @@ fn cargo_dependencies(text: &str) -> Vec<String> {
         let key = key.trim().split('.').next().unwrap_or_default();
         let renamed = value.split_once("package").and_then(|(_, rest)| {
             let rest = rest.trim_start().strip_prefix('=')?.trim_start();
-            rest.strip_prefix('"')?.split('"').next()
+            let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+            rest[1..].split(quote).next()
         });
-        out.push(renamed.unwrap_or(key).trim_matches('"').replace('-', "_"));
+        out.push(unquoted(renamed.unwrap_or(key)).replace('-', "_"));
     }
     out
 }
@@ -3308,17 +3311,41 @@ fn rust_reach(
 /// The `name` of the `[package]` table of a Cargo.toml.
 fn cargo_package_name(text: &str) -> Option<String> {
     let mut table = "";
-    for line in text.lines().map(str::trim) {
+    for line in text.lines().map(|l| uncommented(l.trim(), "#")) {
         if line.starts_with('[') {
             table = line;
         } else if table == "[package]"
             && let Some(value) = line.strip_prefix("name")
             && let Some(value) = value.trim_start().strip_prefix('=')
         {
-            return Some(value.trim().trim_matches('"').to_owned());
+            return Some(unquoted(value).to_owned());
         }
     }
     None
+}
+
+/// `line` of a manifest up to its comment, which starts with `marker`
+/// outside quotes.
+fn uncommented<'a>(line: &'a str, marker: &str) -> &'a str {
+    let mut quote = None;
+    for (at, c) in line.char_indices() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None if line[at..].starts_with(marker) => return line[..at].trim_end(),
+            _ => {}
+        }
+    }
+    line
+}
+
+/// A manifest's value without the quotes of either kind around it.
+fn unquoted(value: &str) -> &str {
+    let value = value.trim();
+    ['"', '\'']
+        .into_iter()
+        .find_map(|q| value.strip_prefix(q)?.strip_suffix(q))
+        .unwrap_or(value)
 }
 
 /// The paths a Rust `use` tree names, each with its `as` alias:
