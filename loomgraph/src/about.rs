@@ -60,7 +60,10 @@ impl Store {
     /// to another version of the question.
     ///
     /// # Errors
-    /// The file is there but can't be read or parsed.
+    /// The file is there but can't be read or parsed, or it is a link or
+    /// anything else but a regular file: a clone can carry a link there to
+    /// anything, `/dev/zero` included, and only a file of the output
+    /// folder's own is read.
     pub fn read(root: &Path) -> Result<Store, String> {
         // Read first: answers to another question may have another shape.
         #[derive(Deserialize)]
@@ -68,11 +71,14 @@ impl Store {
             prompt: u32,
         }
         let path = root.join(OUT_DIR).join(STORE);
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
+        let cant = |why: &dyn std::fmt::Display| format!("can't read {}: {why}", path.display());
+        match std::fs::symlink_metadata(&path) {
+            Ok(meta) if meta.file_type().is_file() => {}
+            Ok(_) => return Err(cant(&"it is a link or not a file")),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Store::default()),
-            Err(e) => return Err(format!("can't read {}: {e}", path.display())),
-        };
+            Err(e) => return Err(cant(&e)),
+        }
+        let text = std::fs::read_to_string(&path).map_err(|e| cant(&e))?;
         let broken = |e: serde_json::Error| format!("can't read {}: {e}", path.display());
         if serde_json::from_str::<Version>(&text)
             .map_err(broken)?
