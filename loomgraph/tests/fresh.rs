@@ -11,7 +11,8 @@ use std::thread;
 
 use common::Scratch;
 
-use loomgraph::fresh::{ensure, project};
+use loomgraph::build::build;
+use loomgraph::fresh::{ensure, project, rebuild};
 use loomgraph::graph::Graph;
 
 fn labels(graph: &Graph) -> Vec<&str> {
@@ -60,6 +61,30 @@ fn a_graph_is_built_when_missing_kept_while_fresh_and_rebuilt_after_a_change() {
     assert!(
         ensure(&repo.0).unwrap().1.is_some(),
         "the graph was removed"
+    );
+}
+
+#[test]
+fn a_rebuild_parses_only_the_files_that_changed_and_gives_what_a_full_build_gives() {
+    let repo = Scratch::new();
+    repo.save("src/lib.rs", "mod a;\nfn one() { a::two(); }\n", 1);
+    repo.save("src/a.rs", "pub fn two() {}\n", 1);
+    repo.save("docs/plan.md", "# Plan\n\nSee `one` in [lib](../src/lib.rs).\n", 1);
+
+    let first = rebuild(&repo.0).unwrap().summary;
+    assert_eq!(first.parsed.values().sum::<usize>(), 3, "{first:?}");
+
+    repo.save("src/a.rs", "pub fn two() { three(); }\npub fn three() {}\n", 2);
+    let second = rebuild(&repo.0).unwrap();
+    assert_eq!(
+        second.summary.parsed.into_iter().collect::<Vec<_>>(),
+        [("rust", 1)],
+        "only the saved file is parsed again"
+    );
+    assert_eq!(
+        second.graph.to_json(),
+        build(&repo.0).unwrap().0.to_json(),
+        "the graph is the one a build from nothing gives"
     );
 }
 
