@@ -256,7 +256,22 @@ fn shift_call(call: &mut Call, offset: usize) {
 mod tests {
     use tree_sitter::Parser;
 
-    use super::{FnMacro, scan};
+    use super::{FnMacro, MacroItem, expand, scan};
+
+    /// The file can change between the parse and the expansion: offsets
+    /// from the parse may then fall inside a character.
+    #[test]
+    fn offsets_off_a_character_boundary_expand_to_nothing() {
+        let item = |start, end| MacroItem {
+            name: "check".to_owned(),
+            start,
+            end,
+            owners: vec![],
+        };
+        let source = "éa, b)";
+        assert!(expand(source, &item(1, source.len()), 0).is_none());
+        assert!(expand(source, &item(40, 50), 0).is_none());
+    }
 
     #[test]
     fn a_macro_that_writes_a_function_is_found_with_its_invocations() {
