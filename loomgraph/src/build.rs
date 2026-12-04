@@ -55,7 +55,7 @@ pub struct Walk {
 /// `root` is not a folder or can't be read.
 pub fn walk(root: &Path) -> Result<Walk, String> {
     if !root.is_dir() {
-        return Err(format!("{} is not a folder", root.display()));
+        return Err(format!("no folder {}", root.display()));
     }
     let mut out = Walk::default();
     let walk = ignore::WalkBuilder::new(root)

@@ -231,7 +231,13 @@ fn build_now(root: &Path) -> Result<Built, String> {
 
 /// The output folder of `root`, with a `.gitignore` that keeps it out of
 /// git, as a cache that can be built again.
+///
+/// # Errors
+/// `root` is not a folder: it is never created.
 pub(crate) fn folder(root: &Path) -> Result<PathBuf, String> {
+    if !root.is_dir() {
+        return Err(format!("no folder {}", root.display()));
+    }
     let out = root.join(OUT_DIR);
     std::fs::create_dir_all(&out).map_err(|e| format!("can't create {}: {e}", out.display()))?;
     let ignore = out.join(".gitignore");
