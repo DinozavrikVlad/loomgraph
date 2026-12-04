@@ -8,7 +8,7 @@
 //! one is a link, several are no link. A guess would put a false edge in
 //! the graph, and an agent can't tell it from a true one.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::doc::DocFacts;
@@ -83,6 +83,8 @@ struct Resolver<'a> {
     by_name: HashMap<&'a str, Vec<usize>>,
     /// Definition ids per file, by qualified name.
     local: Vec<HashMap<String, usize>>,
+    /// Per file, the definition id of each of its `defs`, in their order.
+    of_def: Vec<Vec<usize>>,
     rust_crates: BTreeMap<String, String>,
     /// Per file, its Rust package and the packages whose code it can call:
     /// its own and those it depends on, by directory. `None` outside any
@@ -102,6 +104,70 @@ struct Resolver<'a> {
     /// The names each file imports from outside the tree: `Writer` of
     /// `import java.io.Writer;`.
     outside: Vec<BTreeSet<String>>,
+}
+
+/// The definitions of the tree as nodes, overloads in a file sharing one.
+struct Tables<'a> {
+    defs: Vec<DefRef>,
+    by_name: HashMap<&'a str, Vec<usize>>,
+    /// Per file, its nodes by qualified name.
+    local: Vec<HashMap<String, usize>>,
+    /// Per file, the node of each of its `defs`, in their order.
+    of_def: Vec<Vec<usize>>,
+}
+
+fn index_defs(sources: &[Source]) -> Tables<'_> {
+    let mut defs = vec![];
+    let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut local = vec![];
+    let mut of_def = vec![];
+    for (fi, s) in sources.iter().enumerate() {
+        let mut here = HashMap::new();
+        let mut own = Vec::with_capacity(s.facts.defs.len());
+        // A function named as a type of its file, Kotlin's `fun Cell(…)`
+        // beside `class Cell`, is a node of its own: `Cell()`.
+        let types: HashSet<String> = s
+            .facts
+            .defs
+            .iter()
+            .filter(|d| d.kind.is_type())
+            .map(crate::extract::Def::qualified)
+            .collect();
+        for (di, d) in s.facts.defs.iter().enumerate() {
+            let mut key = d.qualified();
+            if d.kind == DefKind::Function && types.contains(&key) {
+                key.push_str("()");
+            }
+            let sig = (d.returns.clone(), d.extends.clone());
+            if let Some(&at) = here.get(&key) {
+                let first: &mut DefRef = &mut defs[at];
+                first.sigs.push(sig);
+                if first.block.is_none() {
+                    first.block.clone_from(&d.block);
+                }
+                own.push(at);
+                continue;
+            }
+            here.insert(key.clone(), defs.len());
+            own.push(defs.len());
+            by_name.entry(d.name.as_str()).or_default().push(defs.len());
+            defs.push(DefRef {
+                file: fi,
+                def: di,
+                id: format!("{}::{key}", s.path),
+                sigs: vec![sig],
+                block: d.block.clone(),
+            });
+        }
+        local.push(here);
+        of_def.push(own);
+    }
+    Tables {
+        defs,
+        by_name,
+        local,
+        of_def,
+    }
 }
 
 fn dir_of(path: &str) -> &str {
@@ -142,34 +208,12 @@ impl<'a> Resolver<'a> {
                 .or_default()
                 .push(i);
         }
-        let mut defs = vec![];
-        let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
-        let mut local = vec![];
-        for (fi, s) in sources.iter().enumerate() {
-            let mut here = HashMap::new();
-            for (di, d) in s.facts.defs.iter().enumerate() {
-                let qualified = d.qualified();
-                let sig = (d.returns.clone(), d.extends.clone());
-                if let Some(&at) = here.get(&qualified) {
-                    let first: &mut DefRef = &mut defs[at];
-                    first.sigs.push(sig);
-                    if first.block.is_none() {
-                        first.block.clone_from(&d.block);
-                    }
-                    continue;
-                }
-                here.insert(qualified.clone(), defs.len());
-                by_name.entry(d.name.as_str()).or_default().push(defs.len());
-                defs.push(DefRef {
-                    file: fi,
-                    def: di,
-                    id: format!("{}::{qualified}", s.path),
-                    sigs: vec![sig],
-                    block: d.block.clone(),
-                });
-            }
-            local.push(here);
-        }
+        let Tables {
+            defs,
+            by_name,
+            local,
+            of_def,
+        } = index_defs(sources);
         let mut rust_crates = BTreeMap::new();
         let mut rust_deps: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut go_modules = vec![];
@@ -218,6 +262,7 @@ impl<'a> Resolver<'a> {
             defs,
             by_name,
             local,
+            of_def,
             rust_crates,
             rust_reach,
             rust_parent: HashMap::new(),
@@ -350,10 +395,10 @@ impl<'a> Resolver<'a> {
                     Target::Nowhere => continue,
                 };
                 // A run from inside a definition starts at it.
-                let source = b
-                    .from
-                    .and_then(|d| self.local[fi].get(&s.facts.defs[d].qualified()))
-                    .map_or_else(|| s.path.clone(), |&at| self.defs[at].id.clone());
+                let source = b.from.map_or_else(
+                    || s.path.clone(),
+                    |d| self.defs[self.of_def[fi][d]].id.clone(),
+                );
                 if target == s.path || !seen.insert((source.clone(), target.clone())) {
                     continue;
                 }
@@ -484,10 +529,10 @@ impl<'a> Resolver<'a> {
     /// The node a call or a read comes from: the definition it sits in, or
     /// the file.
     fn source_of(&self, fi: usize, call: &Call) -> String {
-        let s = &self.sources[fi];
-        call.from
-            .and_then(|d| self.local[fi].get(&s.facts.defs[d].qualified()))
-            .map_or_else(|| s.path.clone(), |&at| self.defs[at].id.clone())
+        call.from.map_or_else(
+            || self.sources[fi].path.clone(),
+            |d| self.defs[self.of_def[fi][d]].id.clone(),
+        )
     }
 
     /// The type that `self` or `Self` names where `call` sits.
@@ -754,6 +799,7 @@ impl<'a> Resolver<'a> {
             .copied()
             .filter(|&c| (self.def(c).kind == DefKind::Method) == member)
             .collect();
+        let fits = self.class_or_factory(fi, call, fits);
         if !member {
             for b in bindings
                 .iter()
@@ -781,7 +827,7 @@ impl<'a> Resolver<'a> {
                         })
                         .collect()
                 };
-                return one(&found).map(|c| (c, Via::Import));
+                return one(&self.class_or_factory(fi, call, found)).map(|c| (c, Via::Import));
             }
             if call.owner.is_none()
                 && let Through::Module(found) = self.bare(fi, &fits, imported)
@@ -790,6 +836,25 @@ impl<'a> Resolver<'a> {
             }
         }
         placed(self.tiers(fi, &fits, imported))
+    }
+
+    /// Kotlin's `Cell(…)` where both `class Cell` and a factory `fun Cell(…)`
+    /// fit: inside the class it is the constructor, elsewhere the factory.
+    /// A factory beside its class is there because the constructor is
+    /// private or does less, so code outside the class calls the factory.
+    fn class_or_factory(&self, fi: usize, call: &Call, found: Vec<usize>) -> Vec<usize> {
+        let is_type = |c: &usize| self.def(*c).kind.is_type();
+        if self.sources[fi].lang != Some(Lang::Kotlin)
+            || !found.iter().any(is_type)
+            || !found.iter().any(|&c| self.def(c).kind == DefKind::Function)
+        {
+            return found;
+        }
+        let inside = call.from.is_some_and(|d| {
+            let from = &self.sources[fi].facts.defs[d];
+            (from.kind.is_type() && from.name == call.name) || from.owners.contains(&call.name)
+        });
+        found.into_iter().filter(|c| is_type(c) == inside).collect()
     }
 
     /// A bare name is the file's own, an import's or, in Go, its package's:
