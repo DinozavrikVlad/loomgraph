@@ -71,7 +71,7 @@ is named by its file and the anchor GitHub gives it:
 and Astro write them, gets one from the `title` in its front matter, anchor
 `_top`. Text in backticks that names a file in the
 tree (`src/store.rs`, `store.rs:12`) or exactly one definition
-(`Store::save`, `usn.Rate`, `open_store`, `run()`) gives a `mentions` edge
+(`Store::save`, `tax.Rate`, `open_store`, `run()`) gives a `mentions` edge
 from its heading; a plain word such as `build` or `Windows` gives none.
 
 `query` scores nodes by the words of the question found in their names and,
@@ -79,12 +79,12 @@ for less, in the comment just above a definition, then walks two steps from
 the best ones. A model's `about` link is walked only
 from a section the question matches to its code, so the many sections about
 a file don't crowd out the code around it. Name things as the code spells
-them: `SellerClient`, `company_requisites`. The answer is cut to about 2000 tokens
+them: `OrderClient`, `shipping_address`. The answer is cut to about 2000 tokens
 (`--budget`); `--json` gives all of it.
 
 `explain` and `path` take a node by its id, by its name as in the code
 (`Store::save`, `save`), qualified by its file or folder as code names it
-from elsewhere (`flags::parse`, `usn.Rate`), or by a file's path. A name
+from elsewhere (`flags::parse`, `tax.Rate`), or by a file's path. A name
 that fits several nodes lists them and exits with status 3; a name that
 fits none lists close ones and exits with status 4. `explain` groups the
 edges by kind (called by, calls, contained in and so on), and when a group

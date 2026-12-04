@@ -23,7 +23,7 @@ pub enum Found {
 /// (`src/store.rs::Store::save`), its label (`Store::save`, `main.rs`), the
 /// end of its id after a `/` or `::` (`store.rs::Store::save`, `save`), and a
 /// name qualified as code spells it (`Store.save`, `store::save`,
-/// `usn.Rate`). The first of these that fits
+/// `tax.Rate`). The first of these that fits
 /// any node decides; when it fits several, the name is ambiguous. Case
 /// counts, unless nothing fits with it.
 #[must_use]
@@ -85,7 +85,7 @@ pub(crate) fn ends_with(id: &str, name: &str, fold: bool) -> bool {
 /// A name qualified the way code names it from elsewhere: by its owner with
 /// a dot (`Store.save`), or by its file or a folder above the file, as in
 /// Rust's `flags::parse`, a crate's `shop_tax::rate` (the folder
-/// `shop-tax`) and Go's `usn.Rate`.
+/// `shop-tax`) and Go's `tax.Rate`.
 pub(crate) fn qualified(node: &Node, name: &str, fold: bool) -> bool {
     let Some((qualifier, last)) = name.rsplit_once("::").or_else(|| name.rsplit_once('.')) else {
         return false;

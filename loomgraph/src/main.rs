@@ -53,7 +53,7 @@ enum Command {
     /// Show a node, where it is defined and every edge it has
     Explain {
         /// The node: its id, its name as in the code (`Store::save`,
-        /// `save`, `usn.Rate`) or a file's path
+        /// `save`, `tax.Rate`) or a file's path
         name: String,
         /// The graph to read [default: the graph of the project here, built
         /// first when it is missing or older than the files]

@@ -46,8 +46,8 @@ pub fn is_stopword(word: &str) -> bool {
     STOPWORDS.contains(&word) || STOPWORDS_RU.lines().any(|w| w == word)
 }
 
-/// The lower-case words of an identifier or a path: `SellerClient`,
-/// `seller_client` and `seller-client.ts` all give `seller`, `client`.
+/// The lower-case words of an identifier or a path: `OrderClient`,
+/// `order_client` and `order-client.ts` all give `order`, `client`.
 #[must_use]
 pub fn words(text: &str) -> Vec<String> {
     let mut out = vec![];
@@ -80,8 +80,8 @@ pub fn words(text: &str) -> Vec<String> {
     out
 }
 
-/// An identifier with case and separators dropped: `Seller_Client` →
-/// `sellerclient`.
+/// An identifier with case and separators dropped: `Order_Client` →
+/// `orderclient`.
 fn squash(text: &str) -> String {
     text.chars()
         .filter(|c| c.is_alphanumeric())
@@ -265,7 +265,7 @@ fn score(graph: &Graph, question: &str) -> Scored {
             continue;
         }
         if squashed.contains(&f.name_squashed) {
-            // The question spells the name out: `SellerClient`.
+            // The question spells the name out: `OrderClient`.
             score += 10.0;
         }
         #[expect(clippy::cast_precision_loss, reason = "a handful of terms")]
@@ -697,8 +697,8 @@ mod tests {
 
     #[test]
     fn identifiers_split_into_words() {
-        assert_eq!(words("SellerClient"), ["seller", "client"]);
-        assert_eq!(words("company_requisites"), ["company", "requisites"]);
+        assert_eq!(words("OrderClient"), ["order", "client"]);
+        assert_eq!(words("shipping_address"), ["shipping", "address"]);
         assert_eq!(words("HTTPServer2"), ["http", "server", "2"]);
         assert_eq!(
             words("crates/shop24-web/src/order.rs"),

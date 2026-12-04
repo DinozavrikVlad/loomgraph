@@ -20,7 +20,7 @@ is missing or older than the files, so there is nothing to set up.
 | `loomgraph explain <name>` | One node: where it is defined, what it calls, what calls it, what imports or links to it. |
 | `loomgraph path <a> <b>` | The shortest chain of calls, imports and links from one node to another. |
 
-- Spell names as the code does: `Store::save`, `save`, `usn.Rate`, or a
+- Spell names as the code does: `Store::save`, `save`, `tax.Rate`, or a
   file's path such as `src/store.rs`.
 - A name that fits several nodes exits with status 3 and lists them; ask
   again with one of their ids. A name that fits none exits with 4 and lists

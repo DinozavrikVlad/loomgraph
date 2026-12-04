@@ -346,7 +346,7 @@ fn tools() -> Value {
             "title": "Explain a node",
             "description": "Everything about one function, type, file or heading: where it is \
     defined, what it calls, what calls it, what it imports and what links to it. Name it as the code \
-    does (`Store::save`, `save`, `usn.Rate`) or give a file's path. When the name fits several nodes, \
+    does (`Store::save`, `save`, `tax.Rate`) or give a file's path. When the name fits several nodes, \
     the answer lists them; ask again with one of their ids.",
             "inputSchema": {
                 "type": "object",
