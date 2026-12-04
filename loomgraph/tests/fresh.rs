@@ -363,3 +363,42 @@ fn files_a_build_left_unread_are_told_and_shown_by_status() {
     let again = run(&["query", "one"]);
     assert!(again.stderr.is_empty(), "built again: {again:?}");
 }
+
+#[cfg(unix)]
+#[test]
+fn files_of_the_output_folder_that_are_links_are_not_read() {
+    use std::os::unix::fs::symlink;
+
+    let repo = Scratch::new();
+    repo.save("src/lib.rs", "fn one() {}\n", 1);
+    repo.save("src/a.rs", "fn two() {}\n", 1);
+    let elsewhere = Scratch::new();
+    let out = repo.0.join("loomgraph-out");
+    // Moves `name` out of the output folder and leaves a link to it.
+    let move_out = |name: &str| {
+        fs::rename(out.join(name), elsewhere.0.join(name)).unwrap();
+        symlink(elsewhere.0.join(name), out.join(name)).unwrap();
+    };
+    let regular = |name: &str| fs::symlink_metadata(out.join(name)).unwrap().is_file();
+    rebuild(&repo.0).unwrap();
+
+    move_out("stamp");
+    assert!(
+        ensure(&repo.0).unwrap().1.is_some(),
+        "a linked stamp vouched for the graph"
+    );
+    assert!(regular("stamp"));
+
+    move_out("graph.json");
+    assert!(
+        ensure(&repo.0).unwrap().1.is_some(),
+        "a linked graph was taken"
+    );
+    assert!(regular("graph.json"));
+
+    move_out("parsed.jsonl");
+    repo.save("src/lib.rs", "fn three() {}\n", 2);
+    let built = ensure(&repo.0).unwrap().1.expect("a file changed");
+    assert_eq!(built.summary.kept, 0, "parses were taken through a link");
+    assert!(regular("parsed.jsonl"));
+}
