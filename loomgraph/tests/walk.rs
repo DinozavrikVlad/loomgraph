@@ -44,3 +44,24 @@ fn a_folder_that_cant_be_opened_is_left_out_and_named() {
     assert_eq!(labels(&built.graph), ["one"]);
     assert!(second.unwrap().1.is_none(), "nothing changed");
 }
+
+// Linux only: macOS and Windows keep no name that is not UTF-8.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_whose_name_is_not_utf8_is_left_out_and_named() {
+    use std::ffi::OsStr;
+    use std::fs;
+    use std::os::unix::ffi::OsStrExt;
+
+    use loomgraph::build::build;
+
+    let repo = Scratch::new();
+    // The name a lossy reading of the other one gives.
+    repo.save("bad\u{FFFD}.rs", "fn other() {}\n", 1);
+    fs::write(repo.0.join(OsStr::from_bytes(b"bad\xff.rs")), "fn bad() {}\n").unwrap();
+
+    let (graph, summary) = build(&repo.0).unwrap();
+    assert_eq!(summary.files, 1, "{summary:?}");
+    assert_eq!(summary.skipped, ["bad\u{FFFD}.rs"]);
+    assert_eq!(labels(&graph), ["other"]);
+}
