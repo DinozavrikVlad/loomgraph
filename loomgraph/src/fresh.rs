@@ -33,23 +33,46 @@ pub struct Built {
 
 /// The project `start` belongs to: the nearest folder at or above it that
 /// holds a graph or a `.git`. Outside both, which folder to read is the
-/// caller's choice: `loomgraph build <folder>`.
+/// caller's choice: `loomgraph build <folder>`. Nor is the home folder, or
+/// one above it, ever a project on its own: under git, as a repository of
+/// settings makes it, it would take in every folder outside a repository,
+/// and the first question there would read the whole home.
 ///
 /// # Errors
-/// No such folder.
+/// No such folder, or it is the home folder or holds it.
 pub fn project(start: &Path) -> Result<PathBuf, String> {
     let start = std::path::absolute(start).map_err(|e| e.to_string())?;
-    start
+    let home = home();
+    let found = start
         .ancestors()
         .find(|dir| dir.join(OUT_DIR).join(GRAPH).is_file() || dir.join(".git").exists())
-        .map(Path::to_path_buf)
         .ok_or_else(|| {
             format!(
                 "{} is not in a git repository and has no {OUT_DIR}/{GRAPH} above it: \
                  run `loomgraph build <folder>`",
                 start.display()
             )
-        })
+        })?;
+    if let Some(home) = home
+        && std::fs::canonicalize(found).is_ok_and(|dir| home.starts_with(dir))
+    {
+        return Err(format!(
+            "{} is the home folder or holds it, and loomgraph doesn't build its graph on its \
+             own: run `loomgraph build <folder>` for the folder you mean, and pass its graph \
+             with `--graph`",
+            found.display()
+        ));
+    }
+    Ok(found.to_path_buf())
+}
+
+/// The user's home folder, as the system names it, resolved.
+fn home() -> Option<PathBuf> {
+    ["HOME", "USERPROFILE"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .find(|v| !v.is_empty())
+        .and_then(|v| std::fs::canonicalize(v).ok())
 }
 
 /// A fingerprint of the tree as `build` reads it: every file's path, size

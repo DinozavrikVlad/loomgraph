@@ -96,7 +96,9 @@ bytes in `graph.json`.
 `query`, `explain`, `path` and `view` don't need `build` first. They use the
 graph of the nearest folder, the current one or one above it, that has a
 graph or a `.git`, and build it when it is missing, when a file was added,
-removed or saved since, or when loomgraph itself changed. On 1,500 files the
+removed or saved since, or when loomgraph itself changed. The home folder,
+or one above it, is never that folder, even under git: its graph would take
+in everything outside a repository. On 1,500 files the
 check takes about 0.1 s and a build about a second. `loomgraph-out/` carries
 its own `.gitignore`, so git leaves it alone. `--graph <file>` reads a graph
 as it is.
