@@ -112,8 +112,10 @@ bytes in `graph.json`.
 
 `query`, `explain`, `path` and `view` don't need `build` first. They use the
 graph of the nearest folder, the current one or one above it, that has a
-graph or a `.git`, and build it when it is missing, when a file was added,
-removed or saved since, or when loomgraph itself changed. The home folder,
+graph or a `.git`, and build it when it is missing, when a file was added
+or removed since, when a file it reads was saved since, or when loomgraph
+itself changed. A file it doesn't read, such as a log, counts only by its
+path: one that grows doesn't make the next question build again. The home folder,
 or one above it, is never that folder, even under git: its graph would take
 in everything outside a repository. A build parses again only the files
 whose text changed, keeping the rest from the last build in
