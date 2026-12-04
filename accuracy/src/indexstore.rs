@@ -667,7 +667,13 @@ fn score(files: &[File], root: &Path, texts: &HashMap<String, String>, graph: &G
         .collect();
     let covered: HashSet<String> = rels.into_iter().flatten().collect();
     score.add_ours(graph_pairs(
-        &covered, graph, &callees, &holders, &lifted, &ambiguous,
+        &covered,
+        graph,
+        &callees,
+        &holders,
+        &lifted,
+        &ambiguous,
+        crate::What::Calls,
     ));
     score
 }

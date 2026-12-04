@@ -18,6 +18,8 @@ use scip::types::{Document, Index, MultiLineRange, Occurrence, PositionEncoding,
 
 /// `SymbolRole.Definition` in the SCIP schema.
 const DEFINITION: i32 = 1;
+/// `SymbolRole.WriteAccess`.
+const WRITE: i32 = 4;
 
 pub type Pair = (String, String);
 
@@ -456,8 +458,17 @@ fn texts(index: &Index, source: &Path) -> Vec<Option<String>> {
 /// scip-typescript names `f` of `const { f } = require('./x')` by the
 /// property of `module.exports = { f }` in `x`, not by the function: each
 /// such property, with the function it holds when its value is that
-/// function's name alone, `{ f }` or `{ g: f }`.
-fn exported<'i>(index: &'i Index, texts: &[Option<String>]) -> HashMap<&'i str, &'i str> {
+/// function's name alone, `{ f }` or `{ g: f }`. For reads, the same with a
+/// constant in place of the function.
+fn exported<'i>(
+    index: &'i Index,
+    texts: &[Option<String>],
+    what: What,
+) -> HashMap<&'i str, &'i str> {
+    let held = |symbol: &str| match what {
+        What::Calls => is_function(symbol),
+        What::Reads => is_term(symbol) && !is_function(symbol),
+    };
     let mut found = HashMap::new();
     for (doc, text) in index.documents.iter().zip(texts) {
         let Some(text) = text else { continue };
@@ -485,7 +496,7 @@ fn exported<'i>(index: &'i Index, texts: &[Option<String>]) -> HashMap<&'i str, 
             let Some((value, ((value_row, start), (_, end)))) = doc.occurrences[i + 1..]
                 .iter()
                 .take(2)
-                .filter(|o| o.symbol_roles & DEFINITION == 0 && is_function(&o.symbol))
+                .filter(|o| o.symbol_roles & DEFINITION == 0 && held(&o.symbol))
                 .find_map(|o| Some((o, place(o)?)))
             else {
                 continue;
@@ -511,14 +522,105 @@ fn exported<'i>(index: &'i Index, texts: &[Option<String>]) -> HashMap<&'i str, 
     found
 }
 
-/// Compares the graph with the index. `prefix` is the folder of the index's
-/// root inside the graph's root, empty when both are the same folder;
+/// What a pair stands for: a function calling a function, or a definition
+/// reading a constant the graph has a node for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum What {
+    Calls,
+    Reads,
+}
+
+impl What {
+    fn relation(self) -> &'static str {
+        match self {
+            Self::Calls => "calls",
+            Self::Reads => "references",
+        }
+    }
+}
+
+/// Compares the graph's calls with the index. `prefix` is the folder of the
+/// index's root inside the graph's root, empty when both are the same folder;
 /// `source` is the index's root on disk, read to tell a call from another
 /// reference when the index does not carry the text.
 #[must_use]
 pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Score {
+    measure(index, graph, prefix, source, What::Calls)
+}
+
+/// Compares the graph's reads of constants with the index: each reference
+/// to a constant the graph has a node for, other than a write, from inside a
+/// definition.
+#[must_use]
+pub fn compare_reads(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Score {
+    measure(index, graph, prefix, source, What::Reads)
+}
+
+/// The constants of the index the graph has a node for, by symbol, and the
+/// nodes of those defined in more than one place under one symbol.
+fn constants<'i>(
+    index: &'i Index,
+    nodes: &Nodes,
+    graph: &Graph,
+    prefix: &str,
+) -> (HashMap<&'i str, (String, i32)>, HashSet<String>) {
+    let constant: HashSet<&str> = graph
+        .nodes
+        .iter()
+        .filter(|n| n.kind == "constant")
+        .map(|n| n.id.as_str())
+        .collect();
+    let mut found = HashMap::new();
+    let mut defined: HashMap<&str, Vec<String>> = HashMap::new();
+    for doc in &index.documents {
+        for occ in &doc.occurrences {
+            if occ.symbol_roles & DEFINITION != 0
+                && is_term(&occ.symbol)
+                && !is_function(&occ.symbol)
+                && let Some(((line, _), _)) = place(occ)
+            {
+                let file = format!("{prefix}{}", doc.relative_path);
+                if let Some(id) = nodes.at(&file, line)
+                    && constant.contains(id.as_str())
+                {
+                    found.insert(occ.symbol.as_str(), (file, line));
+                    defined.entry(&occ.symbol).or_default().push(id);
+                }
+            }
+        }
+    }
+    let ambiguous = defined
+        .into_values()
+        .filter(|ids| ids.len() > 1)
+        .flatten()
+        .collect();
+    (found, ambiguous)
+}
+
+/// Why a reference does not count as a pair of `what`, if it does not: a
+/// write is no read, and only a call is a call. A file the index does not
+/// carry and that is not on disk counts its references unchecked.
+fn left_out(
+    what: What,
+    occ: &Occurrence,
+    read: bool,
+    end: Option<(&str, usize)>,
+    encoding: PositionEncoding,
+) -> Option<&'static str> {
+    match what {
+        What::Reads => (occ.symbol_roles & WRITE != 0).then_some("write"),
+        What::Calls if !read => Some("unread file"),
+        What::Calls => (!end.is_some_and(|(line, column)| is_call(line, column, encoding)))
+            .then_some("not a call"),
+    }
+}
+
+fn measure(index: &Index, graph: &Graph, prefix: &str, source: &Path, what: What) -> Score {
     let nodes = Nodes::new(graph);
-    let (function, ambiguous) = functions(index, &nodes, prefix);
+    let (function, ambiguous) = match what {
+        What::Calls => functions(index, &nodes, prefix),
+        What::Reads => constants(index, &nodes, graph, prefix),
+    };
     let types = types(index, prefix);
     // Nodes that hold some calls without a definition of their own there,
     // and the lines of those calls: the graph's calls from such a node count
@@ -532,7 +634,7 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Sco
     };
     let mut owner: HashMap<&str, (String, i32)> = HashMap::new();
     let texts = texts(index, source);
-    let exported = exported(index, &texts);
+    let exported = exported(index, &texts, what);
     for (at, doc) in index.documents.iter().enumerate() {
         let file = format!("{prefix}{}", doc.relative_path);
         let text = &texts[at];
@@ -557,16 +659,15 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Sco
             let (Some(callee), Some((start, (end_line, end)))) = (callee, place(occ)) else {
                 continue;
             };
-            if text.is_none() {
-                *score.unmapped.entry("unread file").or_default() += 1;
-            } else if !usize::try_from(end_line)
+            let end_of = usize::try_from(end_line)
                 .ok()
-                .and_then(|row| lines.get(row))
-                .zip(usize::try_from(end).ok())
-                .is_some_and(|(line, column)| is_call(line, column, encoding))
-            {
-                *score.unmapped.entry("not a call").or_default() += 1;
-                continue;
+                .and_then(|row| lines.get(row).copied())
+                .zip(usize::try_from(end).ok());
+            if let Some(left) = left_out(what, occ, text.is_some(), end_of, encoding) {
+                *score.unmapped.entry(left).or_default() += 1;
+                if left != "unread file" {
+                    continue;
+                }
             }
             // The innermost body around the reference starts last.
             let Some((_, holder)) = bodies
@@ -616,7 +717,7 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Sco
     let holders = landed(owner.values(), &nodes);
     let files = covered(index, prefix);
     score.add_ours(graph_pairs(
-        &files, graph, &callees, &holders, &lifted, &ambiguous,
+        &files, graph, &callees, &holders, &lifted, &ambiguous, what,
     ));
     score
 }
@@ -659,6 +760,7 @@ fn graph_pairs(
     holders: &HashSet<String>,
     lifted: &Lifted,
     ambiguous: &HashSet<String>,
+    what: What,
 ) -> Vec<(Pair, Option<Via>)> {
     let parent: HashMap<&str, &str> = graph
         .edges
@@ -685,7 +787,7 @@ fn graph_pairs(
         .edges
         .iter()
         .filter(|edge| {
-            edge.relation == "calls"
+            edge.relation == what.relation()
                 && file_of
                     .get(edge.source.as_str())
                     .is_some_and(|f| files.contains(*f))
@@ -694,8 +796,10 @@ fn graph_pairs(
         .filter_map(|edge| {
             let target = if callees.contains(&edge.target) {
                 edge.target.clone()
-            } else {
+            } else if what == What::Calls {
                 constructor_of(&edge.target, callees)?
+            } else {
+                return None;
             };
             let source = lift(&edge.source);
             // A call from no function the index knows, such as one at the
@@ -809,6 +913,91 @@ mod tests {
         assert!((score.precision() - 0.5).abs() < 1e-9);
         assert!((score.recall() - 0.5).abs() < 1e-9);
         assert_eq!(score.unmapped.get("not a call"), Some(&1));
+    }
+}
+
+#[cfg(test)]
+mod reads {
+    use loomgraph::graph::{Edge, Graph, Node};
+    use scip::types::{Document, Index, Occurrence};
+
+    use super::compare_reads;
+
+    fn node(id: &str, kind: &str, line: u32) -> Node {
+        Node {
+            id: format!("a.py::{id}"),
+            label: id.to_owned(),
+            kind: kind.to_owned(),
+            file: "a.py".to_owned(),
+            line,
+            words: vec![],
+        }
+    }
+
+    fn references(from: &str) -> Edge {
+        Edge {
+            source: format!("a.py::{from}"),
+            target: "a.py::LIMIT".to_owned(),
+            relation: "references".to_owned(),
+            file: "a.py".to_owned(),
+            line: 0,
+            via: None,
+        }
+    }
+
+    /// `f` reads `LIMIT`; `g` writes it, which is no read, and the graph
+    /// that links `g` is wrong there.
+    #[test]
+    fn a_read_of_a_constant_is_a_pair_and_a_write_is_not() {
+        let limit = "scip-python python x 1 `a`/LIMIT.";
+        let f = "scip-python python x 1 `a`/f().";
+        let g = "scip-python python x 1 `a`/g().";
+        let occ = |symbol: &str, range: &[i32], enclosing: &[i32], roles: i32| Occurrence {
+            symbol: symbol.to_owned(),
+            range: range.to_vec(),
+            enclosing_range: enclosing.to_vec(),
+            symbol_roles: roles,
+            ..Occurrence::default()
+        };
+        let index = Index {
+            documents: vec![Document {
+                relative_path: "a.py".to_owned(),
+                text: [
+                    "LIMIT = 3",
+                    "def f():",
+                    "    return LIMIT",
+                    "def g():",
+                    "    global LIMIT; LIMIT = 4",
+                ]
+                .join("\n"),
+                occurrences: vec![
+                    occ(limit, &[0, 0, 5], &[], 1),
+                    occ(f, &[1, 4, 5], &[1, 0, 2, 16], 1),
+                    occ(limit, &[2, 11, 16], &[], 0),
+                    occ(g, &[3, 4, 5], &[3, 0, 4, 27], 1),
+                    occ(limit, &[4, 18, 23], &[], 4),
+                ],
+                ..Document::default()
+            }],
+            ..Index::default()
+        };
+        let graph = Graph {
+            format: 1,
+            nodes: vec![
+                node("LIMIT", "constant", 1),
+                node("f", "function", 2),
+                node("g", "function", 4),
+            ],
+            edges: vec![references("f"), references("g")],
+        };
+        let score = compare_reads(&index, &graph, "", std::path::Path::new("."));
+        assert_eq!(
+            score.truth.iter().cloned().collect::<Vec<_>>(),
+            [("a.py::f".to_owned(), "a.py::LIMIT".to_owned())]
+        );
+        assert!((score.precision() - 0.5).abs() < 1e-9);
+        assert!((score.recall() - 1.0).abs() < 1e-9);
+        assert_eq!(score.unmapped.get("write"), Some(&1));
     }
 }
 

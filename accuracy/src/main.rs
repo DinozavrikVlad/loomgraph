@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use accuracy::{Pair, Score, compare, read_index};
+use accuracy::{Pair, Score, compare, compare_reads, read_index};
 use loomgraph::graph::Graph;
 use serde::Deserialize;
 
@@ -42,6 +42,10 @@ struct Project {
     /// The floors `run --check` holds, as fractions.
     precision: f64,
     recall: f64,
+    /// The floors of reads of constants, for a project measured by a SCIP
+    /// index.
+    reads_precision: Option<f64>,
+    reads_recall: Option<f64>,
 }
 
 fn main() -> ExitCode {
@@ -105,6 +109,12 @@ fn compare_one(args: &[String]) -> Result<ExitCode, String> {
     let graph = graph_of(Path::new(graph))?;
     let score = compare(&index, &graph, &prefix, &source);
     report(&score, &graph, sample);
+    println!("-- reads of constants");
+    report(
+        &compare_reads(&index, &graph, &prefix, &source),
+        &graph,
+        sample,
+    );
     Ok(ExitCode::SUCCESS)
 }
 
@@ -373,24 +383,50 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         let (dir, out) = prepare(project, &work, reindex)?;
         let graph = graph_of(&dir)?;
-        let score = if out.is_dir() {
+        let (score, reads) = if out.is_dir() {
             // The compiler names files by their real path.
             let root =
                 std::fs::canonicalize(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-            accuracy::indexstore::compare(&accuracy::indexstore::read(&out, &root)?, &root, &graph)
+            let score = accuracy::indexstore::compare(
+                &accuracy::indexstore::read(&out, &root)?,
+                &root,
+                &graph,
+            );
+            (score, None)
         } else {
             let bytes = std::fs::read(&out).map_err(|e| format!("{}: {e}", out.display()))?;
-            compare(&read_index(&bytes)?, &graph, "", &dir)
+            let index = read_index(&bytes)?;
+            (
+                compare(&index, &graph, "", &dir),
+                Some(compare_reads(&index, &graph, "", &dir)),
+            )
         };
         println!("== {} ({})", project.name, project.language);
         report(&score, &graph, sample);
+        let mut floors = vec![
+            ("precision", score.precision(), Some(project.precision)),
+            ("recall", score.recall(), Some(project.recall)),
+        ];
+        if let Some(reads) = &reads {
+            println!("-- reads of constants");
+            report(reads, &graph, sample);
+            floors.push((
+                "reads precision",
+                reads.precision(),
+                project.reads_precision,
+            ));
+            floors.push(("reads recall", reads.recall(), project.reads_recall));
+        } else if project.reads_precision.is_some() || project.reads_recall.is_some() {
+            return Err(format!(
+                "{}: reads are measured by a SCIP index only",
+                project.name
+            ));
+        }
         measured += 1;
         // Floors are kept to a tenth of a percent, as the report shows them.
         let tenth = |x: f64| (x * 1000.0).round();
-        for (what, got, floor) in [
-            ("precision", score.precision(), project.precision),
-            ("recall", score.recall(), project.recall),
-        ] {
+        for (what, got, floor) in floors {
+            let Some(floor) = floor else { continue };
             if tenth(got) < tenth(floor) {
                 below.push(format!(
                     "{}: {what} {} is below the floor {}",

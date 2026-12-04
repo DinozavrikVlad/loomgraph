@@ -1,6 +1,8 @@
 # The projects `cargo run -p accuracy -- run` measures. `precision` and
-# `recall` are the floors `run --check` holds: raise them when the graph
-# gets better, and say why in the commit that lowers one.
+# `recall` are the floors `run --check` holds for calls, `reads_precision`
+# and `reads_recall` for reads of constants, where a SCIP index gives them:
+# raise them when the graph gets better, and say why in the commit that
+# lowers one.
 #
 # A project without `repo` is this repository as it is checked out. Its
 # code changes under the floors, so they sit half a point below its numbers.
@@ -11,6 +13,8 @@ language = "Rust"
 index = "rust-analyzer scip . --output {out}"
 precision = 0.993
 recall = 0.941
+reads_precision = 0.995
+reads_recall = 0.906
 
 [[project]]
 name = "ripgrep"
@@ -20,6 +24,8 @@ commit = "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f"
 index = "rust-analyzer scip . --output {out}"
 precision = 0.998
 recall = 0.849
+reads_precision = 0.990
+reads_recall = 0.589
 
 [[project]]
 name = "ky"
@@ -43,6 +49,8 @@ setup = '''printf '{"extraPaths": ["src"]}' > pyrightconfig.json'''
 index = "npx --yes @sourcegraph/scip-python@0.6.8 index . --project-name click --output {out}"
 precision = 0.981
 recall = 0.94
+reads_precision = 0.940
+reads_recall = 1.0
 
 [[project]]
 name = "cobra"
@@ -65,6 +73,8 @@ setup = """npm install --ignore-scripts --no-audit --no-fund --no-package-lock &
 index = "npx --yes @sourcegraph/scip-typescript@0.6.2 index --output {out}"
 precision = 0.959
 recall = 0.943
+reads_precision = 1.0
+reads_recall = 1.0
 
 [[project]]
 name = "postgresql-dart"

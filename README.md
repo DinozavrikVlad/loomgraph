@@ -247,6 +247,20 @@ name: `xs.append(y)` is not `append(optional:)`. CI keeps every
 project at or above the floors in `accuracy/projects.toml`; `cargo run --release -p accuracy --
 run` measures them and gives the precision of each `via`.
 
+Reads of constants are checked the same way where a SCIP index gives them: a
+pair is a definition reading a constant the graph has a node for, and a
+write is not a read.
+
+| Project | Language | Precision | Recall |
+| --- | --- | --- | --- |
+| loomgraph | Rust | 100.0% | 91.1% |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 99.0% | 58.9% |
+| [click](https://github.com/pallets/click) | Python | 94.0% | 100.0% |
+| [ws](https://github.com/websockets/ws) | JavaScript | 100.0% | 100.0% |
+
+cobra reads its Go constants by a bare name, which the graph does not look
+up, since a local can carry the same name.
+
 ## Credits
 
 loomgraph follows the design of Graphify by Safi Shamsi and the Graphify

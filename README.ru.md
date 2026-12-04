@@ -246,6 +246,20 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy и скрипты
 в Swift: `xs.append(y)` не вызывает `append(optional:)`. CI держит каждый
 проект не ниже порогов в `accuracy/projects.toml`; меряет их и даёт точность каждого `via` `cargo run --release -p accuracy -- run`.
 
+Чтение констант сверяется так же, где его даёт индекс SCIP: пара это
+определение, которое читает константу, у которой в графе есть узел, а запись
+чтением не считается.
+
+| Проект | Язык | Точность | Полнота |
+| --- | --- | --- | --- |
+| loomgraph | Rust | 100,0% | 91,1% |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 99,0% | 58,9% |
+| [click](https://github.com/pallets/click) | Python | 94,0% | 100,0% |
+| [ws](https://github.com/websockets/ws) | JavaScript | 100,0% | 100,0% |
+
+cobra читает свои константы Go голым именем, а его граф не ищет: такое же
+имя может носить локальная переменная.
+
 ## Благодарности
 
 loomgraph повторяет устройство Graphify, авторы Safi Shamsi и участники
