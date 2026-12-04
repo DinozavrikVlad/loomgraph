@@ -1,5 +1,7 @@
 //! loomgraph: a graph of a codebase and its documents.
 
+#![forbid(unsafe_code)]
+
 pub mod about;
 pub mod answer;
 mod astro;
