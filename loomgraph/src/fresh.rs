@@ -96,6 +96,12 @@ pub fn stamp(root: &Path) -> Result<String, String> {
         hash.write(&len.to_le_bytes());
         hash.write(&time.to_le_bytes());
     }
+    // The model's answers are part of the graph, though they live in the
+    // output folder that the walk above skips.
+    let (len, time) = std::fs::metadata(root.join(OUT_DIR).join(crate::about::STORE))
+        .map_or((0, 0), |m| (m.len(), changed(&m)));
+    hash.write(&len.to_le_bytes());
+    hash.write(&time.to_le_bytes());
     Ok(format!("{:016x}\n", hash.0))
 }
 
@@ -134,6 +140,13 @@ impl Fnv {
             self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
         }
     }
+}
+
+/// The FNV-1a hash of `text`: the same on any machine and in any version.
+pub(crate) fn hash(text: &str) -> u64 {
+    let mut hash = Fnv::default();
+    hash.write(text.as_bytes());
+    hash.0
 }
 
 /// The graph of `root`, built first when it is missing or stale. Returns
@@ -208,7 +221,7 @@ fn build_now(root: &Path) -> Result<Built, String> {
 
 /// The output folder of `root`, with a `.gitignore` that keeps it out of
 /// git, as a cache that can be built again.
-fn folder(root: &Path) -> Result<PathBuf, String> {
+pub(crate) fn folder(root: &Path) -> Result<PathBuf, String> {
     let out = root.join(OUT_DIR);
     std::fs::create_dir_all(&out).map_err(|e| format!("can't create {}: {e}", out.display()))?;
     let ignore = out.join(".gitignore");
@@ -232,7 +245,7 @@ fn write(root: &Path, graph: &Graph, stamp: &str) -> Result<PathBuf, String> {
 /// Writes next to `path` and renames over it, so a reader never sees half a
 /// file. The name is this write's own, of its process and its turn in it:
 /// two writes at once never share a file.
-fn replace(path: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn replace(path: &Path, text: &str) -> Result<(), String> {
     static TURN: AtomicUsize = AtomicUsize::new(0);
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let turn = TURN.fetch_add(1, Ordering::Relaxed);

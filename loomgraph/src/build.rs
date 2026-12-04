@@ -7,6 +7,7 @@ use std::path::Path;
 
 use rayon::prelude::*;
 
+use crate::about;
 use crate::doc;
 use crate::extract::{DefKind, FileFacts, extract};
 use crate::graph::{FORMAT, Graph};
@@ -18,7 +19,7 @@ pub const OUT_DIR: &str = "loomgraph-out";
 
 /// A bigger file is kept as a node but not parsed: past this size it is
 /// generated or vendored code, and parsing it costs more than it tells.
-const MAX_PARSE: u64 = 1024 * 1024;
+pub(crate) const MAX_PARSE: u64 = 1024 * 1024;
 
 #[derive(Debug, Default)]
 pub struct Summary {
@@ -72,9 +73,9 @@ pub fn files(root: &Path) -> Result<Vec<String>, String> {
 /// macros write where it invokes them as items. A macro is known by name
 /// across the tree; one whose definitions disagree on the argument that
 /// names the function is left alone.
-fn expand_fn_macros(root: &Path, read: &mut [(Source, Option<String>, bool)]) {
+fn expand_fn_macros(root: &Path, read: &mut [(Source, Option<String>, bool, Vec<about::Section>)]) {
     let mut by_name: BTreeMap<&str, Option<usize>> = BTreeMap::new();
-    for m in read.iter().flat_map(|(s, _, _)| &s.facts.fn_macros) {
+    for m in read.iter().flat_map(|(s, _, _, _)| &s.facts.fn_macros) {
         by_name
             .entry(&m.name)
             .and_modify(|arg| {
@@ -91,7 +92,7 @@ fn expand_fn_macros(root: &Path, read: &mut [(Source, Option<String>, bool)]) {
     if by_name.is_empty() {
         return;
     }
-    read.par_iter_mut().for_each(|(source, _, _)| {
+    read.par_iter_mut().for_each(|(source, _, _, _)| {
         let items: Vec<_> = source
             .facts
             .macro_items
@@ -127,7 +128,7 @@ fn expand_fn_macros(root: &Path, read: &mut [(Source, Option<String>, bool)]) {
 /// `root` can't be walked.
 pub fn build(root: &Path) -> Result<(Graph, Summary), String> {
     let paths = files(root)?;
-    let mut read: Vec<(Source, Option<String>, bool)> = paths
+    let mut read: Vec<(Source, Option<String>, bool, Vec<about::Section>)> = paths
         .par_iter()
         .map(|path| {
             let lang = Lang::of(path);
@@ -155,6 +156,10 @@ pub fn build(root: &Path) -> Result<(Graph, Summary), String> {
                 Some(text) if markdown => Some(doc::read(text)),
                 _ => None,
             };
+            let sections = match (&text, &doc) {
+                (Some(text), Some(doc)) => about::sections_of(path, text, doc),
+                _ => vec![],
+            };
             let skipped = (lang.is_some() || markdown) && text.is_none();
             let source = Source {
                 path: path.clone(),
@@ -162,7 +167,7 @@ pub fn build(root: &Path) -> Result<(Graph, Summary), String> {
                 facts,
                 doc,
             };
-            (source, text.filter(|_| manifest), skipped)
+            (source, text.filter(|_| manifest), skipped, sections)
         })
         .collect();
     expand_fn_macros(root, &mut read);
@@ -172,7 +177,9 @@ pub fn build(root: &Path) -> Result<(Graph, Summary), String> {
     };
     let mut manifests = BTreeMap::new();
     let mut sources = Vec::with_capacity(read.len());
-    for (source, manifest, skipped) in read {
+    let mut sections = vec![];
+    for (source, manifest, skipped, of_doc) in read {
+        sections.extend(of_doc);
         if skipped {
             summary.skipped.push(source.path.clone());
         } else if let Some(lang) = source.lang {
@@ -185,7 +192,8 @@ pub fn build(root: &Path) -> Result<(Graph, Summary), String> {
         }
         sources.push(source);
     }
-    let (nodes, edges) = resolve(&sources, &manifests);
+    let (nodes, mut edges) = resolve(&sources, &manifests);
+    edges.extend(about::edges(&sections, &about::Store::load(root), &nodes));
     let mut graph = Graph {
         format: FORMAT,
         nodes,

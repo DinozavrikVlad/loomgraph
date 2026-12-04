@@ -18,12 +18,14 @@ module is for. The same files always give the same graph.
   documents give nodes from their headings, links and the code names they
   mention. No model decides which nodes exist, so the graph changes only
   when the files do, and it shrinks only when a file is deleted.
-- **A model adds meaning on top.** An LLM may suggest links between nodes
-  that already exist. Each answer is checked (the schema, and that both ends
-  exist) and stored under the hash of the document it came from: an
-  unchanged document keeps its links, and a wrong answer is dropped and
-  asked again on the next run. `loomgraph status` will show how many
-  documents still have no such links.
+- **A model adds meaning on top.** `loomgraph link-docs` asks a model which
+  files and definitions each section of the documents is about and adds an
+  `about` edge for each. The model only picks among nodes that already
+  exist. Each answer is checked (every file is in the tree, a name fits
+  exactly one node) and stored under the hash of the section's own text: an
+  unchanged section keeps its links and is not asked again, and a wrong
+  answer is dropped and asked again on the next run. `loomgraph status`
+  shows how many sections still wait.
 
 ## Commands
 
@@ -35,7 +37,8 @@ module is for. The same files always give the same graph.
 | `loomgraph path <a> <b>` | The shortest chain of edges from one node to another | Works |
 | `loomgraph view` | The graph as a page to browse, in `loomgraph-out/graph.html` | Works |
 | `loomgraph mcp` | `query`, `explain` and `path` as MCP tools, for agents | Works |
-| `loomgraph status` | What the graph holds and what is still missing | Planned |
+| `loomgraph link-docs` | Asks a model what each section of the documents is about, and adds those links | Works |
+| `loomgraph status` | What the graph holds and how many sections wait for a model's links | Works |
 
 `build` reads the files git would track, so `.gitignore` applies. Every file
 is a node; code also gives its functions, methods, types and constants, and
@@ -113,6 +116,23 @@ Protocol server on stdin and stdout. A call reads the graph of the folder the
 agent runs in, or of the `project` it names, and builds it first as the
 commands do. The server speaks the 2026-07-28 protocol and the handshake of
 the versions before it.
+
+`link-docs` asks through Claude Code's own program, `claude`, signed in as
+you are: with your Claude subscription, or with your API key when
+`ANTHROPIC_API_KEY` is set. It needs no key of its own. Each call runs in an
+empty folder with no tools, settings, hooks or MCP servers, so none of your
+setup goes along, and nothing a document says can make the model act. Only
+sections with no answer are asked, up to 30 in a call, together with the
+list of the tree's files. `--model` picks the model (`haiku` by default),
+`--calls` caps the calls of one run, and `--dry-run` shows how much would be
+sent and asks nothing. On loomgraph's own documents, 61 sections took 3
+calls, about 48,000 tokens in and 12,000 out. A section's own document
+never counts as what it is about. The answers are kept in
+`loomgraph-out/about.json`, and `explain` shows their links as "About, by a
+model" and "Described by, says a model". `LOOMGRAPH_CLAUDE` names the
+program when it isn't `claude` on the path. `status` gives the graph's size
+and how many sections a model linked, found about nothing in the tree, or
+still has to answer.
 
 ## Agents
 

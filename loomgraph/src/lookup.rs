@@ -152,6 +152,8 @@ const GROUPS: &[(&str, bool, &str)] = &[
     ("links", false, "Linked from"),
     ("mentions", true, "Mentions"),
     ("mentions", false, "Mentioned in"),
+    ("about", true, "About, by a model"),
+    ("about", false, "Described by, says a model"),
     ("contains", true, "Contains"),
 ];
 

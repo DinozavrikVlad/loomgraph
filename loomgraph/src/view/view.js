@@ -943,6 +943,7 @@
     implements: ["Implements", "Implemented by"],
     links: ["Links to", "Linked from"],
     mentions: ["Mentions", "Mentioned in"],
+    about: ["About, by a model", "Described by, says a model"],
   };
 
   function place(i) {

@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use loomgraph::about;
 use loomgraph::answer;
 use loomgraph::fresh;
 use loomgraph::graph::Graph;
@@ -85,6 +86,23 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Ask a model which files and definitions each section of the
+    /// documents is about, and add those links to the graph. Only sections
+    /// with no answer yet are asked; Claude Code asks, signed in as you are
+    LinkDocs {
+        /// The model Claude Code asks
+        #[arg(long, default_value = "haiku")]
+        model: String,
+        /// Make at most this many calls in this run
+        #[arg(long)]
+        calls: Option<usize>,
+        /// Show how much would be asked, and ask nothing
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Show what the graph holds and how many sections wait for a model's
+    /// links
+    Status,
     /// Serve query, explain and path as MCP tools on stdin and stdout, for
     /// agents that take tools that way
     Mcp,
@@ -153,6 +171,12 @@ fn main() -> ExitCode {
             graph,
             json,
         } => run_path(&from, &to, graph, json),
+        Command::LinkDocs {
+            model,
+            calls,
+            dry_run,
+        } => run_link_docs(&model, calls, dry_run).map_err(Failure::from),
+        Command::Status => run_status().map_err(Failure::from),
         Command::Mcp => run_mcp().map_err(Failure::from),
         Command::Install => run_install(true),
         Command::Uninstall => run_install(false),
@@ -287,6 +311,104 @@ fn run_explain(
 fn run_path(from: &str, to: &str, graph: Option<PathBuf>, json: bool) -> Result<(), Failure> {
     let (graph, shown) = open(graph)?;
     print!("{}", answer::route(&graph, from, to, &shown, json)?);
+    Ok(())
+}
+
+/// The project here and its graph, built first when missing or stale.
+fn project_graph() -> Result<(PathBuf, PathBuf, Graph), String> {
+    let here = std::env::current_dir().map_err(|e| e.to_string())?;
+    let root = fresh::project(&here)?;
+    let (path, built) = fresh::ensure(&root)?;
+    let graph = match built {
+        Some(b) => b.graph,
+        None => Graph::load(&path)?,
+    };
+    Ok((root, path, graph))
+}
+
+fn run_link_docs(model: &str, calls: Option<usize>, dry_run: bool) -> Result<(), String> {
+    let (root, _, graph) = project_graph()?;
+    if dry_run {
+        let plan = about::plan(&root, &graph);
+        let files = about::files(&graph);
+        println!(
+            "{} sections wait for links: {} calls, {} characters to send with the list of {} \
+             files in each (a token is about 3 to 4 characters).",
+            plan.sections(),
+            plan.calls.len(),
+            plan.chars(&files),
+            files.len()
+        );
+        if !plan.too_long.is_empty() {
+            println!("{}", too_long(&plan.too_long));
+        }
+        return Ok(());
+    }
+    let report = about::link(
+        &root,
+        &graph,
+        calls,
+        &mut |prompt| about::ask_claude(prompt, model),
+        &mut |line| eprintln!("loomgraph: {line}"),
+    );
+    // Built either way: the answers kept before a failed call belong in it.
+    let built = fresh::rebuild(&root)?;
+    let report = report?;
+    println!(
+        "Asked {} calls: {} sections linked, {} about nothing, {} to ask again. Tokens: {} in, \
+         {} out. {} nodes, {} edges: {}",
+        report.calls,
+        report.linked,
+        report.nothing,
+        report.rejected + report.unanswered,
+        report.input_tokens,
+        report.output_tokens,
+        built.graph.nodes.len(),
+        built.graph.edges.len(),
+        built.path.display()
+    );
+    let left = about::plan(&root, &built.graph);
+    if left.sections() > 0 {
+        println!(
+            "{} sections still wait: run `loomgraph link-docs` again.",
+            left.sections()
+        );
+    }
+    if !left.too_long.is_empty() {
+        println!("{}", too_long(&left.too_long));
+    }
+    Ok(())
+}
+
+fn too_long(sections: &[about::Section]) -> String {
+    let ids: Vec<&str> = sections.iter().map(|s| s.id.as_str()).collect();
+    format!("Too long to ask about, never linked: {}", ids.join(", "))
+}
+
+fn run_status() -> Result<(), String> {
+    let (root, path, graph) = project_graph()?;
+    let here = std::env::current_dir().unwrap_or_default();
+    let shown = path.strip_prefix(&here).unwrap_or(&path);
+    let by_model = graph
+        .edges
+        .iter()
+        .filter(|e| e.relation == about::RELATION)
+        .count();
+    println!(
+        "Graph: {} ({} nodes, {} edges, {by_model} of them from a model)",
+        shown.display(),
+        graph.nodes.len(),
+        graph.edges.len()
+    );
+    let s = about::status(&root, &graph);
+    println!(
+        "Sections of documents: {}. Linked by a model {}, about nothing in the tree {}, \
+         waiting {}, too long to ask {}.",
+        s.sections, s.linked, s.nothing, s.waiting, s.too_long
+    );
+    if s.waiting > 0 {
+        println!("Run `loomgraph link-docs` to ask about the waiting ones.");
+    }
     Ok(())
 }
 

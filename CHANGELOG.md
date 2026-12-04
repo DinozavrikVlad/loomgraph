@@ -25,6 +25,12 @@ Notable changes, newest first.
   server, a plugin of its own and leave to call the graph's tools for
   Antigravity, and the MCP server for
   Codex, Gemini CLI and Cursor, for every agent found.
+- `loomgraph link-docs`: asks a model, through Claude Code as the user is
+  signed in, which files and definitions each section of the documents is
+  about, checks the answer and adds `about` edges; a section is asked again
+  only when its text changes or a file it named is gone.
+- `loomgraph status`: the graph's size and how many sections a model
+  linked or still has to answer.
 - `loomgraph view`: the graph as one HTML page that opens offline, with
   search, the links of a node, filters and a light or dark theme.
 - The repository: license, checks and CI.

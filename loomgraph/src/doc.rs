@@ -53,6 +53,32 @@ pub struct DocFacts {
     pub mentions: Vec<Mention>,
 }
 
+/// Each section's own text, one per section in order: from its heading's
+/// line to the line before the next heading of any level, so a change in a
+/// subsection leaves the section above it as it was.
+#[must_use]
+pub fn bodies<'t>(text: &'t str, facts: &DocFacts) -> Vec<&'t str> {
+    let starts: Vec<usize> = std::iter::once(0)
+        .chain(text.match_indices('\n').map(|(i, _)| i + 1))
+        .collect();
+    let start_of = |line: u32| {
+        let at = usize::try_from(line)
+            .unwrap_or(usize::MAX)
+            .saturating_sub(1);
+        starts.get(at).copied().unwrap_or(text.len())
+    };
+    let sections = &facts.sections;
+    (0..sections.len())
+        .map(|at| {
+            let start = start_of(sections[at].line);
+            let end = sections
+                .get(at + 1)
+                .map_or(text.len(), |next| start_of(next.line));
+            text.get(start..end.max(start)).unwrap_or_default()
+        })
+        .collect()
+}
+
 /// The headings, links and code spans of a Markdown document. Front matter is skipped,
 /// so its `---` never turns a line into a heading. Its `title` becomes the top section
 /// when the text has no `#` heading of its own, as Starlight and Astro render it; that
