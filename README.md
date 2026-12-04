@@ -126,11 +126,13 @@ you are: with your Claude subscription, or with your API key when
 `ANTHROPIC_API_KEY` is set. It needs no key of its own. Each call runs in an
 empty folder with no tools, settings, hooks or MCP servers, so none of your
 setup goes along, and nothing a document says can make the model act. Only
-sections with no answer are asked, up to 30 in a call, together with the
-list of the tree's files. `--model` picks the model (`haiku` by default),
+sections with no answer are asked, up to 30 in a call. The list of the
+tree's files goes in the system prompt, which the model keeps in its cache
+from one call to the next. `--model` picks the model (`haiku` by default),
 `--calls` caps the calls of one run, and `--dry-run` shows how much would be
-sent and asks nothing. On loomgraph's own documents, 61 sections took 3
-calls, about 48,000 tokens in and 12,000 out. A section's own document
+sent and asks nothing. On a project of 1,500 files with 162 sections, the
+first run took 7 calls and 2.5 minutes: 371,000 tokens in, two thirds of
+them from the cache, and 33,000 out. A section's own document
 never counts as what it is about. The answers are kept in
 `loomgraph-out/about.json`, and `explain` shows their links as "About, by a
 model" and "Described by, says a model". `LOOMGRAPH_CLAUDE` names the

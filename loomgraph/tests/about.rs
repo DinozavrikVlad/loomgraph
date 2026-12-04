@@ -71,12 +71,15 @@ fn link(repo: &Scratch, answer: &dyn Fn(&str) -> Value) -> (about::Report, Vec<S
         &repo.0,
         &graph,
         None,
-        &mut |prompt| {
-            prompts.borrow_mut().push(prompt.to_owned());
+        &mut |rules, sections| {
+            let prompt = rules.to_owned() + sections;
+            let reply = answer(&prompt);
+            prompts.borrow_mut().push(prompt);
             Ok(Reply {
-                output: answer(prompt),
+                output: reply,
                 model: "stand-in".into(),
                 input_tokens: 10,
+                cached_tokens: 0,
                 output_tokens: 2,
             })
         },
@@ -257,16 +260,16 @@ mod command {
 
     use super::{Scratch, about_edges, fs, repo};
 
-    /// A stand-in for `claude`: keeps its arguments and prompt, prints `out`.
+    /// A stand-in for `claude`: keeps its arguments, system prompt and
+    /// message, prints `out`.
     fn stand_in(repo: &Scratch, out: &str, code: i32) -> std::path::PathBuf {
         let bin = repo.0.join("claude-stand-in");
         let log = repo.0.join("claude-args");
         fs::write(
             &bin,
             format!(
-                "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '{}'; done\ncat > '{}.prompt'\ncat <<'EOF'\n{out}\nEOF\nexit {code}\n",
-                log.display(),
-                log.display()
+                "#!/bin/sh\nprev=\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '{log}'; [ \"$prev\" = --system-prompt-file ] && cp \"$a\" '{log}.system'; prev=$a; done\ncat > '{log}.prompt'\ncat <<'EOF'\n{out}\nEOF\nexit {code}\n",
+                log = log.display()
             ),
         )
         .unwrap();
@@ -295,7 +298,10 @@ mod command {
             "{stdout}{}",
             String::from_utf8_lossy(&out.stderr)
         );
-        assert!(stdout.contains("Tokens: 605 in, 20 out"), "{stdout}");
+        assert!(
+            stdout.contains("Tokens: 605 in (0 of them from the cache), 20 out"),
+            "{stdout}"
+        );
         let args = fs::read_to_string(repo.0.join("claude-args")).unwrap();
         for wanted in [
             "-p\n--model\nhaiku\n",
@@ -305,6 +311,7 @@ mod command {
             "{\"disableAllHooks\":true}\n",
             "--json-schema\n",
             "--no-session-persistence\n",
+            "--system-prompt-file\n",
         ] {
             assert!(args.contains(wanted), "{wanted:?} not in {args}");
         }
@@ -312,6 +319,12 @@ mod command {
             fs::read_to_string(repo.0.join("claude-args.prompt"))
                 .unwrap()
                 .contains("heading=\"Saving\"")
+        );
+        assert!(
+            fs::read_to_string(repo.0.join("claude-args.system"))
+                .unwrap()
+                .contains("\ndocs/plan.md\nsrc/main.rs\nsrc/store.rs\n</files>"),
+            "the files go in the system prompt, which the model caches"
         );
         assert_eq!(
             about_edges(&repo),

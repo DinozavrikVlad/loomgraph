@@ -348,20 +348,21 @@ fn run_link_docs(model: &str, calls: Option<usize>, dry_run: bool) -> Result<(),
         &root,
         &graph,
         calls,
-        &mut |prompt| about::ask_claude(prompt, model),
+        &mut |rules, question| about::ask_claude(rules, question, model),
         &mut |line| eprintln!("loomgraph: {line}"),
     );
     // Built either way: the answers kept before a failed call belong in it.
     let built = fresh::rebuild(&root)?;
     let report = report?;
     println!(
-        "Asked {} calls: {} sections linked, {} about nothing, {} to ask again. Tokens: {} in, \
-         {} out. {} nodes, {} edges: {}",
+        "Asked {} calls: {} sections linked, {} about nothing, {} to ask again. Tokens: {} in \
+         ({} of them from the cache), {} out. {} nodes, {} edges: {}",
         report.calls,
         report.linked,
         report.nothing,
         report.rejected + report.unanswered,
         report.input_tokens,
+        report.cached_tokens,
         report.output_tokens,
         built.graph.nodes.len(),
         built.graph.edges.len(),

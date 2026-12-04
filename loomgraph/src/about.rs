@@ -35,9 +35,6 @@ const MAX_SECTION_CHARS: usize = 400_000;
 /// How long one call may take before it is stopped.
 const CALL_TIMEOUT: Duration = Duration::from_secs(600);
 
-const SYSTEM: &str = "You link the sections of a project's documents to the project's files and code. \
-You answer only with the JSON object the schema describes.";
-
 const SCHEMA: &str = r#"{"type":"object","properties":{"sections":{"type":"array","items":{"type":"object","properties":{"id":{"type":"integer"},"files":{"type":"array","items":{"type":"string"}},"names":{"type":"array","items":{"type":"string"}}},"required":["id","files","names"],"additionalProperties":false}}},"required":["sections"],"additionalProperties":false}"#;
 
 /// The answers kept so far, by the hash of a section's text.
@@ -288,20 +285,25 @@ pub fn files(graph: &Graph) -> Vec<&str> {
         .collect()
 }
 
-/// The question for one call. The sections are the documents' text, which
-/// anyone who can write to the repository wrote: the model is told to read
-/// them as data, a section can't close its own tag, and the model has no
-/// tools to act on what a section asks.
+/// The question for one call, whole: [`rules`] and then its sections. The
+/// sections are the documents' text, which anyone who can write to the
+/// repository wrote: the model is told to read them as data, a section
+/// can't close its own tag, and the model has no tools to act on what a
+/// section asks.
 #[must_use]
 pub fn prompt(files: &[&str], call: &[Section]) -> String {
-    render(files, call, &|n, _| (n + 1).to_string())
+    rules(files) + &messages(call, &|n, _| (n + 1).to_string())
 }
 
-/// [`prompt`] with each section numbered by `id`.
-fn render(files: &[&str], call: &[Section], id: &dyn Fn(usize, &Section) -> String) -> String {
+/// The part of the question that is the same in every call of a run, so
+/// that the model reads it from its cache after the first: what to do and
+/// the files of the tree.
+#[must_use]
+pub fn rules(files: &[&str]) -> String {
     let mut out = String::from(
-        "Here are the files of a project, one path per line, and then some sections of its \
-         documents.\n\n\
+        "You link the sections of a project's documents to the project's files and code, and \
+         answer only with the JSON object the schema describes. Below are the project's files, \
+         one path per line; the sections come in the message.\n\n\
          For each section, say which files it is about: the files whose code or text the \
          section describes, plans, decides or explains. A file that only shares a word with \
          the section is not one of them. Copy each path exactly as it is listed. Also list in \
@@ -316,6 +318,12 @@ fn render(files: &[&str], call: &[Section], id: &dyn Fn(usize, &Section) -> Stri
         out.push('\n');
     }
     out.push_str("</files>\n");
+    out
+}
+
+/// The sections of one call, each numbered by `id`.
+fn messages(call: &[Section], id: &dyn Fn(usize, &Section) -> String) -> String {
+    let mut out = String::new();
     for (n, s) in call.iter().enumerate() {
         let attr = |v: &str| v.replace('"', "'").replace(['\n', '\r'], " ");
         let _ = write!(
@@ -419,6 +427,8 @@ pub struct Reply {
     pub model: String,
     /// Read, cached or not.
     pub input_tokens: u64,
+    /// Of those, read from the model's cache: the rules after the first call.
+    pub cached_tokens: u64,
     pub output_tokens: u64,
 }
 
@@ -432,12 +442,14 @@ pub struct Report {
     pub unanswered: usize,
     pub too_long: usize,
     pub input_tokens: u64,
+    pub cached_tokens: u64,
     pub output_tokens: u64,
 }
 
 /// Asks `ask` about every section that waits for an answer and keeps each
 /// checked answer as soon as its call returns, so a run that stops halfway
-/// keeps what it was told. `limit` caps the calls of this run.
+/// keeps what it was told. `ask` takes the [`rules`] and the sections of a
+/// call. `limit` caps the calls of this run.
 ///
 /// # Errors
 /// A call failed, or an answer can't be saved; the answers of the calls
@@ -446,21 +458,22 @@ pub fn link(
     root: &Path,
     graph: &Graph,
     limit: Option<usize>,
-    ask: &mut dyn FnMut(&str) -> Result<Reply, String>,
+    ask: &mut dyn FnMut(&str, &str) -> Result<Reply, String>,
     progress: &mut dyn FnMut(&str),
 ) -> Result<Report, String> {
     let plan = plan(root, graph);
-    let files = files(graph);
+    let rules = rules(&files(graph));
     let calls = limit.map_or(plan.calls.len(), |l| l.min(plan.calls.len()));
     let mut report = Report {
         too_long: plan.too_long.len(),
         ..Report::default()
     };
     for (n, call) in plan.calls.iter().take(calls).enumerate() {
-        let reply = ask(&prompt(&files, call))
+        let reply = ask(&rules, &messages(call, &|n, _| (n + 1).to_string()))
             .map_err(|e| format!("call {} of {calls} failed: {e}", n + 1))?;
         report.calls += 1;
         report.input_tokens += reply.input_tokens;
+        report.cached_tokens += reply.cached_tokens;
         report.output_tokens += reply.output_tokens;
         let checked = check(graph, call, &reply.output);
         let linked = checked
@@ -499,7 +512,7 @@ pub fn link(
 pub fn agent_question(root: &Path, graph: &Graph) -> Option<String> {
     let plan = plan(root, graph);
     let call = plan.calls.first()?;
-    let mut text = render(&files(graph), call, &|_, s| hex(s.key));
+    let mut text = rules(&files(graph)) + &messages(call, &|_, s| hex(s.key));
     let _ = write!(
         text,
         "\nAnswer with the tool link_sections: {{\"sections\": [{{\"id\": \"<the section's \
@@ -543,17 +556,23 @@ pub fn agent_answer(root: &Path, graph: &Graph, reply: &Value) -> Result<Checked
 /// Asks Claude Code's command line, signed in as its user is: their
 /// subscription, or their API key when `ANTHROPIC_API_KEY` is set. The
 /// call runs in an empty folder with no tools, settings, hooks or MCP
-/// servers, so none of the user's own setup is sent along or run.
+/// servers, so none of the user's own setup is sent along or run; the
+/// rules go as its system prompt, which the model caches between calls.
 /// `LOOMGRAPH_CLAUDE` names the program when it isn't `claude` on the path.
 ///
 /// # Errors
 /// The program can't be started, fails, says it failed, or gives no
 /// answer in time.
-pub fn ask_claude(prompt: &str, model: &str) -> Result<Reply, String> {
+pub fn ask_claude(rules: &str, question: &str, model: &str) -> Result<Reply, String> {
     let program = std::env::var_os("LOOMGRAPH_CLAUDE").unwrap_or_else(|| "claude".into());
     let dir = std::env::temp_dir().join(format!("loomgraph-ask-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| format!("can't create {}: {e}", dir.display()))?;
-    let result = run_claude(&program, &dir, prompt, model);
+    // A file, not an argument: the list of a big tree outgrows what one
+    // argument may hold.
+    let system = dir.join("system.txt");
+    let result = std::fs::write(&system, rules)
+        .map_err(|e| format!("can't write {}: {e}", system.display()))
+        .and_then(|()| run_claude(&program, &dir, &system, question, model));
     let _ = std::fs::remove_dir_all(&dir);
     let stdout = result?;
     envelope(&stdout)
@@ -562,7 +581,8 @@ pub fn ask_claude(prompt: &str, model: &str) -> Result<Reply, String> {
 fn run_claude(
     program: &std::ffi::OsStr,
     dir: &Path,
-    prompt: &str,
+    system: &Path,
+    question: &str,
     model: &str,
 ) -> Result<String, String> {
     let mut child = Command::new(program)
@@ -581,11 +601,11 @@ fn run_claude(
             "--tools",
             "",
             "--strict-mcp-config",
-            "--system-prompt",
-            SYSTEM,
             "--json-schema",
             SCHEMA,
+            "--system-prompt-file",
         ])
+        .arg(system)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -602,7 +622,7 @@ fn run_claude(
             }
         })?;
     let mut stdin = child.stdin.take().ok_or("no stdin")?;
-    let text = prompt.to_owned();
+    let text = question.to_owned();
     let writer = std::thread::spawn(move || stdin.write_all(text.as_bytes()));
     let mut stdout = child.stdout.take().ok_or("no stdout")?;
     let mut stderr = child.stderr.take().ok_or("no stderr")?;
@@ -684,6 +704,7 @@ fn envelope(stdout: &str) -> Result<Reply, String> {
         input_tokens: count("input_tokens")
             + count("cache_creation_input_tokens")
             + count("cache_read_input_tokens"),
+        cached_tokens: count("cache_read_input_tokens"),
         output_tokens: count("output_tokens"),
     })
 }
