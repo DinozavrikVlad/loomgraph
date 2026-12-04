@@ -4,6 +4,7 @@ pub mod about;
 pub mod answer;
 mod astro;
 pub mod build;
+mod cache;
 pub mod doc;
 mod ecma;
 mod elixir;

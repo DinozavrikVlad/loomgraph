@@ -208,12 +208,17 @@ fn run_build(root: &Path) -> Result<(), String> {
         .map(|(lang, n)| format!("{lang} {n}"))
         .collect();
     println!(
-        "{} files, parsed: {}. {} nodes, {} edges in {:.1}s: {}",
+        "{} files, parsed: {}{}. {} nodes, {} edges in {:.1}s: {}",
         summary.files,
         if parsed.is_empty() {
             "none".to_owned()
         } else {
             parsed.join(", ")
+        },
+        if summary.kept > 0 {
+            format!(", {} unchanged", summary.kept)
+        } else {
+            String::new()
         },
         graph.nodes.len(),
         graph.edges.len(),

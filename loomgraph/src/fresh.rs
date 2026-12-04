@@ -10,7 +10,8 @@ use std::time::{Instant, UNIX_EPOCH};
 
 use rayon::prelude::*;
 
-use crate::build::{OUT_DIR, Summary, build, files};
+use crate::build::{OUT_DIR, Summary, build_from, files};
+use crate::cache::{self, Cache};
 use crate::graph::{FORMAT, Graph};
 
 /// The graph's file under the output folder.
@@ -209,8 +210,10 @@ fn build_now(root: &Path) -> Result<Built, String> {
     // Taken before the files are read: one saved during the build makes
     // the next question build again rather than trust a graph without it.
     let stamp = stamp(root)?;
-    let (graph, summary) = build(root)?;
+    let kept = folder(root)?.join(cache::FILE);
+    let (graph, summary, lines) = build_from(root, Cache::load(&kept, &PROGRAM))?;
     let path = write(root, &graph, &stamp)?;
+    replace(&kept, &cache::text(&PROGRAM, &lines))?;
     Ok(Built {
         graph,
         summary,

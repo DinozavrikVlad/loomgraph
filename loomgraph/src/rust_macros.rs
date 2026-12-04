@@ -4,13 +4,14 @@
 //! gets the same: a node at the invocation, and the calls in the other
 //! arguments, read as Rust code, from that node.
 
+use serde::{Deserialize, Serialize};
 use tree_sitter::Node;
 
 use crate::extract::{Call, FileFacts, Receiver};
 
 /// A macro that writes `fn $x` where `$x:ident` is its argument number
 /// `arg`, counting from 0 by top-level commas.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FnMacro {
     pub name: String,
     pub arg: usize,
@@ -18,7 +19,7 @@ pub struct FnMacro {
 
 /// A macro invoked where an item goes, `name!(…);` at the top of a file or
 /// a module.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MacroItem {
     pub name: String,
     /// The bytes of its arguments, delimiters included.

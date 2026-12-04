@@ -3,6 +3,7 @@
 //! gives the same sections. Links and code spans are not resolved here;
 //! that takes the whole tree (see `resolve`).
 
+use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
@@ -14,7 +15,7 @@ pub fn is_markdown(path: &str) -> bool {
         .is_some_and(|(_, ext)| matches!(ext, "md" | "markdown" | "mdx"))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Section {
     /// The heading as it reads, formatting dropped.
     pub title: String,
@@ -28,7 +29,7 @@ pub struct Section {
     pub line: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Link {
     /// The destination as written: `../plan.md#open`, `#usage`.
     pub dest: String,
@@ -38,7 +39,7 @@ pub struct Link {
 }
 
 /// Text in backticks outside a link: it may name a file or a definition.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mention {
     pub text: String,
     /// The section the span sits in, a heading's own span included.
@@ -46,7 +47,7 @@ pub struct Mention {
     pub line: u32,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DocFacts {
     pub sections: Vec<Section>,
     pub links: Vec<Link>,

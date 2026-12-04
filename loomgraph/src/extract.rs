@@ -2,6 +2,7 @@
 //! definitions, the calls, the imports and the type relations. Names are not
 //! resolved here; that takes the whole tree (see `resolve`).
 
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 use streaming_iterator::StreamingIterator;
@@ -9,7 +10,7 @@ use tree_sitter::{Node, Parser, QueryCursor};
 
 use crate::lang::Lang;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum DefKind {
     Function,
     Method,
@@ -75,7 +76,7 @@ impl DefKind {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Def {
     pub name: String,
     pub kind: DefKind,
@@ -103,7 +104,7 @@ pub struct Def {
 }
 
 /// A parameter as a Swift call names it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Param {
     /// The argument label, `_` for none.
     pub label: String,
@@ -122,14 +123,14 @@ pub struct Param {
 /// A Swift initializer: the type it builds, `Outer::Inner` when nested,
 /// and its parameters. It has no node; `Foo(…)` and `.init(…)` reach the
 /// type.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Init {
     pub owner: String,
     pub params: Vec<Param>,
 }
 
 /// Where Swift's `.f(…)` sits, which says the type `f` is a member of.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Context {
     /// A value of the declared type: `let x: Foo = .f()`, `return .f()`;
     /// with the type of one value where it is an array, `[Foo]`.
@@ -152,7 +153,7 @@ impl Def {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Call {
     pub name: String,
     /// The qualifier written before the name, last segment only.
@@ -179,7 +180,7 @@ pub struct Call {
 }
 
 /// The value a method is called on, as far as the file tells.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Receiver {
     /// Not a call through a value, or a language whose values this doesn't
     /// type: any method of the name may fit.
@@ -211,14 +212,14 @@ pub enum Receiver {
 
 /// A field a struct declares, with the type it is declared with: Rust and
 /// Go.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Field {
     pub owner: String,
     pub name: String,
     pub ty: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum RelationKind {
     Implements,
     Inherits,
@@ -234,7 +235,7 @@ impl RelationKind {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Relation {
     pub kind: RelationKind,
     pub from: String,
@@ -242,7 +243,7 @@ pub struct Relation {
     pub line: u32,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Import {
     /// As written: `crate::store::{Store, open}`, `./util`, `..models`.
     pub path: String,
@@ -259,7 +260,7 @@ pub struct Import {
     pub line: u32,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FileFacts {
     pub defs: Vec<Def>,
     pub calls: Vec<Call>,

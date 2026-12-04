@@ -69,18 +69,28 @@ fn a_rebuild_parses_only_the_files_that_changed_and_gives_what_a_full_build_give
     let repo = Scratch::new();
     repo.save("src/lib.rs", "mod a;\nfn one() { a::two(); }\n", 1);
     repo.save("src/a.rs", "pub fn two() {}\n", 1);
-    repo.save("docs/plan.md", "# Plan\n\nSee `one` in [lib](../src/lib.rs).\n", 1);
+    repo.save(
+        "docs/plan.md",
+        "# Plan\n\nSee `one` in [lib](../src/lib.rs).\n",
+        1,
+    );
 
     let first = rebuild(&repo.0).unwrap().summary;
     assert_eq!(first.parsed.values().sum::<usize>(), 3, "{first:?}");
+    assert_eq!(first.kept, 0);
 
-    repo.save("src/a.rs", "pub fn two() { three(); }\npub fn three() {}\n", 2);
+    repo.save(
+        "src/a.rs",
+        "pub fn two() { three(); }\npub fn three() {}\n",
+        2,
+    );
     let second = rebuild(&repo.0).unwrap();
     assert_eq!(
         second.summary.parsed.into_iter().collect::<Vec<_>>(),
         [("rust", 1)],
         "only the saved file is parsed again"
     );
+    assert_eq!(second.summary.kept, 2);
     assert_eq!(
         second.graph.to_json(),
         build(&repo.0).unwrap().0.to_json(),

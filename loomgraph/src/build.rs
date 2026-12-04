@@ -8,6 +8,7 @@ use std::path::Path;
 use rayon::prelude::*;
 
 use crate::about;
+use crate::cache::{Cache, Line, Parsed};
 use crate::doc;
 use crate::extract::{DefKind, FileFacts, extract};
 use crate::graph::{FORMAT, Graph};
@@ -24,8 +25,10 @@ pub(crate) const MAX_PARSE: u64 = 1024 * 1024;
 #[derive(Debug, Default)]
 pub struct Summary {
     pub files: usize,
-    /// Parsed files by language.
+    /// Files parsed by this build, by language.
     pub parsed: BTreeMap<&'static str, usize>,
+    /// Files whose text the last build parsed, taken from it.
+    pub kept: usize,
     /// Files with a grammar left unparsed: too big or not UTF-8.
     pub skipped: Vec<String>,
 }
@@ -73,9 +76,9 @@ pub fn files(root: &Path) -> Result<Vec<String>, String> {
 /// macros write where it invokes them as items. A macro is known by name
 /// across the tree; one whose definitions disagree on the argument that
 /// names the function is left alone.
-fn expand_fn_macros(root: &Path, read: &mut [(Source, Option<String>, bool, Vec<about::Section>)]) {
+fn expand_fn_macros(root: &Path, read: &mut [Read]) {
     let mut by_name: BTreeMap<&str, Option<usize>> = BTreeMap::new();
-    for m in read.iter().flat_map(|(s, _, _, _)| &s.facts.fn_macros) {
+    for m in read.iter().flat_map(|r| &r.source.facts.fn_macros) {
         by_name
             .entry(&m.name)
             .and_modify(|arg| {
@@ -92,7 +95,7 @@ fn expand_fn_macros(root: &Path, read: &mut [(Source, Option<String>, bool, Vec<
     if by_name.is_empty() {
         return;
     }
-    read.par_iter_mut().for_each(|(source, _, _, _)| {
+    read.par_iter_mut().for_each(|Read { source, .. }| {
         let items: Vec<_> = source
             .facts
             .macro_items
@@ -122,54 +125,111 @@ fn expand_fn_macros(root: &Path, read: &mut [(Source, Option<String>, bool, Vec<
     });
 }
 
+/// What reading one file gave.
+struct Read {
+    source: Source,
+    /// The text of a manifest: `Cargo.toml`, `go.mod`, `pubspec.yaml`.
+    manifest: Option<String>,
+    /// A file with a grammar left unparsed.
+    skipped: bool,
+    sections: Vec<about::Section>,
+    /// The parse for the next build, if the file was parsed.
+    line: Option<Line>,
+    /// Whether the parse came from the last build.
+    kept: bool,
+}
+
+/// Reads and parses the file at `path`, unless `last` holds the parse of
+/// its text.
+fn read_file(root: &Path, path: &str, last: Option<Line>) -> Result<Read, String> {
+    let lang = Lang::of(path);
+    let full = root.join(path);
+    let manifest = path
+        .rsplit('/')
+        .next()
+        .is_some_and(|n| matches!(n, "Cargo.toml" | "go.mod" | "pubspec.yaml"));
+    let markdown = doc::is_markdown(path);
+    let small = std::fs::metadata(&full).is_ok_and(|m| m.len() <= MAX_PARSE);
+    let text = if (lang.is_some() || manifest || markdown) && small {
+        std::fs::read_to_string(&full).ok()
+    } else {
+        None
+    };
+    let lang = lang.map(|l| match &text {
+        Some(text) => l.refined(path, text),
+        None => l,
+    });
+    let mut line = None;
+    let mut kept = false;
+    let parsed = match &text {
+        Some(text) if lang.is_some() || markdown => {
+            let hash = crate::fresh::hash(text);
+            let parsed = match last.as_ref().and_then(|l| l.parse(hash)) {
+                Some(parsed) => {
+                    kept = true;
+                    parsed
+                }
+                None => Parsed {
+                    facts: lang.map_or_else(FileFacts::default, |l| extract(l, text)),
+                    doc: markdown.then(|| doc::read(text)),
+                },
+            };
+            line = Some(match last.filter(|_| kept) {
+                Some(last) => last,
+                None => Line::new(path, hash, &parsed)?,
+            });
+            parsed
+        }
+        _ => Parsed {
+            facts: FileFacts::default(),
+            doc: None,
+        },
+    };
+    let sections = match (&text, &parsed.doc) {
+        (Some(text), Some(doc)) => about::sections_of(path, text, doc),
+        _ => vec![],
+    };
+    let skipped = (lang.is_some() || markdown) && text.is_none();
+    let source = Source {
+        path: path.to_owned(),
+        lang: if skipped { None } else { lang },
+        facts: parsed.facts,
+        doc: parsed.doc,
+    };
+    Ok(Read {
+        source,
+        manifest: text.filter(|_| manifest),
+        skipped,
+        sections,
+        line,
+        kept,
+    })
+}
+
 /// Builds the graph of `root`.
 ///
 /// # Errors
 /// `root` can't be walked.
 pub fn build(root: &Path) -> Result<(Graph, Summary), String> {
+    let (graph, summary, _) = build_from(root, Cache::default())?;
+    Ok((graph, summary))
+}
+
+/// Builds the graph of `root`, taking from `cache` the parse of each file
+/// whose text it holds. Returns too every file's parse, in the order of
+/// their paths, for the next build.
+pub(crate) fn build_from(
+    root: &Path,
+    mut cache: Cache,
+) -> Result<(Graph, Summary, Vec<Line>), String> {
     let paths = files(root)?;
-    let mut read: Vec<(Source, Option<String>, bool, Vec<about::Section>)> = paths
+    let last: Vec<Option<Line>> = paths.iter().map(|p| cache.take(p)).collect();
+    let read: Result<Vec<Read>, String> = paths
         .par_iter()
-        .map(|path| {
-            let lang = Lang::of(path);
-            let full = root.join(path);
-            let manifest = path
-                .rsplit('/')
-                .next()
-                .is_some_and(|n| matches!(n, "Cargo.toml" | "go.mod" | "pubspec.yaml"));
-            let markdown = doc::is_markdown(path);
-            let small = std::fs::metadata(&full).is_ok_and(|m| m.len() <= MAX_PARSE);
-            let text = if (lang.is_some() || manifest || markdown) && small {
-                std::fs::read_to_string(&full).ok()
-            } else {
-                None
-            };
-            let lang = lang.map(|l| match &text {
-                Some(text) => l.refined(path, text),
-                None => l,
-            });
-            let facts = match (lang, &text) {
-                (Some(lang), Some(text)) => extract(lang, text),
-                _ => FileFacts::default(),
-            };
-            let doc = match &text {
-                Some(text) if markdown => Some(doc::read(text)),
-                _ => None,
-            };
-            let sections = match (&text, &doc) {
-                (Some(text), Some(doc)) => about::sections_of(path, text, doc),
-                _ => vec![],
-            };
-            let skipped = (lang.is_some() || markdown) && text.is_none();
-            let source = Source {
-                path: path.clone(),
-                lang: if skipped { None } else { lang },
-                facts,
-                doc,
-            };
-            (source, text.filter(|_| manifest), skipped, sections)
-        })
+        .zip(last)
+        .map(|(path, last)| read_file(root, path, last))
         .collect();
+    let mut read = read?;
     expand_fn_macros(root, &mut read);
     let mut summary = Summary {
         files: paths.len(),
@@ -178,16 +238,21 @@ pub fn build(root: &Path) -> Result<(Graph, Summary), String> {
     let mut manifests = BTreeMap::new();
     let mut sources = Vec::with_capacity(read.len());
     let mut sections = vec![];
-    for (source, manifest, skipped, of_doc) in read {
-        sections.extend(of_doc);
-        if skipped {
+    let mut lines = vec![];
+    for read in read {
+        let source = read.source;
+        sections.extend(read.sections);
+        lines.extend(read.line);
+        if read.skipped {
             summary.skipped.push(source.path.clone());
+        } else if read.kept {
+            summary.kept += 1;
         } else if let Some(lang) = source.lang {
             *summary.parsed.entry(lang.name()).or_default() += 1;
         } else if source.doc.is_some() {
             *summary.parsed.entry("markdown").or_default() += 1;
         }
-        if let Some(text) = manifest {
+        if let Some(text) = read.manifest {
             manifests.insert(source.path.clone(), text);
         }
         sources.push(source);
@@ -200,5 +265,5 @@ pub fn build(root: &Path) -> Result<(Graph, Summary), String> {
         edges,
     };
     graph.normalize();
-    Ok((graph, summary))
+    Ok((graph, summary, lines))
 }
