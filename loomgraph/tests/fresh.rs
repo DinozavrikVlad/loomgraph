@@ -4,7 +4,8 @@
 mod common;
 
 use std::fs;
-use std::process::Command;
+use std::path::Path;
+use std::process::{Command, Output};
 use std::sync::Barrier;
 use std::thread;
 
@@ -145,4 +146,37 @@ fn builds_that_start_together_wait_for_each_other_and_only_one_builds() {
             .count()
     });
     assert_eq!(built, 1, "the others took the graph the first one built");
+}
+
+fn query_in(dir: &Path, home: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_loomgraph"))
+        .args(["query", "one"])
+        .current_dir(dir)
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn the_home_folder_is_never_built_on_its_own() {
+    // A home folder under git, as a repository of settings makes it.
+    let home = Scratch::new();
+    home.save("notes/one.rs", "fn one() {}\n", 1);
+
+    let out = query_in(&home.0.join("notes"), &home.0);
+    assert!(!out.status.success(), "{out:?}");
+    let told = String::from_utf8_lossy(&out.stderr);
+    assert!(told.contains("home folder"), "{told}");
+    assert!(
+        !home.0.join("loomgraph-out").exists(),
+        "built the home folder"
+    );
+
+    // A repository inside the home folder is a project as before.
+    home.save("code/src/lib.rs", "fn one() {}\n", 2);
+    fs::create_dir_all(home.0.join("code/.git")).unwrap();
+    let out = query_in(&home.0.join("code/src"), &home.0);
+    assert!(out.status.success(), "{out:?}");
+    assert!(home.0.join("code/loomgraph-out/graph.json").is_file());
 }
