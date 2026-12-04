@@ -10,6 +10,7 @@ use std::fmt::Write as _;
 use std::io::{Read as _, Write as _};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -53,15 +54,44 @@ pub struct Answer {
 }
 
 impl Store {
-    /// The answers of `root`; none when the file is missing, unreadable or
-    /// holds answers to another version of the question.
+    /// The answers of `root`; none when the file is missing or holds answers
+    /// to another version of the question.
+    ///
+    /// # Errors
+    /// The file is there but can't be read or parsed.
+    pub fn read(root: &Path) -> Result<Store, String> {
+        // Read first: answers to another question may have another shape.
+        #[derive(Deserialize)]
+        struct Version {
+            prompt: u32,
+        }
+        let path = root.join(OUT_DIR).join(STORE);
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Store::default()),
+            Err(e) => return Err(format!("can't read {}: {e}", path.display())),
+        };
+        let broken = |e: serde_json::Error| format!("can't read {}: {e}", path.display());
+        if serde_json::from_str::<Version>(&text).map_err(broken)?.prompt != PROMPT {
+            return Ok(Store::default());
+        }
+        serde_json::from_str(&text).map_err(broken)
+    }
+
+    /// [`Store::read`] for a build, which goes on without the answers when
+    /// the file can't be read and says so on stderr, once a process.
     #[must_use]
     pub fn load(root: &Path) -> Store {
-        std::fs::read_to_string(root.join(OUT_DIR).join(STORE))
-            .ok()
-            .and_then(|text| serde_json::from_str::<Store>(&text).ok())
-            .filter(|store| store.prompt == PROMPT)
-            .unwrap_or_default()
+        static SAID: AtomicBool = AtomicBool::new(false);
+        Store::read(root).unwrap_or_else(|e| {
+            if !SAID.swap(true, Ordering::Relaxed) {
+                eprintln!(
+                    "loomgraph: {e}. The graph is built without a model's links, and \
+                     link-docs keeps no answer, until the file is fixed or removed."
+                );
+            }
+            Store::default()
+        })
     }
 
     #[must_use]
@@ -73,9 +103,9 @@ impl Store {
     /// have saved its own since this one started.
     ///
     /// # Errors
-    /// The file can't be written.
+    /// The file can't be read, and is left as it is, or can't be written.
     pub fn add(root: &Path, answers: Vec<(u64, Answer)>) -> Result<(), String> {
-        let mut store = Store::load(root);
+        let mut store = Store::read(root)?;
         store.prompt = PROMPT;
         store
             .answers
@@ -452,7 +482,8 @@ pub struct Report {
 /// call. `limit` caps the calls of this run.
 ///
 /// # Errors
-/// A call failed, or an answer can't be saved; the answers of the calls
+/// The answers on disk can't be read, and nothing is asked; or a call
+/// failed, or an answer can't be saved, and the answers of the calls
 /// before it are kept.
 pub fn link(
     root: &Path,
@@ -461,6 +492,7 @@ pub fn link(
     ask: &mut dyn FnMut(&str, &str) -> Result<Reply, String>,
     progress: &mut dyn FnMut(&str),
 ) -> Result<Report, String> {
+    Store::read(root)?;
     let plan = plan(root, graph);
     let rules = rules(&files(graph));
     let calls = limit.map_or(plan.calls.len(), |l| l.min(plan.calls.len()));
