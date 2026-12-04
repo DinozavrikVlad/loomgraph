@@ -436,3 +436,38 @@ fn with_no_agent_uninstall_says_what_it_looked_for() {
         "{out:?}"
     );
 }
+
+/// The plugin's hooks run a bare `loomgraph`: `install` says when `PATH`
+/// doesn't lead to this program.
+#[test]
+fn install_says_when_the_hooks_wont_find_loomgraph_on_path() {
+    let claude_line = |machine: &Machine| {
+        let out = machine.run("install");
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .find(|l| l.starts_with("Claude Code: "))
+            .unwrap()
+            .to_owned()
+    };
+
+    let machine = Machine::new(&["claude"]);
+    let said = claude_line(&machine);
+    assert!(said.contains("isn't on PATH"), "{said}");
+
+    machine.stand_in("loomgraph", "exit 0");
+    let said = claude_line(&machine);
+    assert!(said.contains("not this program"), "{said}");
+
+    fs::remove_file(machine.bin.0.join("loomgraph")).unwrap();
+    std::os::unix::fs::symlink(
+        env!("CARGO_BIN_EXE_loomgraph"),
+        machine.bin.0.join("loomgraph"),
+    )
+    .unwrap();
+    let said = claude_line(&machine);
+    assert!(
+        !said.contains("PATH") && said.contains("plugin installed"),
+        "{said}"
+    );
+}
