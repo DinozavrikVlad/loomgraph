@@ -313,12 +313,19 @@ pub fn query(graph: &Graph, question: &str, options: Options) -> Answer {
             .total_cmp(&scores[a])
             .then(graph.nodes[*a].id.cmp(&graph.nodes[*b].id))
     });
-    let distance = walk(graph, &seeds, options.depth);
+    let seed_scores: Vec<f64> = seeds
+        .iter()
+        .map(|i| scores.get(i).copied().unwrap_or(0.0))
+        .collect();
+    let (distance, reach) = walk(graph, &seeds, &seed_scores, options.depth);
     let mut found: Vec<usize> = distance.keys().copied().collect();
     let degree = degrees(graph);
     found.sort_by(|a, b| {
         let seed = |i: &usize| !seeds.contains(i);
-        let score = |i: &usize| scores.get(i).copied().unwrap_or(0.0);
+        let score = |i: &usize| {
+            let own = scores.get(i).copied().unwrap_or(0.0);
+            own.max(reach.get(i).copied().unwrap_or(0.0))
+        };
         seed(a)
             .cmp(&seed(b))
             .then(score(b).total_cmp(&score(a)))
@@ -359,7 +366,15 @@ pub(crate) fn hub_limit(degree: &[usize]) -> usize {
     p99.max(50)
 }
 
-/// The steps from the nearest seed to each node within `depth`. A hub (a
+/// What a node one step from a seed takes of the seed's score, when its
+/// own is lower: the code next to what the question names ranks above a
+/// node elsewhere that shares one plain word with it. Measured on 22
+/// questions: 0.15 to 0.25 all gained, more pulled in a strong seed's
+/// whole neighborhood; passed on a second step it lost places.
+const NEAR_SEED: f64 = 0.2;
+
+/// The steps from the nearest seed to each node within `depth`, and the
+/// score a node one step from a seed takes from it (`NEAR_SEED`). A hub (a
 /// node with more edges than 99% of the graph, and at least 50) is reached
 /// but not walked through, unless it is a seed: through a hub everything is
 /// two steps from everything.
@@ -368,7 +383,12 @@ pub(crate) fn hub_limit(degree: &[usize]) -> usize {
 /// Walked back from code, or on from a section the walk only passed, it
 /// brought in so many sections and other code that the code asked about
 /// fell out of the answer.
-fn walk(graph: &Graph, seeds: &[usize], depth: usize) -> HashMap<usize, usize> {
+fn walk(
+    graph: &Graph,
+    seeds: &[usize],
+    seed_scores: &[f64],
+    depth: usize,
+) -> (HashMap<usize, usize>, HashMap<usize, f64>) {
     let index = graph.index();
     let mut adjacent: Vec<Vec<usize>> = vec![vec![]; graph.nodes.len()];
     let mut about: Vec<Vec<usize>> = vec![vec![]; graph.nodes.len()];
@@ -389,6 +409,7 @@ fn walk(graph: &Graph, seeds: &[usize], depth: usize) -> HashMap<usize, usize> {
     let degree: Vec<usize> = adjacent.iter().map(Vec::len).collect();
     let hub = hub_limit(&degree);
     let mut distance: HashMap<usize, usize> = seeds.iter().map(|&s| (s, 0)).collect();
+    let mut reach: HashMap<usize, f64> = HashMap::new();
     let mut queue: VecDeque<usize> = seeds.iter().copied().collect();
     while let Some(n) = queue.pop_front() {
         let d = distance[&n];
@@ -396,14 +417,23 @@ fn walk(graph: &Graph, seeds: &[usize], depth: usize) -> HashMap<usize, usize> {
             continue;
         }
         let from_seed: &[usize] = if d == 0 { &about[n] } else { &[] };
+        let passed = if d == 0 {
+            seed_scores[seeds.iter().position(|&s| s == n).unwrap_or(0)] * NEAR_SEED
+        } else {
+            0.0
+        };
         for &m in adjacent[n].iter().chain(from_seed) {
             if let std::collections::hash_map::Entry::Vacant(v) = distance.entry(m) {
                 v.insert(d + 1);
                 queue.push_back(m);
             }
+            if d == 0 && distance[&m] == 1 {
+                let r = reach.entry(m).or_insert(0.0);
+                *r = r.max(passed);
+            }
         }
     }
-    distance
+    (distance, reach)
 }
 
 fn node_line(node: &Node) -> String {
@@ -611,6 +641,58 @@ mod tests {
     fn a_document_asked_about_does_not_pull_in_what_its_sections_are_about() {
         let found = found(&linked(), "plan");
         assert!(!found.contains(&"src/ledger.rs".to_owned()), "{found:?}");
+    }
+
+    /// `post` is called by the seed and matches nothing; `misc` matches
+    /// one word only by its folder and is two steps away.
+    #[test]
+    fn a_neighbor_of_a_strong_seed_ranks_above_a_weak_match() {
+        let node = |id: &str, label: &str, kind: &str, file: &str| Node {
+            id: id.into(),
+            label: label.into(),
+            kind: kind.into(),
+            file: file.into(),
+            line: 0,
+            words: vec![],
+        };
+        let edge = |source: &str, target: &str| Edge {
+            source: source.into(),
+            target: target.into(),
+            relation: "calls".into(),
+            file: String::new(),
+            line: 0,
+            via: None,
+        };
+        let graph = Graph {
+            format: FORMAT,
+            nodes: vec![
+                node(
+                    "src/billing.rs::invoice_seller",
+                    "invoice_seller",
+                    "function",
+                    "src/billing.rs",
+                ),
+                node("src/ledger.rs::post", "post", "function", "src/ledger.rs"),
+                node(
+                    "src/invoice/misc.rs::tidy",
+                    "tidy",
+                    "function",
+                    "src/invoice/misc.rs",
+                ),
+            ],
+            edges: vec![
+                edge("src/billing.rs::invoice_seller", "src/ledger.rs::post"),
+                edge("src/ledger.rs::post", "src/invoice/misc.rs::tidy"),
+            ],
+        };
+        assert_eq!(
+            found(&graph, "invoice seller"),
+            [
+                "src/billing.rs::invoice_seller",
+                "src/ledger.rs::post",
+                "src/invoice/misc.rs::tidy"
+            ]
+        );
     }
 
     #[test]
