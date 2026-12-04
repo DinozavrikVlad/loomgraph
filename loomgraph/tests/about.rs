@@ -251,6 +251,58 @@ fn answers_to_another_version_of_the_question_are_not_read() {
     assert_eq!(about::status(&repo.0, &graph(&repo)).waiting, 3);
 }
 
+const BROKEN: &str = "{\"prompt\": 1, \"answers\": {\"00000000000000";
+
+fn break_store(repo: &Scratch) {
+    fs::create_dir_all(repo.0.join("loomgraph-out")).unwrap();
+    fs::write(repo.0.join("loomgraph-out/about.json"), BROKEN).unwrap();
+}
+
+#[test]
+fn answers_that_cant_be_read_are_not_written_over() {
+    let repo = repo();
+    break_store(&repo);
+    let answer = about::Answer {
+        targets: vec![],
+        model: "stand-in".into(),
+    };
+    let error = Store::add(&repo.0, vec![(1, answer)]).unwrap_err();
+    assert!(error.contains("about.json"), "{error}");
+    assert_eq!(
+        fs::read_to_string(repo.0.join("loomgraph-out/about.json")).unwrap(),
+        BROKEN
+    );
+
+    let graph = graph(&repo);
+    let asked = RefCell::new(0);
+    let linked = about::link(
+        &repo.0,
+        &graph,
+        None,
+        &mut |_, _| {
+            *asked.borrow_mut() += 1;
+            Err("not asked".into())
+        },
+        &mut |_| {},
+    );
+    assert!(linked.unwrap_err().contains("about.json"));
+    assert_eq!(*asked.borrow(), 0, "no call is paid for an answer that can't be kept");
+}
+
+#[test]
+fn a_build_says_when_the_answers_cant_be_read() {
+    let repo = repo();
+    break_store(&repo);
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_loomgraph"))
+        .args(["build", "."])
+        .current_dir(&repo.0)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(stderr.contains("about.json"), "{stderr}");
+}
+
 /// The command asks Claude Code's own program, with none of the user's
 /// setup, and reads its JSON.
 #[cfg(unix)]
