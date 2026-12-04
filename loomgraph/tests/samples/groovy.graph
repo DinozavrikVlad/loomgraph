@@ -1,0 +1,93 @@
+node file build.gradle
+node function build.gradle::versionOf L1
+node module module:groovy:org.slf4j
+node file src/main/groovy/com/example/app/Base.groovy
+node type src/main/groovy/com/example/app/Base.groovy::Base L7
+node method src/main/groovy/com/example/app/Base.groovy::Base::log L10
+node interface src/main/groovy/com/example/app/Base.groovy::Greets L15
+node method src/main/groovy/com/example/app/Base.groovy::Greets::greet L16
+node interface src/main/groovy/com/example/app/Base.groovy::Named L3
+node file src/main/groovy/com/example/app/Runner.groovy
+node type src/main/groovy/com/example/app/Runner.groovy::Helper L78
+node method src/main/groovy/com/example/app/Runner.groovy::Helper::again L81
+node method src/main/groovy/com/example/app/Runner.groovy::Helper::help L79
+node type src/main/groovy/com/example/app/Runner.groovy::Runner L9
+node method src/main/groovy/com/example/app/Runner.groovy::Runner::assist L28
+node method src/main/groovy/com/example/app/Runner.groovy::Runner::assistClosure L39
+node method src/main/groovy/com/example/app/Runner.groovy::Runner::assistCommand L43
+node method src/main/groovy/com/example/app/Runner.groovy::Runner::assistField L33
+node method src/main/groovy/com/example/app/Runner.groovy::Runner::assistSafe L47
+node method src/main/groovy/com/example/app/Runner.groovy::Runner::chain L52
+node method src/main/groovy/com/example/app/Runner.groovy::Runner::fromCall L56
+node method src/main/groovy/com/example/app/Runner.groovy::Runner::halt L67
+node method src/main/groovy/com/example/app/Runner.groovy::Runner::make L61
+node method src/main/groovy/com/example/app/Runner.groovy::Runner::name L21
+node method src/main/groovy/com/example/app/Runner.groovy::Runner::run L14
+node method src/main/groovy/com/example/app/Runner.groovy::Runner::start L25
+node method src/main/groovy/com/example/app/Runner.groovy::Runner::stop L75
+node type src/main/groovy/com/example/app/Runner.groovy::Special L87
+node method src/main/groovy/com/example/app/Runner.groovy::Special::help L88
+node file src/main/groovy/com/example/app/util/Strings.groovy
+node type src/main/groovy/com/example/app/util/Strings.groovy::Strings L3
+node constant src/main/groovy/com/example/app/util/Strings.groovy::Strings::MAX L4
+node method src/main/groovy/com/example/app/util/Strings.groovy::Strings::trim L6
+node method src/main/groovy/com/example/app/util/Strings.groovy::Strings::upper L10
+edge calls build.gradle -> build.gradle::versionOf via file
+edge contains build.gradle -> build.gradle::versionOf
+edge contains src/main/groovy/com/example/app/Base.groovy -> src/main/groovy/com/example/app/Base.groovy::Base
+edge contains src/main/groovy/com/example/app/Base.groovy -> src/main/groovy/com/example/app/Base.groovy::Greets
+edge contains src/main/groovy/com/example/app/Base.groovy -> src/main/groovy/com/example/app/Base.groovy::Named
+edge contains src/main/groovy/com/example/app/Base.groovy::Base -> src/main/groovy/com/example/app/Base.groovy::Base::log
+edge implements src/main/groovy/com/example/app/Base.groovy::Base -> src/main/groovy/com/example/app/Base.groovy::Named via file
+edge contains src/main/groovy/com/example/app/Base.groovy::Greets -> src/main/groovy/com/example/app/Base.groovy::Greets::greet
+edge contains src/main/groovy/com/example/app/Runner.groovy -> src/main/groovy/com/example/app/Runner.groovy::Helper
+edge contains src/main/groovy/com/example/app/Runner.groovy -> src/main/groovy/com/example/app/Runner.groovy::Runner
+edge contains src/main/groovy/com/example/app/Runner.groovy -> src/main/groovy/com/example/app/Runner.groovy::Special
+edge imports src/main/groovy/com/example/app/Runner.groovy -> module:groovy:org.slf4j
+edge imports src/main/groovy/com/example/app/Runner.groovy -> src/main/groovy/com/example/app/util/Strings.groovy
+edge contains src/main/groovy/com/example/app/Runner.groovy::Helper -> src/main/groovy/com/example/app/Runner.groovy::Helper::again
+edge contains src/main/groovy/com/example/app/Runner.groovy::Helper -> src/main/groovy/com/example/app/Runner.groovy::Helper::help
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Runner.groovy::Helper via file
+edge contains src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Runner.groovy::Runner::assist
+edge contains src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Runner.groovy::Runner::assistClosure
+edge contains src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Runner.groovy::Runner::assistCommand
+edge contains src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Runner.groovy::Runner::assistField
+edge contains src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Runner.groovy::Runner::assistSafe
+edge contains src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Runner.groovy::Runner::chain
+edge contains src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Runner.groovy::Runner::fromCall
+edge contains src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Runner.groovy::Runner::halt
+edge contains src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Runner.groovy::Runner::make
+edge contains src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Runner.groovy::Runner::name
+edge contains src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Runner.groovy::Runner::run
+edge contains src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Runner.groovy::Runner::start
+edge contains src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Runner.groovy::Runner::stop
+edge implements src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Base.groovy::Greets via folder
+edge inherits src/main/groovy/com/example/app/Runner.groovy::Runner -> src/main/groovy/com/example/app/Base.groovy::Base via folder
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::assist -> src/main/groovy/com/example/app/Runner.groovy::Helper via file
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::assist -> src/main/groovy/com/example/app/Runner.groovy::Helper::help via type
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::assistClosure -> src/main/groovy/com/example/app/Runner.groovy::Helper via file
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::assistClosure -> src/main/groovy/com/example/app/Runner.groovy::Helper::help via type
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::assistCommand -> src/main/groovy/com/example/app/Runner.groovy::Helper::help via type
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::assistField -> src/main/groovy/com/example/app/Runner.groovy::Helper::help via type
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::assistSafe -> src/main/groovy/com/example/app/Runner.groovy::Helper::help via type
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::chain -> src/main/groovy/com/example/app/Runner.groovy::Helper via file
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::chain -> src/main/groovy/com/example/app/Runner.groovy::Helper::again via type
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::chain -> src/main/groovy/com/example/app/Runner.groovy::Helper::help via type
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::fromCall -> src/main/groovy/com/example/app/Runner.groovy::Helper::help via type
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::fromCall -> src/main/groovy/com/example/app/Runner.groovy::Runner::make via type
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::make -> src/main/groovy/com/example/app/Runner.groovy::Helper via file
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::run -> src/main/groovy/com/example/app/Base.groovy::Base::log via type
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::run -> src/main/groovy/com/example/app/Runner.groovy::Helper via file
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::run -> src/main/groovy/com/example/app/Runner.groovy::Helper::help via type
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::run -> src/main/groovy/com/example/app/Runner.groovy::Runner::start via type
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::run -> src/main/groovy/com/example/app/Runner.groovy::Runner::stop via type
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::run -> src/main/groovy/com/example/app/util/Strings.groovy::Strings::trim via import
+edge calls src/main/groovy/com/example/app/Runner.groovy::Runner::run -> src/main/groovy/com/example/app/util/Strings.groovy::Strings::upper via path
+edge references src/main/groovy/com/example/app/Runner.groovy::Runner::run -> src/main/groovy/com/example/app/util/Strings.groovy::Strings::MAX via path
+edge contains src/main/groovy/com/example/app/Runner.groovy::Special -> src/main/groovy/com/example/app/Runner.groovy::Special::help
+edge inherits src/main/groovy/com/example/app/Runner.groovy::Special -> src/main/groovy/com/example/app/Runner.groovy::Helper via file
+edge calls src/main/groovy/com/example/app/Runner.groovy::Special::help -> src/main/groovy/com/example/app/Runner.groovy::Helper::help via type
+edge contains src/main/groovy/com/example/app/util/Strings.groovy -> src/main/groovy/com/example/app/util/Strings.groovy::Strings
+edge contains src/main/groovy/com/example/app/util/Strings.groovy::Strings -> src/main/groovy/com/example/app/util/Strings.groovy::Strings::MAX
+edge contains src/main/groovy/com/example/app/util/Strings.groovy::Strings -> src/main/groovy/com/example/app/util/Strings.groovy::Strings::trim
+edge contains src/main/groovy/com/example/app/util/Strings.groovy::Strings -> src/main/groovy/com/example/app/util/Strings.groovy::Strings::upper

@@ -24,6 +24,6 @@ a scope becomes a method. Captures that start with `_` are for predicates only.
 
 A call that captures `@receiver` was made through a value (`x.save()`), so
 it resolves only to a method; one without it never resolves to a method.
-In Java, C#, PHP, Ruby and Scala the program reads the value's declared type from
+In Java, C#, PHP, Ruby, Scala and Groovy the program reads the value's declared type from
 the tree itself (`src/receiver.rs`), so these queries capture the call
 only.

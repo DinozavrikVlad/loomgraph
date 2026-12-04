@@ -861,13 +861,22 @@ impl<'a> Resolver<'a> {
 
     /// Whether `call` can see the definition at `at`: a function defined
     /// inside another function is seen only from inside that one, in the
-    /// languages that keep their local functions.
+    /// languages that keep their local functions, and a script's function
+    /// only in its script.
     fn in_sight(&self, fi: usize, call: &Call, at: usize) -> bool {
         let d = &self.defs[at];
-        if !self.sources[d.file].lang.is_some_and(Lang::local_functions) {
+        let lang = self.sources[d.file].lang;
+        let def = self.def(at);
+        if lang.is_some_and(Lang::script_functions)
+            && def.kind == DefKind::Function
+            && def.owners.is_empty()
+        {
+            return d.file == fi;
+        }
+        if !lang.is_some_and(Lang::local_functions) {
             return true;
         }
-        let owners = &self.def(at).owners;
+        let owners = &def.owners;
         let outer = (1..=owners.len())
             .map(|k| owners[..k].join("::"))
             .find(|scope| {
@@ -1585,7 +1594,7 @@ impl<'a> Resolver<'a> {
             }
             Some(Lang::Kotlin) => vec![self.kotlin_import(i)],
             Some(Lang::Scala) => vec![self.scala_import(i)],
-            Some(Lang::Java) => vec![self.java_import(i)],
+            Some(lang @ (Lang::Java | Lang::Groovy)) => vec![self.java_import(lang, i)],
             Some(Lang::CSharp) => vec![self.csharp_import(i)],
             Some(Lang::Php) => vec![self.php_import(&s.path, i)],
             Some(Lang::Ruby) => vec![self.ruby_require(&s.path, i)],
@@ -1831,17 +1840,17 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    // Java
+    // Java and Groovy
 
-    /// `import a.b.Strings;`: the file `a/b/Strings.java` if the tree has
-    /// exactly one, as the usual layout puts it, else the one Java file
-    /// that defines the type `Strings` at its top. A static import names a
-    /// member of such a class. The standard library gives no edge; another
-    /// class from outside is a module.
-    fn java_import(&self, i: &Import) -> Binding {
+    /// `import a.b.Strings;`: the file `a/b/Strings.java` (`.groovy`) if the
+    /// tree has exactly one, as the usual layout puts it, else the one file
+    /// of the language that defines the type `Strings` at its top. A static
+    /// import names a member of such a class. The standard library gives no
+    /// edge; another class from outside is a module.
+    fn java_import(&self, lang: Lang, i: &Import) -> Binding {
         let spec = i.path.as_str();
         let file = |dotted: &str| -> Option<String> {
-            let tail = format!("/{}.java", dotted.replace('.', "/"));
+            let tail = format!("/{}.{}", dotted.replace('.', "/"), lang.name());
             let by_path: Vec<&&str> = self.by_path.keys().filter(|p| p.ends_with(&tail)).collect();
             if let [one] = by_path.as_slice() {
                 return Some((**one).to_owned());
@@ -1853,7 +1862,7 @@ impl<'a> Resolver<'a> {
                 .into_iter()
                 .flatten()
                 .filter(|&&c| {
-                    self.sources[self.defs[c].file].lang == Some(Lang::Java)
+                    self.sources[self.defs[c].file].lang == Some(lang)
                         && self.def(c).kind.is_type()
                         && self.def(c).owners.is_empty()
                 })
@@ -1872,6 +1881,7 @@ impl<'a> Resolver<'a> {
         let target = match found {
             Some(f) => Target::File(f),
             None if matches!(first, "java" | "javax" | "jdk" | "sun") => Target::Nowhere,
+            None if lang == Lang::Groovy && first == "groovy" => Target::Nowhere,
             None if i.alias.as_deref() == Some("*") => Target::Nowhere,
             None => {
                 let mut parts = spec.split('.');
@@ -1881,7 +1891,7 @@ impl<'a> Resolver<'a> {
                     }
                     _ => first.to_owned(),
                 };
-                Target::External(format!("module:java:{module}"))
+                Target::External(format!("module:{}:{module}", lang.name()))
             }
         };
         Binding {

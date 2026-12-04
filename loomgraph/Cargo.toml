@@ -9,6 +9,9 @@ publish = false
 
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
+# Groovy: a grammar of its own, not Java's, that reads the classes the
+# tree-sitter-groovy crate loses
+dekobon-tree-sitter-groovy = "0.7.0"
 ignore = "0.4.35"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 rayon = "1.12.0"

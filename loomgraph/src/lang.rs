@@ -28,6 +28,7 @@ pub enum Lang {
     Php,
     Ruby,
     Scala,
+    Groovy,
     /// The scripts of a `package.json`.
     Npm,
     /// A GitHub Actions workflow: its jobs and what their steps run.
@@ -35,7 +36,7 @@ pub enum Lang {
 }
 
 impl Lang {
-    pub const ALL: [Lang; 25] = [
+    pub const ALL: [Lang; 26] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -59,6 +60,7 @@ impl Lang {
         Lang::Php,
         Lang::Ruby,
         Lang::Scala,
+        Lang::Groovy,
         Lang::Npm,
         Lang::Workflow,
     ];
@@ -96,6 +98,7 @@ impl Lang {
             "php" => Lang::Php,
             "rb" | "rake" => Lang::Ruby,
             "scala" | "sc" => Lang::Scala,
+            "groovy" | "gvy" | "gradle" => Lang::Groovy,
             // A header can be either; C++ reads C.
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" => Lang::Cpp,
             _ => return None,
@@ -167,7 +170,14 @@ impl Lang {
     /// from elsewhere never lands on it.
     #[must_use]
     pub fn local_functions(self) -> bool {
-        matches!(self, Lang::Scala)
+        matches!(self, Lang::Scala | Lang::Groovy)
+    }
+
+    /// Whether a function outside any type is seen only in its own file: a
+    /// method of a Groovy script belongs to the script.
+    #[must_use]
+    pub fn script_functions(self) -> bool {
+        self == Lang::Groovy
     }
 
     /// Whether a name is visible only where it is bound, in its own file,
@@ -189,6 +199,7 @@ impl Lang {
                 | Lang::CSharp
                 | Lang::Ruby
                 | Lang::Scala
+                | Lang::Groovy
         )
     }
 
@@ -218,6 +229,7 @@ impl Lang {
             Lang::Php => "php",
             Lang::Ruby => "ruby",
             Lang::Scala => "scala",
+            Lang::Groovy => "groovy",
             Lang::Npm => "npm",
             Lang::Workflow => "workflow",
         }
@@ -248,6 +260,7 @@ impl Lang {
             Lang::Php => tree_sitter_php::LANGUAGE_PHP.into(),
             Lang::Ruby => tree_sitter_ruby::LANGUAGE.into(),
             Lang::Scala => tree_sitter_scala::LANGUAGE.into(),
+            Lang::Groovy => dekobon_tree_sitter_groovy::LANGUAGE.into(),
             Lang::Npm => tree_sitter_json::LANGUAGE.into(),
             Lang::Workflow => tree_sitter_yaml::LANGUAGE.into(),
         }
@@ -281,6 +294,7 @@ impl Lang {
             Lang::Php => include_str!("../queries/php.scm").to_owned(),
             Lang::Ruby => include_str!("../queries/ruby.scm").to_owned(),
             Lang::Scala => include_str!("../queries/scala.scm").to_owned(),
+            Lang::Groovy => include_str!("../queries/groovy.scm").to_owned(),
             Lang::Npm => include_str!("../queries/npm.scm").to_owned(),
             Lang::Workflow => include_str!("../queries/workflow.scm").to_owned(),
         }

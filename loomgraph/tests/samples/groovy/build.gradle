@@ -1,0 +1,5 @@
+def versionOf(String name) {
+    return name.trim()
+}
+
+version = versionOf("1.0")

@@ -205,6 +205,13 @@ fn scala() {
     check("scala");
 }
 
+/// Read as Java: a method called on a value lands on its declared type,
+/// or for `def` on what builds it. A Gradle script is Groovy.
+#[test]
+fn groovy() {
+    check("groovy");
+}
+
 /// Each script of `package.json` and each job of a GitHub Actions workflow
 /// is a node: it runs the files it names and calls the scripts it starts.
 #[test]
