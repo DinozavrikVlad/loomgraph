@@ -121,11 +121,12 @@ fn report(score: &Score, graph: &Graph, sample: usize) {
         score.both()
     );
     println!(
-        "precision {}, recall {}; functions with a duplicate symbol, left out: {}; unmapped references {:?}",
+        "precision {}, recall {}; functions with a duplicate symbol, left out: {}; unmapped references {:?}; callers counted as their type {}",
         percent(score.precision()),
         percent(score.recall()),
         score.duplicates,
-        score.unmapped
+        score.unmapped,
+        score.in_type
     );
     let by_via: Vec<String> = score
         .by_via()

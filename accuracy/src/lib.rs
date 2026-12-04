@@ -12,7 +12,7 @@ use protobuf::Message;
 use std::path::Path;
 
 use scip::types::occurrence::{Typed_enclosing_range, Typed_range};
-use scip::types::{Index, MultiLineRange, Occurrence, PositionEncoding, SingleLineRange};
+use scip::types::{Document, Index, MultiLineRange, Occurrence, PositionEncoding, SingleLineRange};
 
 /// `SymbolRole.Definition` in the SCIP schema.
 const DEFINITION: i32 = 1;
@@ -30,6 +30,9 @@ pub struct Score {
     pub duplicates: usize,
     /// References whose caller or callee has no single node of the graph.
     pub unmapped: BTreeMap<&'static str, usize>,
+    /// References whose caller has no node and counts as the type around
+    /// it, as a Kotlin property's getter does.
+    pub in_type: usize,
     /// Where the index saw each of its pairs first, `file:line`.
     pub place: HashMap<Pair, String>,
     /// Some symbols of the index whose definition has no single node, by
@@ -243,6 +246,56 @@ impl<'g> Nodes<'g> {
     }
 }
 
+/// Where each type of the index is defined.
+fn types<'i>(index: &'i Index, prefix: &str) -> HashMap<&'i str, (String, i32)> {
+    let mut types = HashMap::new();
+    for doc in &index.documents {
+        for occ in &doc.occurrences {
+            if occ.symbol_roles & DEFINITION != 0
+                && occ.symbol.ends_with('#')
+                && let Some(((line, _), _)) = place(occ)
+            {
+                types.insert(
+                    occ.symbol.as_str(),
+                    (format!("{prefix}{}", doc.relative_path), line),
+                );
+            }
+        }
+    }
+    types
+}
+
+/// The symbol `symbol` sits in: `pkg/Foo#` of `pkg/Foo#bar().`, of
+/// `pkg/Foo#bar.` and of `pkg/Foo#Inner#`.
+fn parent(symbol: &str) -> Option<&str> {
+    let own = match symbol.strip_suffix(").") {
+        Some(method) => &method[..method.rfind('(')?],
+        None => symbol.strip_suffix(['.', '#'])?,
+    };
+    own.rfind(['#', '/']).map(|at| &symbol[..=at])
+}
+
+/// The node of the nearest type around `symbol` that has one. scip-java
+/// puts a call in a Kotlin property's initializer in the property's getter,
+/// `Foo#getBar().`, which has no node; the graph puts it in the class, as
+/// the constructor runs it.
+fn type_around(
+    symbol: &str,
+    types: &HashMap<&str, (String, i32)>,
+    nodes: &Nodes,
+) -> Option<String> {
+    let mut at = parent(symbol)?;
+    while at.ends_with('#') {
+        if let Some((file, line)) = types.get(at)
+            && let Some(node) = nodes.at(file, *line)
+        {
+            return Some(node);
+        }
+        at = parent(at)?;
+    }
+    None
+}
+
 /// Where each function of the index is defined, and the nodes of the
 /// functions defined in more than one place under one symbol.
 fn functions<'i>(
@@ -266,20 +319,7 @@ fn functions<'i>(
     }
     // A constructor the graph has no node for, in Dart, Java or Kotlin, is
     // called as its class, as the graph links `Foo()`.
-    let mut types: HashMap<&str, (String, i32)> = HashMap::new();
-    for doc in &index.documents {
-        for occ in &doc.occurrences {
-            if occ.symbol_roles & DEFINITION != 0
-                && occ.symbol.ends_with('#')
-                && let Some(((line, _), _)) = place(occ)
-            {
-                types.insert(
-                    &occ.symbol,
-                    (format!("{prefix}{}", doc.relative_path), line),
-                );
-            }
-        }
-    }
+    let types = types(index, prefix);
     // Overloads share one node in the graph: scip-java's `f(+1).` with no
     // node of its own is `f().`'s.
     let firsts: HashMap<String, (String, i32)> = function
@@ -298,9 +338,9 @@ fn functions<'i>(
     }
     for (symbol, at) in &mut function {
         if nodes.at(&at.0, at.1).is_none()
-            && let Some(class) = symbol
-                .strip_suffix("`<constructor>`().")
-                .or_else(|| symbol.strip_suffix("`<init>`()."))
+            && let Some(class) = ["`<constructor>`(", "`<init>`("]
+                .iter()
+                .find_map(|name| symbol.rfind(name).map(|end| &symbol[..end]))
             && let Some(place) = types.get(class)
         {
             *at = place.clone();
@@ -371,6 +411,29 @@ fn is_call(line: &str, column: usize, encoding: PositionEncoding) -> bool {
     })
 }
 
+/// The definitions of `doc` that span a body: a function, or a static or a
+/// constant whose value may call one. Each one's place goes to `owner`.
+fn bodies<'i>(
+    doc: &'i Document,
+    file: &str,
+    owner: &mut HashMap<&'i str, (String, i32)>,
+) -> Vec<(Span, &'i str)> {
+    let mut found = Vec::new();
+    for occ in &doc.occurrences {
+        if occ.symbol_roles & DEFINITION != 0
+            && is_term(&occ.symbol)
+            && let Some(body) = body(occ)
+            && let Some(((line, _), _)) = place(occ)
+        {
+            found.push((body, occ.symbol.as_str()));
+            owner
+                .entry(&occ.symbol)
+                .or_insert_with(|| (file.to_owned(), line));
+        }
+    }
+    found
+}
+
 /// Compares the graph with the index. `prefix` is the folder of the index's
 /// root inside the graph's root, empty when both are the same folder;
 /// `source` is the index's root on disk, read to tell a call from another
@@ -379,6 +442,12 @@ fn is_call(line: &str, column: usize, encoding: PositionEncoding) -> bool {
 pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Score {
     let nodes = Nodes::new(graph);
     let (function, ambiguous) = functions(index, &nodes, prefix);
+    let types = types(index, prefix);
+    // Nodes that hold some calls without a definition of their own there,
+    // and the lines of those calls: the graph's calls from such a node count
+    // on those lines only. A class holds the calls of its getters, not those
+    // of its field initializers, which some indexers leave out.
+    let mut lifted = Lifted::default();
     let by_descriptor = by_descriptor(&function);
     let mut score = Score {
         duplicates: ambiguous.len(),
@@ -398,21 +467,7 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Sco
         let encoding = doc
             .position_encoding
             .enum_value_or(PositionEncoding::UnspecifiedPositionEncoding);
-        // The definitions here that span a body: a function, or a static or
-        // a constant whose value may call one.
-        let mut bodies: Vec<(Span, &str)> = Vec::new();
-        for occ in &doc.occurrences {
-            if occ.symbol_roles & DEFINITION != 0
-                && is_term(&occ.symbol)
-                && let Some(body) = body(occ)
-                && let Some(((line, _), _)) = place(occ)
-            {
-                bodies.push((body, &occ.symbol));
-                owner
-                    .entry(&occ.symbol)
-                    .or_insert_with(|| (file.clone(), line));
-            }
-        }
+        let bodies = bodies(doc, &file, &mut owner);
         for occ in &doc.occurrences {
             if occ.symbol_roles & DEFINITION != 0 {
                 continue;
@@ -441,7 +496,21 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Sco
                 continue;
             };
             let (holder_file, holder_line) = &owner[holder];
-            let a = nodes.at(holder_file, *holder_line);
+            let a = nodes.at(holder_file, *holder_line).or_else(|| {
+                // An overload or a constructor with no node of its own
+                // holds calls as the node it has as a callee does.
+                let found = function
+                    .get(holder)
+                    .and_then(|(f, l)| nodes.at(f, *l))
+                    .or_else(|| {
+                        let around = type_around(holder, &types, &nodes)?;
+                        score.in_type += 1;
+                        Some(around)
+                    })?;
+                lifted.nodes.insert(found.clone());
+                lifted.sites.insert((file.clone(), start.0 + 1));
+                Some(found)
+            });
             let b = nodes.at(&callee.0, callee.1);
             if [&a, &b]
                 .iter()
@@ -471,9 +540,16 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Sco
         .filter_map(|(file, line)| nodes.at(file, *line))
         .collect();
     score.add_ours(graph_pairs(
-        index, graph, prefix, &callees, &holders, &ambiguous,
+        index, graph, prefix, &callees, &holders, &lifted, &ambiguous,
     ));
     score
+}
+
+#[derive(Default)]
+struct Lifted {
+    nodes: HashSet<String>,
+    /// `(file, line)`, the line from 1.
+    sites: HashSet<(String, i32)>,
 }
 
 /// The graph's `calls` from a file the index covers to a function it knows.
@@ -486,6 +562,7 @@ fn graph_pairs(
     prefix: &str,
     callees: &HashSet<String>,
     holders: &HashSet<String>,
+    lifted: &Lifted,
     ambiguous: &HashSet<String>,
 ) -> Vec<(Pair, Option<Via>)> {
     let parent: HashMap<&str, &str> = graph
@@ -496,7 +573,7 @@ fn graph_pairs(
         .collect();
     let lift = |id: &str| -> String {
         let mut at = id;
-        while !holders.contains(at) {
+        while !holders.contains(at) && !lifted.nodes.contains(at) {
             match parent.get(at) {
                 Some(up) => at = up,
                 None => return id.to_owned(),
@@ -534,7 +611,11 @@ fn graph_pairs(
             // A call from no function the index knows, such as one at the
             // top of a file or in an anonymous callback there, has no pair
             // in the index to be checked against.
-            (source != target && holders.contains(&source)).then_some(((source, target), edge.via))
+            let held = holders.contains(&source)
+                || (lifted.nodes.contains(&source)
+                    && i32::try_from(edge.line)
+                        .is_ok_and(|line| lifted.sites.contains(&(edge.file.clone(), line))));
+            (source != target && held).then_some(((source, target), edge.via))
         })
         .collect()
 }
@@ -748,5 +829,113 @@ mod typed {
         };
         assert_eq!(place(&occ), Some(((4, 5), (4, 9))));
         assert_eq!(body(&occ), Some(((3, 0), (7, 1))));
+    }
+}
+
+#[cfg(test)]
+mod kotlin {
+    use loomgraph::graph::{Edge, Graph, Node};
+    use scip::types::{Document, Index, Occurrence};
+
+    use super::{compare, parent};
+
+    fn node(id: &str, kind: &str, line: u32) -> Node {
+        Node {
+            id: format!("a.kt::{id}"),
+            label: id.to_owned(),
+            kind: kind.to_owned(),
+            file: "a.kt".to_owned(),
+            line,
+        }
+    }
+
+    fn calls(from: &str, to: &str, line: u32) -> Edge {
+        Edge {
+            source: format!("a.kt::{from}"),
+            target: format!("a.kt::{to}"),
+            relation: "calls".to_owned(),
+            file: "a.kt".to_owned(),
+            line,
+            via: None,
+        }
+    }
+
+    #[test]
+    fn a_parent_is_the_symbol_a_member_sits_in() {
+        assert_eq!(parent("m p/Row#getBuilder()."), Some("m p/Row#"));
+        assert_eq!(parent("m p/Row#`<init>`(+1)."), Some("m p/Row#"));
+        assert_eq!(parent("m p/Row#Companion#"), Some("m p/Row#"));
+        assert_eq!(parent("m p/Row#size."), Some("m p/Row#"));
+        assert_eq!(parent("m p/Row#"), Some("m p/"));
+    }
+
+    /// scip-java puts `build()` of a property's initializer in its getter,
+    /// which has no node, and gives the field `other` no body at all; the
+    /// second `add` has no node, as overloads share one.
+    #[test]
+    fn a_getter_holds_calls_as_its_class_and_an_overload_as_the_first() {
+        let sym = |s: &str| format!("scip-java maven g a 1 p/{s}");
+        let occ = |symbol: &str, range: &[i32], enclosing: &[i32], roles: i32| Occurrence {
+            symbol: sym(symbol),
+            range: range.to_vec(),
+            enclosing_range: enclosing.to_vec(),
+            symbol_roles: roles,
+            ..Occurrence::default()
+        };
+        let index = Index {
+            documents: vec![Document {
+                relative_path: "a.kt".to_owned(),
+                text: [
+                    "class Row {",
+                    "    private val builder = build()",
+                    "    private val other = use()",
+                    "    fun add(x: Int) { build() }",
+                    "    fun add(x: String) { use() }",
+                    "}",
+                    "fun build() {}",
+                    "fun use() {}",
+                ]
+                .join("\n"),
+                occurrences: vec![
+                    occ("Row#", &[0, 6, 9], &[0, 0, 5, 1], 1),
+                    occ("Row#getBuilder().", &[1, 16, 23], &[1, 4, 1, 33], 1),
+                    occ("build().", &[1, 26, 31], &[], 0),
+                    occ("use().", &[2, 24, 27], &[], 0),
+                    occ("Row#add().", &[3, 8, 11], &[3, 4, 3, 31], 1),
+                    occ("build().", &[3, 22, 27], &[], 0),
+                    occ("Row#add(+1).", &[4, 8, 11], &[4, 4, 4, 32], 1),
+                    occ("use().", &[4, 25, 28], &[], 0),
+                    occ("build().", &[6, 4, 9], &[6, 0, 6, 14], 1),
+                    occ("use().", &[7, 4, 7], &[7, 0, 7, 12], 1),
+                ],
+                ..Document::default()
+            }],
+            ..Index::default()
+        };
+        let graph = Graph {
+            format: 1,
+            nodes: vec![
+                node("Row", "type", 1),
+                node("Row::add", "method", 4),
+                node("build", "function", 7),
+                node("use", "function", 8),
+            ],
+            edges: vec![
+                calls("Row", "build", 2),
+                calls("Row", "use", 3),
+                calls("Row::add", "build", 4),
+                calls("Row::add", "use", 5),
+            ],
+        };
+        let score = compare(&index, &graph, "", std::path::Path::new("."));
+        let pair = |a: &str, b: &str| (format!("a.kt::{a}"), format!("a.kt::{b}"));
+        let want = [
+            pair("Row", "build"),
+            pair("Row::add", "build"),
+            pair("Row::add", "use"),
+        ];
+        assert_eq!(score.truth.iter().cloned().collect::<Vec<_>>(), want);
+        assert_eq!(score.ours.iter().cloned().collect::<Vec<_>>(), want);
+        assert_eq!(score.in_type, 1);
     }
 }
