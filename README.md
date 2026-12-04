@@ -45,6 +45,12 @@ is a node; code also gives its functions, methods, types and constants, and
 links for what contains, calls, imports, implements and extends what, and
 which constants a function reads. A call or a read is linked only when
 exactly one definition fits it, so a link in the graph is never a guess.
+A constant in TypeScript and JavaScript is a top-level `const` that is not a
+function; one whose name is not in capitals (`stop`, `cardClass`) is read
+only in a file that declares that name once, so a parameter or a local of
+the same name never takes its links. In Python a name in capitals in a class
+body is a constant of the class, read as `Kind.ADMIN`, `self.ADMIN` or
+`cls.ADMIN`.
 In Java, C#, PHP, Ruby, Scala, Groovy and Zig a method called on a variable is looked up in the
 type the variable is declared with (`Gson gson`, `var gson = new Gson()`,
 `gson = Gson.new`) and the types it extends. A call on what a method returns

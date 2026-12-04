@@ -8,6 +8,10 @@ node method src/index.ts::FileStore::name L12
 node interface src/index.ts::Named L7
 node method src/index.ts::Named::name L8
 node function src/index.ts::open L17
+node function src/index.ts::split L25
+node file src/shadow.ts
+node constant src/shadow.ts::first L8
+node function src/shadow.ts::pick L4 [parameter carries imported name no read file]
 node file src/store.ts
 node type src/store.ts::Store L1
 node method src/store.ts::Store::constructor L2
@@ -33,7 +37,10 @@ node file src/util.ts
 node constant src/util.ts::MAX_PATH L3
 node constant src/util.ts::SEP L4
 node function src/util.ts::clean L1
+node function src/util.ts::encode L14
+node constant src/util.ts::encoder L11
 node function src/util.ts::join L6
+node constant src/util.ts::separators L10
 node file tsconfig.json
 edge contains src/App.tsx -> src/App.tsx::App
 edge contains src/App.tsx -> src/App.tsx::Panel
@@ -43,6 +50,7 @@ edge calls src/App.tsx::App -> src/index.ts::open via import
 edge contains src/index.ts -> src/index.ts::FileStore
 edge contains src/index.ts -> src/index.ts::Named
 edge contains src/index.ts -> src/index.ts::open
+edge contains src/index.ts -> src/index.ts::split
 edge imports src/index.ts -> module:javascript:express
 edge imports src/index.ts -> src/store.ts
 edge imports src/index.ts -> src/util.ts
@@ -54,6 +62,10 @@ edge contains src/index.ts::Named -> src/index.ts::Named::name
 edge calls src/index.ts::open -> src/store.ts::Store via import
 edge calls src/index.ts::open -> src/store.ts::Store::save via type
 edge references src/index.ts::open -> src/util.ts::MAX_PATH via path
+edge references src/index.ts::split -> src/util.ts::separators via path
+edge contains src/shadow.ts -> src/shadow.ts::first
+edge contains src/shadow.ts -> src/shadow.ts::pick
+edge imports src/shadow.ts -> src/util.ts
 edge contains src/store.ts -> src/store.ts::Store
 edge contains src/store.ts::Store -> src/store.ts::Store::constructor
 edge contains src/store.ts::Store -> src/store.ts::Store::save
@@ -90,5 +102,10 @@ edge calls src/typed.ts::Repo::find -> src/store.ts::Store via import
 edge contains src/util.ts -> src/util.ts::MAX_PATH
 edge contains src/util.ts -> src/util.ts::SEP
 edge contains src/util.ts -> src/util.ts::clean
+edge contains src/util.ts -> src/util.ts::encode
+edge contains src/util.ts -> src/util.ts::encoder
 edge contains src/util.ts -> src/util.ts::join
+edge contains src/util.ts -> src/util.ts::separators
+edge references src/util.ts::encode -> src/util.ts::encoder via file
+edge references src/util.ts::encode -> src/util.ts::separators via file
 edge references src/util.ts::join -> src/util.ts::SEP via file

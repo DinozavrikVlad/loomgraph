@@ -248,14 +248,14 @@ pub struct FileFacts {
 }
 
 /// One query match, reduced to what the rest of this module needs.
-struct Hit<'t> {
-    category: String,
-    node: Node<'t>,
-    pattern: usize,
-    captures: BTreeMap<String, String>,
+pub(crate) struct Hit<'t> {
+    pub(crate) category: String,
+    pub(crate) node: Node<'t>,
+    pub(crate) pattern: usize,
+    pub(crate) captures: BTreeMap<String, String>,
     /// Where the `@name` capture starts, 1-based: the line a compiler
     /// names for a definition, past its annotations and attributes.
-    name_line: Option<u32>,
+    pub(crate) name_line: Option<u32>,
 }
 
 /// Parses `source` as `lang`. A file the grammar can't fully parse still
@@ -629,13 +629,19 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
         .filter(|h| h.category == "definition.function")
         .map(|h| (h.node.start_byte(), h.node.end_byte()))
         .collect();
-    let hits: Vec<Hit> = hits
+    let mut hits: Vec<Hit> = hits
         .into_iter()
         .filter(|h| {
             h.category != "definition.constant"
                 || !functions.contains(&(h.node.start_byte(), h.node.end_byte()))
         })
         .collect();
+    if matches!(
+        lang,
+        Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Astro
+    ) {
+        crate::ecma::value_reads(tree.root_node(), bytes, lang == Lang::Astro, &mut hits);
+    }
     let mut out = facts(lang, &hits, bytes);
     if lang != Lang::Sql {
         embedded_tables(tree.root_node(), bytes, &mut out);

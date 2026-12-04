@@ -37,6 +37,8 @@ setup = "npm install --ignore-scripts --no-audit --no-fund --no-package-lock"
 index = "npx --yes @sourcegraph/scip-typescript@0.6.2 index --output {out}"
 precision = 1.0
 recall = 1.0
+reads_precision = 1.0
+reads_recall = 1.0
 
 [[project]]
 name = "click"

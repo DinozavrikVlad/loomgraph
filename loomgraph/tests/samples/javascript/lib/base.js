@@ -14,4 +14,8 @@ export class Base {
   plain() {
     return fmt.format("report");
   }
+
+  hello() {
+    return fmt.greeting;
+  }
 }

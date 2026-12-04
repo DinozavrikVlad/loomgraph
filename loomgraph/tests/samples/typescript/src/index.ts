@@ -2,7 +2,7 @@ import { Store } from "./store";
 import * as util from "./util";
 // @ts-expect-error: a package from outside, not installed here
 import express from "express";
-import { MAX_PATH } from "./util";
+import { MAX_PATH, separators } from "./util";
 
 export interface Named {
   name(): string;
@@ -20,4 +20,8 @@ export function open(path: string): Store {
   store.save();
   express();
   return store;
+}
+
+export function split(path: string): string[] {
+  return path.split(separators[0]).concat(util.separators, { separators }.separators);
 }

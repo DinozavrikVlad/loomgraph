@@ -602,16 +602,11 @@ impl<'a> Resolver<'a> {
             {
                 let files = self.target_files(&b.target);
                 let item = b.item.as_deref().unwrap_or(&read.name);
-                let mut found: Vec<usize> = named(item)
+                let found: Vec<usize> = named(item)
                     .into_iter()
                     .filter(|&c| files.contains(&self.defs[c].file))
                     .collect();
-                // Python's `GUEST = Kind.GUEST`: the module's name is the
-                // one imported, not the class's
-                if found.len() > 1 {
-                    found.retain(|&c| self.def(c).owners.is_empty());
-                }
-                return one(&found).map(|c| (c, Via::Import));
+                return self.imported_one(&found).map(|c| (c, Via::Import));
             }
             if sql {
                 return placed(self.tiers(fi, &named(&read.name), imported));
@@ -680,6 +675,20 @@ impl<'a> Resolver<'a> {
             return None;
         }
         self.tiers(fi, &of_type, imported).map(|c| (c, via))
+    }
+
+    /// The one constant a name imported from a file lands on. Python's
+    /// `GUEST = Kind.GUEST` gives the file two: the module's is the one an
+    /// import names, not the class's.
+    fn imported_one(&self, found: &[usize]) -> Option<usize> {
+        one(found).or_else(|| {
+            let top: Vec<usize> = found
+                .iter()
+                .copied()
+                .filter(|&c| self.def(c).owners.is_empty())
+                .collect();
+            one(&top)
+        })
     }
 
     /// The definition a definition belongs to: the one its owner names, in

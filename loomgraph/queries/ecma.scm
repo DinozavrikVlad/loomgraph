@@ -68,14 +68,16 @@
   function: (import)
   arguments: (arguments . (string (string_fragment) @path))) @import
 
-; A constant is a top-level `const` written in capitals, and read by that name.
+; A constant is a top-level `const` that is not a function. A name in capitals
+; is read by that name here; others, which a local can carry too, are read
+; in `src/ecma.rs`.
 (program
   (lexical_declaration
-    (variable_declarator name: (identifier) @name (#match? @name "^[A-Z][A-Z0-9_]+$")) @definition.constant))
+    (variable_declarator name: (identifier) @name) @definition.constant))
 (program
   (export_statement
     declaration: (lexical_declaration
-      (variable_declarator name: (identifier) @name (#match? @name "^[A-Z][A-Z0-9_]+$")) @definition.constant)))
+      (variable_declarator name: (identifier) @name) @definition.constant)))
 ((identifier) @name @reference.read (#match? @name "^[A-Z][A-Z0-9_]+$"))
 (member_expression
   object: (identifier) @owner
