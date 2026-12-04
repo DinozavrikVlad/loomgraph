@@ -6,6 +6,7 @@
 //! `mcp.json`. An agent that isn't here is skipped.
 
 use std::fmt::Write as _;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -237,12 +238,52 @@ fn quoted(path: &str) -> String {
     }
 }
 
+/// Writes `text` beside `file` and renames it over, so that a crash or a full
+/// disk midway leaves the old file whole. A file reached through links, as
+/// dotfile managers make them, is replaced at the end of the links, which
+/// stay, and keeps its mode.
 fn save(file: &Path, text: &str) -> Result<(), String> {
+    let file = end_of_links(file);
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("can't create {}: {e}", parent.display()))?;
     }
-    std::fs::write(file, text).map_err(|e| format!("can't write {}: {e}", file.display()))
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let partial = file.with_file_name(format!(".{name}.{}.partial", std::process::id()));
+    write_then_rename(&partial, &file, text).map_err(|e| {
+        let _ = std::fs::remove_file(&partial);
+        format!("can't write {}: {e}", file.display())
+    })
+}
+
+/// The mode goes on before the text, so a file only its owner may read is
+/// never readable by others on the way.
+fn write_then_rename(partial: &Path, file: &Path, text: &str) -> std::io::Result<()> {
+    let mode = std::fs::metadata(file).ok().map(|m| m.permissions());
+    let mut out = std::fs::File::create(partial)?;
+    if let Some(mode) = mode {
+        out.set_permissions(mode)?;
+    }
+    out.write_all(text.as_bytes())?;
+    out.sync_all()?;
+    drop(out);
+    std::fs::rename(partial, file)
+}
+
+/// The file `file` leads to through its links, which may not exist yet.
+fn end_of_links(file: &Path) -> PathBuf {
+    let mut file = file.to_path_buf();
+    // Bounded, so a loop of links ends.
+    for _ in 0..40 {
+        let Ok(to) = std::fs::read_link(&file) else {
+            break;
+        };
+        file = match file.parent() {
+            Some(dir) => dir.join(to),
+            None => to,
+        };
+    }
+    file
 }
 
 /// loomgraph's folder in the user's data folder, where the plugins are
