@@ -18,4 +18,4 @@ Notable changes, newest first.
   search, the links of a node, filters and a light or dark theme.
 - The repository: license, checks and CI.
 - `accuracy/`: the graph's calls measured against a compiler's SCIP index,
-  with floors CI holds.
+  or a Swift build's index store, with floors CI holds.

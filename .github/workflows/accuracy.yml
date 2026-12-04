@@ -20,7 +20,8 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      # The runner has Node.js, Go and a JDK; Dart indexes postgresql-dart.
+      # The runner has Node.js, Go, a JDK and Swift; Dart indexes
+      # postgresql-dart.
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
         with:
           sdk: 3.14.2

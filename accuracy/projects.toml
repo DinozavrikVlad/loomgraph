@@ -88,3 +88,14 @@ setup = "curl -fsSL -o ../scip-java-0.14.2 https://github.com/sourcegraph/scip-j
 index = "../scip-java-0.14.2 index --output {out}"
 precision = 1.0
 recall = 0.982
+
+[[project]]
+name = "swift-argument-parser"
+language = "Swift"
+repo = "https://github.com/apple/swift-argument-parser"
+commit = "cdd0ef3755280949551dc26dee5de9ddeda89f54"
+# No SCIP indexer exists for Swift: a clean build with its tests writes the
+# compiler's index store, read through the toolchain's libIndexStore.
+index = "swift package clean && swift build --build-tests -Xswiftc -index-store-path -Xswiftc {store}"
+precision = 0.959
+recall = 0.657

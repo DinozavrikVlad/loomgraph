@@ -108,11 +108,13 @@ reads, and a few it doesn't, such as Nix. A language is a tree-sitter grammar an
 The calls in the graph are checked against a compiler's. A
 [SCIP](https://github.com/scip-code/scip) index, such as `rust-analyzer scip`
 or `scip-typescript` writes, lists every call as the compiler resolved it,
-and `accuracy/` compares the two on open projects pinned to a commit:
+and `accuracy/` compares the two on open projects pinned to a commit. Swift
+has no SCIP indexer: there the index is the store the compiler writes during
+a build, read through the toolchain's `libIndexStore`.
 
 | Project | Language | Precision | Recall |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 100.0% | 94.9% |
+| loomgraph | Rust | 99.8% | 94.8% |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 99.8% | 84.9% |
 | [cobra](https://github.com/spf13/cobra) | Go | 99.9% | 99.5% |
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100.0% | 100.0% |
@@ -120,6 +122,7 @@ and `accuracy/` compares the two on open projects pinned to a commit:
 | [ws](https://github.com/websockets/ws) | JavaScript | 95.9% | 94.3% |
 | [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 91.1% | 93.4% |
 | [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 100.0% | 98.2% |
+| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 95.9% | 65.7% |
 
 Precision is the share of the graph's calls the compiler confirms, recall
 the share of the compiler's calls the graph finds. A call is a name

@@ -1,8 +1,9 @@
 //! `accuracy compare <index.scip> <graph.json | folder>` compares one graph
 //! with one SCIP index; `accuracy run [--check] [name…]` fetches and indexes
 //! the projects in `projects.toml`, builds their graphs and compares them;
-//! `accuracy show <index.scip> <file>[:<line>]` lists what the index says
-//! there, to see what a pair rests on.
+//! `accuracy show <index> <file>[:<line>]` lists what the index says
+//! there, to see what a pair rests on: a SCIP file, or a Swift index store
+//! folder with the project's folder after it.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -15,7 +16,8 @@ use serde::Deserialize;
 const USAGE: &str = "usage:
   accuracy compare <index.scip> <graph.json | folder> [--source <folder>] [--prefix <folder/>] [--sample <n>]
   accuracy run [--check] [--reindex] [--sample <n>] [<name>…]
-  accuracy show <index.scip> <file>[:<line>]";
+  accuracy show <index.scip> <file>[:<line>]
+  accuracy show <index store> <project folder> <file>[:<line>]";
 
 #[derive(Deserialize)]
 struct List {
@@ -34,6 +36,8 @@ struct Project {
     /// Run once in a fresh clone before indexing: `npm ci` and the like.
     setup: Option<String>,
     /// The indexer, run in the project's folder; `{out}` is the index file.
+    /// A Swift build writes no SCIP: `{store}` is the folder of its index
+    /// store.
     index: String,
     /// The floors `run --check` holds, as fractions.
     precision: f64,
@@ -108,19 +112,13 @@ fn compare_one(args: &[String]) -> Result<ExitCode, String> {
 /// and columns from 1, `def` for a definition, the symbol, and the range of
 /// the body a definition spans.
 fn show(args: &[String]) -> Result<ExitCode, String> {
+    if let [store, root, at] = args {
+        return show_store(Path::new(store), Path::new(root), at);
+    }
     let [index, at] = args else {
         return Err(USAGE.to_owned());
     };
-    let (file, line) = match at.rsplit_once(':') {
-        Some((file, line)) => (
-            file,
-            Some(
-                line.parse::<i32>()
-                    .map_err(|_| format!("{at}: the line is not a number"))?,
-            ),
-        ),
-        None => (at.as_str(), None),
-    };
+    let (file, line) = file_and_line(at)?;
     let index = read_index(&std::fs::read(index).map_err(|e| format!("{index}: {e}"))?)?;
     let doc = index
         .documents
@@ -131,7 +129,7 @@ fn show(args: &[String]) -> Result<ExitCode, String> {
         let Some(((row, from), (_, to))) = accuracy::place(occ) else {
             continue;
         };
-        if line.is_some_and(|l| l != row + 1) {
+        if line.is_some_and(|l| i64::from(l) != i64::from(row) + 1) {
             continue;
         }
         let def = if occ.symbol_roles & 1 != 0 {
@@ -149,6 +147,52 @@ fn show(args: &[String]) -> Result<ExitCode, String> {
             to + 1,
             occ.symbol
         );
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `file[:line]` as a path and a line from 1.
+fn file_and_line(at: &str) -> Result<(&str, Option<u32>), String> {
+    match at.rsplit_once(':') {
+        Some((file, line)) => Ok((
+            file,
+            Some(
+                line.parse()
+                    .map_err(|_| format!("{at}: the line is not a number"))?,
+            ),
+        )),
+        None => Ok((at, None)),
+    }
+}
+
+/// `show` for a Swift index store: each occurrence with its roles, the
+/// kind and name of its symbol, its USR and its relations, in hex roles.
+fn show_store(store: &Path, root: &Path, at: &str) -> Result<ExitCode, String> {
+    let (file, line) = file_and_line(at)?;
+    let root = std::fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
+    let files = accuracy::indexstore::read(store, &root)?;
+    let wanted = root.join(file);
+    for f in files.iter().filter(|f| f.path == wanted) {
+        for occ in &f.occurrences {
+            if line.is_some_and(|l| l != occ.line) {
+                continue;
+            }
+            let relations: Vec<String> = occ
+                .relations
+                .iter()
+                .map(|(roles, s)| format!("{roles:#x} {} {}", s.name, s.usr))
+                .collect();
+            println!(
+                "{}:{} {:#x} k{} {} {} [{}]",
+                occ.line,
+                occ.column,
+                occ.roles,
+                occ.symbol.kind,
+                occ.symbol.name,
+                occ.symbol.usr,
+                relations.join("; ")
+            );
+        }
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -264,7 +308,9 @@ fn prepare(project: &Project, work: &Path, reindex: bool) -> Result<(PathBuf, Pa
     };
     let short = &commit[..commit.len().min(12)];
     let dir = work.join(format!("{}-{short}", project.name));
-    let out = work.join(format!("{}-{short}.scip", project.name));
+    let store = project.index.contains("{store}");
+    let kind = if store { "store" } else { "scip" };
+    let out = work.join(format!("{}-{short}.{kind}", project.name));
     if !dir.join(".git").exists() {
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         for step in [
@@ -285,8 +331,12 @@ fn prepare(project: &Project, work: &Path, reindex: bool) -> Result<(PathBuf, Pa
         std::fs::write(&ready, "").map_err(|e| format!("{}: {e}", ready.display()))?;
     }
     if reindex || !out.exists() {
+        if store && out.exists() {
+            std::fs::remove_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+        }
+        let at = out.display().to_string();
         shell(
-            &project.index.replace("{out}", &out.display().to_string()),
+            &project.index.replace("{out}", &at).replace("{store}", &at),
             &dir,
         )?;
     }
@@ -322,10 +372,16 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             continue;
         }
         let (dir, out) = prepare(project, &work, reindex)?;
-        let bytes = std::fs::read(&out).map_err(|e| format!("{}: {e}", out.display()))?;
-        let index = read_index(&bytes)?;
         let graph = graph_of(&dir)?;
-        let score = compare(&index, &graph, "", &dir);
+        let score = if out.is_dir() {
+            // The compiler names files by their real path.
+            let root =
+                std::fs::canonicalize(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            accuracy::indexstore::compare(&accuracy::indexstore::read(&out, &root)?, &root, &graph)
+        } else {
+            let bytes = std::fs::read(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+            compare(&read_index(&bytes)?, &graph, "", &dir)
+        };
         println!("== {} ({})", project.name, project.language);
         report(&score, &graph, sample);
         measured += 1;

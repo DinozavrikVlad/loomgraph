@@ -112,11 +112,13 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 [SCIP](https://github.com/scip-code/scip), такой, какой пишут
 `rust-analyzer scip` или `scip-typescript`, перечисляет каждый вызов так,
 как его разрешил компилятор, а `accuracy/` сравнивает их на открытых
-проектах, закреплённых на коммите:
+проектах, закреплённых на коммите. Для Swift индексатора SCIP нет: там индекс
+это хранилище, которое компилятор пишет при сборке, а читается оно через
+`libIndexStore` из набора Swift.
 
 | Проект | Язык | Точность | Полнота |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 100,0% | 94,9% |
+| loomgraph | Rust | 99,8% | 94,8% |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 99,8% | 84,9% |
 | [cobra](https://github.com/spf13/cobra) | Go | 99,9% | 99,5% |
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100,0% | 100,0% |
@@ -124,6 +126,7 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 | [ws](https://github.com/websockets/ws) | JavaScript | 95,9% | 94,3% |
 | [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 91,1% | 93,4% |
 | [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 100,0% | 98,2% |
+| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 95,9% | 65,7% |
 
 Точность: доля вызовов графа, которые подтверждает компилятор; полнота: доля
 вызовов компилятора, которые нашёл граф. Вызов это имя, за которым идёт `(`:

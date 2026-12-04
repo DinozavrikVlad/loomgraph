@@ -5,6 +5,8 @@
 //! and so is each `calls` edge of the graph. A node is matched to a SCIP
 //! definition by its file and line.
 
+pub mod indexstore;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use loomgraph::graph::{Graph, Via};
@@ -609,19 +611,34 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Sco
             }
         }
     }
-    let callees: HashSet<String> = function
-        .values()
-        .filter_map(|(file, line)| nodes.at(file, *line))
-        .filter(|id| !ambiguous.contains(id))
-        .collect();
-    let holders: HashSet<String> = owner
-        .values()
-        .filter_map(|(file, line)| nodes.at(file, *line))
-        .collect();
+    let mut callees = landed(function.values(), &nodes);
+    callees.retain(|id| !ambiguous.contains(id));
+    let holders = landed(owner.values(), &nodes);
+    let files = covered(index, prefix);
     score.add_ours(graph_pairs(
-        index, graph, prefix, &callees, &holders, &lifted, &ambiguous,
+        &files, graph, &callees, &holders, &lifted, &ambiguous,
     ));
     score
+}
+
+/// The nodes defined at these places.
+fn landed<'p>(
+    places: impl IntoIterator<Item = &'p (String, i32)>,
+    nodes: &Nodes,
+) -> HashSet<String> {
+    places
+        .into_iter()
+        .filter_map(|(file, line)| nodes.at(file, *line))
+        .collect()
+}
+
+/// The files of the index, as the graph names them.
+fn covered(index: &Index, prefix: &str) -> HashSet<String> {
+    index
+        .documents
+        .iter()
+        .map(|d| format!("{prefix}{}", d.relative_path))
+        .collect()
 }
 
 #[derive(Default)]
@@ -636,9 +653,8 @@ struct Lifted {
 /// nested function) counts from the nearest definition around it that the
 /// index names, as the index counts it.
 fn graph_pairs(
-    index: &Index,
+    files: &HashSet<String>,
     graph: &Graph,
-    prefix: &str,
     callees: &HashSet<String>,
     holders: &HashSet<String>,
     lifted: &Lifted,
@@ -660,11 +676,6 @@ fn graph_pairs(
         }
         at.to_owned()
     };
-    let files: HashSet<String> = index
-        .documents
-        .iter()
-        .map(|d| format!("{prefix}{}", d.relative_path))
-        .collect();
     let file_of: HashMap<&str, &str> = graph
         .nodes
         .iter()
