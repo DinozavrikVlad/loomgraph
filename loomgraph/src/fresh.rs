@@ -22,6 +22,9 @@ pub const GRAPH: &str = "graph.json";
 const STAMP: &str = "stamp";
 /// Next to the graph: the file a build holds locked.
 const LOCK: &str = "lock";
+/// Next to the graph: what its build left unread, a path to a line. Kept
+/// apart so the graph's bytes stay those of the tree.
+const UNREAD: &str = "unread";
 
 /// A graph built because the one on disk was missing or stale.
 #[derive(Debug)]
@@ -195,6 +198,14 @@ pub fn rebuild(root: &Path) -> Result<Built, String> {
     build_now(root)
 }
 
+/// What the last build of `root` left unread, as its summary names them;
+/// empty when it left nothing or no build wrote the list.
+pub fn unread(root: &Path) -> Vec<String> {
+    std::fs::read_to_string(root.join(OUT_DIR).join(UNREAD))
+        .map(|text| text.lines().map(str::to_owned).collect())
+        .unwrap_or_default()
+}
+
 /// Whether the graph on disk was built from the files as they are now.
 fn current(root: &Path) -> Result<bool, String> {
     let out = root.join(OUT_DIR);
@@ -228,7 +239,7 @@ fn build_now(root: &Path) -> Result<Built, String> {
     let stamp = stamp(root)?;
     let kept = folder(root)?.join(cache::FILE);
     let (graph, summary, lines) = build_from(root, Cache::load(&kept, &PROGRAM))?;
-    let path = write(root, &graph, &stamp)?;
+    let path = write(root, &graph, &summary.skipped, &stamp)?;
     replace(&kept, &cache::text(&PROGRAM, &lines))?;
     Ok(Built {
         graph,
@@ -271,11 +282,14 @@ fn not_a_link(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Writes `graph` and its `stamp` under `root`.
-fn write(root: &Path, graph: &Graph, stamp: &str) -> Result<PathBuf, String> {
+/// Writes `graph`, what its build left `unread` and its `stamp` under
+/// `root`.
+fn write(root: &Path, graph: &Graph, unread: &[String], stamp: &str) -> Result<PathBuf, String> {
     let out = folder(root)?;
     let path = out.join(GRAPH);
     replace(&path, &graph.to_json())?;
+    let list: String = unread.iter().map(|p| format!("{p}\n")).collect();
+    replace(&out.join(UNREAD), &list)?;
     // After the graph: a stamp that outlives a failed write would vouch
     // for the old graph.
     replace(&out.join(STAMP), stamp)?;

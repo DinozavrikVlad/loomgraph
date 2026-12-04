@@ -100,8 +100,8 @@ enum Command {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Show what the graph holds and how many sections wait for a model's
-    /// links
+    /// Show what the graph holds, how many sections wait for a model's
+    /// links and which files the last build left unread
     Status,
     /// Serve query, explain, path and the linking of documents as MCP tools
     /// on stdin and stdout, for agents that take tools that way
@@ -226,12 +226,21 @@ fn run_build(root: &Path) -> Result<(), String> {
         path.display()
     );
     if !summary.skipped.is_empty() {
-        println!(
-            "Not read, over 1 MiB, not UTF-8 or can't be opened: {}",
-            summary.skipped.join(", ")
-        );
+        println!("{NOT_READ}: {}", summary.skipped.join(", "));
     }
     Ok(())
+}
+
+/// What `build` and `status` say before the paths a build left unread.
+const NOT_READ: &str = "Not read, over 1 MiB, not UTF-8 or can't be opened";
+
+/// `n` files, in words.
+fn files(n: usize) -> String {
+    if n == 1 {
+        "1 file".to_owned()
+    } else {
+        format!("{n} files")
+    }
 }
 
 fn run_view(graph: Option<PathBuf>) -> Result<(), String> {
@@ -274,6 +283,15 @@ fn locate(graph: Option<PathBuf>) -> Result<(PathBuf, Option<Graph>), String> {
                 b.graph.edges.len(),
                 b.seconds
             );
+            // Else the answer's "no node is named" would be all they hear
+            // of a file that was never parsed.
+            if !b.summary.skipped.is_empty() {
+                eprintln!(
+                    "loomgraph: {} not read, over 1 MiB, not UTF-8 or can't be opened: \
+                     `loomgraph status` names them",
+                    files(b.summary.skipped.len())
+                );
+            }
             b.graph
         }),
     ))
@@ -418,6 +436,21 @@ fn run_status() -> Result<(), String> {
     );
     if s.waiting > 0 {
         println!("Run `loomgraph link-docs` to ask about the waiting ones.");
+    }
+    let unread = fresh::unread(&root);
+    if !unread.is_empty() {
+        const SHOWN: usize = 5;
+        let more = unread.len().saturating_sub(SHOWN);
+        println!(
+            "{NOT_READ}: {}: {}{}",
+            files(unread.len()),
+            unread[..unread.len() - more].join(", "),
+            if more > 0 {
+                format!(" and {more} more")
+            } else {
+                String::new()
+            }
+        );
     }
     Ok(())
 }

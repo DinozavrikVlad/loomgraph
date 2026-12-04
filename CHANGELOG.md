@@ -31,8 +31,8 @@ Notable changes, newest first.
   signed in, which files and definitions each section of the documents is
   about, checks the answer and adds `about` edges; a section is asked again
   only when its text changes or a file it named is gone.
-- `loomgraph status`: the graph's size and how many sections a model
-  linked or still has to answer.
+- `loomgraph status`: the graph's size, how many sections a model
+  linked or still has to answer, and the files the last build left unread.
 - `loomgraph mcp`: `sections_to_link` and `link_sections`, for an agent
   without Claude Code to link the documents in its own session.
 - `loomgraph view`: the graph as one HTML page that opens offline, with

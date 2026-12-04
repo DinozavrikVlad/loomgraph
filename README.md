@@ -38,7 +38,7 @@ module is for. The same files always give the same graph.
 | `loomgraph view` | The graph as a page to browse, in `loomgraph-out/graph.html` | Works |
 | `loomgraph mcp` | `query`, `explain`, `path` and linking the documents as MCP tools, for agents | Works |
 | `loomgraph link-docs` | Asks a model what each section of the documents is about, and adds those links | Works |
-| `loomgraph status` | What the graph holds and how many sections wait for a model's links | Works |
+| `loomgraph status` | What the graph holds, how many sections wait for a model's links and which files were not read | Works |
 
 `build` reads the files git would track, so `.gitignore` applies. Every file
 is a node; code also gives its functions, methods, types and constants, and
@@ -155,9 +155,12 @@ never counts as what it is about. The answers are kept in
 model" and "Described by, says a model". If that file can't be read, the
 graph is built without them and says so, and `link-docs` asks nothing and
 leaves the file as it is. `LOOMGRAPH_CLAUDE` names the
-program when it isn't `claude` on the path. `status` gives the graph's size
-and how many sections a model linked, found about nothing in the tree, or
-still has to answer.
+program when it isn't `claude` on the path. `status` gives the graph's size,
+how many sections a model linked, found about nothing in the tree, or
+still has to answer, and the first few files the last build left unread:
+over 1 MiB, not UTF-8, with a path that is not UTF-8, or in a folder that
+can't be opened. `build` names them all; a command that builds the graph
+itself says how many on stderr.
 
 ## Agents
 
