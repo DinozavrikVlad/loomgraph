@@ -103,8 +103,8 @@ enum Command {
     /// Show what the graph holds and how many sections wait for a model's
     /// links
     Status,
-    /// Serve query, explain and path as MCP tools on stdin and stdout, for
-    /// agents that take tools that way
+    /// Serve query, explain, path and the linking of documents as MCP tools
+    /// on stdin and stdout, for agents that take tools that way
     Mcp,
     /// Connect loomgraph to the agents on this machine: the plugin for
     /// Claude Code, the MCP server for Codex, Gemini CLI and Cursor

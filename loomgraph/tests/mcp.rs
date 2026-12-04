@@ -116,10 +116,23 @@ fn the_tools_are_listed_with_their_arguments() {
     let replies = serve(&dir.0, &[request(1, "tools/list", json!({}))]);
     let tools = replies[0]["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["query", "explain", "path"]);
+    assert_eq!(
+        names,
+        [
+            "query",
+            "explain",
+            "path",
+            "sections_to_link",
+            "link_sections"
+        ]
+    );
     for tool in tools {
         assert_eq!(tool["inputSchema"]["type"], "object");
-        assert_eq!(tool["annotations"]["readOnlyHint"], true);
+        assert_eq!(
+            tool["annotations"]["readOnlyHint"],
+            tool["name"] != "link_sections",
+            "only keeping links writes: {tool}"
+        );
         assert!(
             tool["inputSchema"]["properties"]["project"].is_object(),
             "{tool}"
@@ -219,4 +232,55 @@ fn the_command_serves_on_stdin_and_stdout() {
         .collect();
     assert_eq!(replies.len(), 2);
     assert_eq!(replies[1]["result"]["isError"], false, "{}", replies[1]);
+}
+
+/// An agent with no Claude Code links the documents itself: it reads the
+/// waiting sections, answers by their ids, and the answer is checked as
+/// `link-docs` checks the model's.
+#[test]
+fn an_agent_links_the_sections_it_is_given() {
+    let dir = repo();
+    dir.save(
+        "docs/plan.md",
+        "# Plan\n\n## Saving\n\nThe store saves.\n",
+        1,
+    );
+    let replies = serve(&dir.0, &[call(1, "sections_to_link", json!({}))]);
+    let question = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        question.contains("<files>\ndocs/plan.md\nsrc/store.rs\n</files>"),
+        "{question}"
+    );
+    assert!(question.contains("2 sections wait in all"), "{question}");
+    let ids: Vec<&str> = question
+        .split("<section id=\"")
+        .skip(1)
+        .map(|s| &s[..s.find('"').unwrap()])
+        .collect();
+    assert_eq!(ids.len(), 2);
+
+    let replies = serve(
+        &dir.0,
+        &[
+            call(
+                2,
+                "link_sections",
+                json!({ "sections": [
+                    { "id": ids[1], "files": ["src/store.rs"], "names": ["save"] },
+                    { "id": ids[0], "files": ["src/gone.rs"], "names": [] },
+                    { "id": "not a section", "files": [], "names": [] },
+                ] }),
+            ),
+            call(3, "explain", json!({ "name": "docs/plan.md#saving" })),
+            call(4, "sections_to_link", json!({})),
+        ],
+    );
+    let text = |n: usize| replies[n]["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(
+        text(0),
+        "Kept: 1 sections linked, 0 about nothing. Dropped, to answer again: 1."
+    );
+    assert!(text(1).contains("About, by a model (2)"), "{}", text(1));
+    assert!(text(2).contains("1 sections wait in all"), "{}", text(2));
+    assert!(text(2).contains(ids[0]), "the dropped one is asked again");
 }

@@ -31,6 +31,8 @@ Notable changes, newest first.
   only when its text changes or a file it named is gone.
 - `loomgraph status`: the graph's size and how many sections a model
   linked or still has to answer.
+- `loomgraph mcp`: `sections_to_link` and `link_sections`, for an agent
+  without Claude Code to link the documents in its own session.
 - `loomgraph view`: the graph as one HTML page that opens offline, with
   search, the links of a node, filters and a light or dark theme.
 - The repository: license, checks and CI.

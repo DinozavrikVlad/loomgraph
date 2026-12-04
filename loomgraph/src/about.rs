@@ -294,6 +294,11 @@ pub fn files(graph: &Graph) -> Vec<&str> {
 /// tools to act on what a section asks.
 #[must_use]
 pub fn prompt(files: &[&str], call: &[Section]) -> String {
+    render(files, call, &|n, _| (n + 1).to_string())
+}
+
+/// [`prompt`] with each section numbered by `id`.
+fn render(files: &[&str], call: &[Section], id: &dyn Fn(usize, &Section) -> String) -> String {
     let mut out = String::from(
         "Here are the files of a project, one path per line, and then some sections of its \
          documents.\n\n\
@@ -316,7 +321,7 @@ pub fn prompt(files: &[&str], call: &[Section]) -> String {
         let _ = write!(
             out,
             "\n<section id=\"{}\" document=\"{}\" heading=\"{}\">\n{}\n</section>\n",
-            n + 1,
+            id(n, s),
             attr(&s.file),
             attr(&s.title),
             s.text.replace("</section", "<\\/section").trim_end()
@@ -343,6 +348,19 @@ pub struct Checked {
 /// section's own document.
 #[must_use]
 pub fn check(graph: &Graph, call: &[Section], reply: &Value) -> Checked {
+    check_by(graph, call, reply, &|id| {
+        let n = usize::try_from(id.as_u64()?).ok()?;
+        (1..=call.len()).contains(&n).then(|| n - 1)
+    })
+}
+
+/// [`check`] with the section of each answer found by `index` from its id.
+fn check_by(
+    graph: &Graph,
+    call: &[Section],
+    reply: &Value,
+    index: &dyn Fn(&Value) -> Option<usize>,
+) -> Checked {
     let file_ids: HashSet<&str> = files(graph).into_iter().collect();
     let mut seen = BTreeMap::new();
     let mut rejected = BTreeSet::new();
@@ -351,12 +369,7 @@ pub fn check(graph: &Graph, call: &[Section], reply: &Value) -> Checked {
         .and_then(Value::as_array)
         .map_or(&[][..], Vec::as_slice);
     for item in items {
-        let Some(n) = item
-            .get("id")
-            .and_then(Value::as_u64)
-            .and_then(|n| usize::try_from(n).ok())
-            .filter(|n| (1..=call.len()).contains(n))
-        else {
+        let Some(n) = item.get("id").and_then(index) else {
             continue;
         };
         if seen.contains_key(&n) || rejected.contains(&n) {
@@ -364,7 +377,7 @@ pub fn check(graph: &Graph, call: &[Section], reply: &Value) -> Checked {
             rejected.insert(n);
             continue;
         }
-        let section = &call[n - 1];
+        let section = &call[n];
         let strings = |field: &str| -> Option<Vec<&str>> {
             item.get(field)?
                 .as_array()?
@@ -477,6 +490,54 @@ pub fn link(
         Store::add(root, answers)?;
     }
     Ok(report)
+}
+
+/// The next sections for an agent to answer, as the question an agent
+/// reads, each named by its key, so the answer still fits after other
+/// sections were answered; `None` when no section waits.
+#[must_use]
+pub fn agent_question(root: &Path, graph: &Graph) -> Option<String> {
+    let plan = plan(root, graph);
+    let call = plan.calls.first()?;
+    let mut text = render(&files(graph), call, &|_, s| hex(s.key));
+    let _ = write!(
+        text,
+        "\nAnswer with the tool link_sections: {{\"sections\": [{{\"id\": \"<the section's \
+         id>\", \"files\": [...], \"names\": [...]}}]}}, one item for each of these {} \
+         sections. {} sections wait in all.\n",
+        call.len(),
+        plan.sections()
+    );
+    Some(text)
+}
+
+/// Checks and keeps an agent's answer to [`agent_question`]: any waiting
+/// section, named by its key.
+///
+/// # Errors
+/// The answers can't be saved.
+pub fn agent_answer(root: &Path, graph: &Graph, reply: &Value) -> Result<Checked, String> {
+    let waiting: Vec<Section> = plan(root, graph).calls.into_iter().flatten().collect();
+    let checked = check_by(graph, &waiting, reply, &|id| {
+        let id = id.as_str()?;
+        waiting.iter().position(|s| hex(s.key) == id)
+    });
+    let answers = checked
+        .answers
+        .iter()
+        .map(|(key, targets)| {
+            let targets = targets.clone();
+            (
+                *key,
+                Answer {
+                    targets,
+                    model: "agent".to_owned(),
+                },
+            )
+        })
+        .collect();
+    Store::add(root, answers)?;
+    Ok(checked)
 }
 
 /// Asks Claude Code's command line, signed in as its user is: their

@@ -1,6 +1,6 @@
-//! `loomgraph mcp`: `query`, `explain` and `path` as tools of a Model
-//! Context Protocol server on stdin and stdout, for agents that take tools
-//! that way. A message is one line of JSON-RPC. The server answers both the
+//! `loomgraph mcp`: `query`, `explain`, `path` and the linking of
+//! documents as tools of a Model Context Protocol server on stdin and
+//! stdout, for agents that take tools that way. A message is one line of JSON-RPC. The server answers both the
 //! stateless protocol of 2026-07-28 and the handshake of the versions
 //! before it, which most clients still speak.
 
@@ -11,6 +11,7 @@ use std::time::SystemTime;
 
 use serde_json::{Value, json};
 
+use crate::about;
 use crate::answer;
 use crate::fresh;
 use crate::graph::Graph;
@@ -160,22 +161,33 @@ impl Server {
             ),
             "explain" => Request::Explain(text("name")?, number("budget", defaults.budget)),
             "path" => Request::Path(text("from")?, text("to")?),
+            "sections_to_link" => Request::SectionsToLink,
+            "link_sections" => Request::LinkSections(json!({ "sections": args["sections"] })),
             _ => return Err((-32602, format!("no tool `{name}`"), None)),
         };
         let folder = args["project"]
             .as_str()
             .map_or_else(|| self.start.clone(), |p| self.start.join(p));
-        let outcome = self.graph(&folder).and_then(|(graph, shown)| {
-            match &request {
-                Request::Query(question, options) => {
-                    Ok(answer::ask(graph, question, *options, &shown, false))
-                }
-                Request::Explain(node, budget) => {
-                    answer::explain(graph, node, *budget, &shown, false)
-                }
-                Request::Path(from, to) => answer::route(graph, from, to, &shown, false),
+        let outcome = self.graph(&folder).and_then(|(graph, shown)| match &request {
+            Request::Query(question, options) => {
+                Ok(answer::ask(graph, question, *options, &shown, false))
             }
-            .map_err(|f| f.message().to_owned())
+            Request::Explain(node, budget) => answer::explain(graph, node, *budget, &shown, false)
+                .map_err(|f| f.message().to_owned()),
+            Request::Path(from, to) => {
+                answer::route(graph, from, to, &shown, false).map_err(|f| f.message().to_owned())
+            }
+            Request::SectionsToLink => Ok(about::agent_question(&fresh::project(&folder)?, graph)
+                .unwrap_or_else(|| "No section waits for links.".to_owned())),
+            Request::LinkSections(reply) => {
+                let checked = about::agent_answer(&fresh::project(&folder)?, graph, reply)?;
+                let linked = checked.answers.iter().filter(|(_, t)| !t.is_empty()).count();
+                Ok(format!(
+                    "Kept: {linked} sections linked, {} about nothing. Dropped, to answer again: {}.",
+                    checked.answers.len() - linked,
+                    checked.rejected
+                ))
+            }
         });
         let (text, error) = match outcome {
             Ok(text) => (text, false),
@@ -212,6 +224,8 @@ enum Request {
     Query(String, Options),
     Explain(String, usize),
     Path(String, String),
+    SectionsToLink,
+    LinkSections(Value),
 }
 
 /// A request that names a protocol version names one this server speaks.
@@ -252,7 +266,7 @@ fn tools() -> Value {
         "description": "About how many tokens the answer may take."
     });
     let read_only = json!({ "readOnlyHint": true, "openWorldHint": false });
-    json!([
+    let mut tools = json!([
         {
             "name": "query",
             "title": "Ask the code graph",
@@ -306,5 +320,55 @@ fn tools() -> Value {
             },
             "annotations": read_only,
         },
-    ])
+    ]);
+    if let Some(list) = tools.as_array_mut() {
+        list.extend(link_tools(&project));
+    }
+    tools
+}
+
+/// The tools an agent links the documents with when no model is asked for it.
+fn link_tools(project: &Value) -> [Value; 2] {
+    [
+        json!({
+            "name": "sections_to_link",
+            "title": "Sections of the documents to link",
+            "description": "Only when the user asks to link the documents to the code: gives the \
+        next sections of the project's documents that wait for links, with the list of the project's \
+        files. Read each section, decide which files and definitions it is about, and answer with \
+        `link_sections`. `loomgraph link-docs` does the same through Claude Code without this session.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "project": project },
+            },
+            "annotations": { "readOnlyHint": true, "openWorldHint": false },
+        }),
+        json!({
+            "name": "link_sections",
+            "title": "Link sections of the documents",
+            "description": "Keeps your answer to `sections_to_link`: for each section, by its id, \
+        the files it is about, copied from the list, and the names of the definitions it talks about. \
+        An answer that names a file not in the list is dropped.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "sections": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": { "type": "string" },
+                                "files": { "type": "array", "items": { "type": "string" } },
+                                "names": { "type": "array", "items": { "type": "string" } },
+                            },
+                            "required": ["id", "files", "names"],
+                        },
+                    },
+                    "project": project,
+                },
+                "required": ["sections"],
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+        }),
+    ]
 }

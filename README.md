@@ -36,7 +36,7 @@ module is for. The same files always give the same graph.
 | `loomgraph explain <node>` | A node, where it is defined and every edge it has | Works |
 | `loomgraph path <a> <b>` | The shortest chain of edges from one node to another | Works |
 | `loomgraph view` | The graph as a page to browse, in `loomgraph-out/graph.html` | Works |
-| `loomgraph mcp` | `query`, `explain` and `path` as MCP tools, for agents | Works |
+| `loomgraph mcp` | `query`, `explain`, `path` and linking the documents as MCP tools, for agents | Works |
 | `loomgraph link-docs` | Asks a model what each section of the documents is about, and adds those links | Works |
 | `loomgraph status` | What the graph holds and how many sections wait for a model's links | Works |
 
@@ -115,7 +115,11 @@ as it is.
 Protocol server on stdin and stdout. A call reads the graph of the folder the
 agent runs in, or of the `project` it names, and builds it first as the
 commands do. The server speaks the 2026-07-28 protocol and the handshake of
-the versions before it.
+the versions before it. Two more tools let an agent without Claude Code do
+what `link-docs` does in its own session: `sections_to_link` gives the next
+sections that wait, with the list of the tree's files, and `link_sections`
+takes the agent's answer and checks it the same way. `install` lets an agent
+call only the first three without asking.
 
 `link-docs` asks through Claude Code's own program, `claude`, signed in as
 you are: with your Claude subscription, or with your API key when
