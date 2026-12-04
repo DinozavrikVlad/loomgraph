@@ -3672,7 +3672,7 @@ fn decode(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{expand_use, normalize};
+    use super::{cargo_dependencies, expand_use, normalize};
 
     fn paths(text: &str) -> Vec<String> {
         expand_use(text)
@@ -3702,6 +3702,12 @@ mod tests {
     #[test]
     fn a_closing_brace_before_the_opening_one_is_left_unexpanded() {
         assert_eq!(paths("a::}b{"), ["a::}b{"]);
+    }
+
+    #[test]
+    fn dependencies_with_comments_and_single_quotes_are_read() {
+        let text = "[dependencies] # local\nfoo-bar = { path = '../a' } # a\nbaz = { package = 'qux', path = '../b' }\n";
+        assert_eq!(cargo_dependencies(text), ["foo_bar", "qux"]);
     }
 
     #[test]
