@@ -8,6 +8,7 @@ pub mod extract;
 pub mod fresh;
 pub mod graph;
 pub mod hook;
+pub mod install;
 pub mod lang;
 pub mod lookup;
 pub mod mcp;

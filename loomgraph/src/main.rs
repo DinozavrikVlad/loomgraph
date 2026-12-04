@@ -90,6 +90,11 @@ enum Command {
     /// Serve query, explain and path as MCP tools on stdin and stdout, for
     /// agents that take tools that way
     Mcp,
+    /// Connect loomgraph to the agents on this machine: the plugin for
+    /// Claude Code, the MCP server for Codex, Gemini CLI and Cursor
+    Install,
+    /// Disconnect loomgraph from the agents on this machine
+    Uninstall,
     /// What the Claude Code plugin runs on its events; reads the event's
     /// JSON on stdin
     Hook {
@@ -151,6 +156,8 @@ fn main() -> ExitCode {
             json,
         } => run_path(&from, &to, graph, json),
         Command::Mcp => run_mcp().map_err(Failure::from),
+        Command::Install => run_install(true),
+        Command::Uninstall => run_install(false),
         Command::Hook { event } => {
             run_hook(&event);
             Ok(())
@@ -309,4 +316,20 @@ fn run_hook(event: &HookEvent) {
             }
         }
     }
+}
+
+fn run_install(install: bool) -> Result<(), Failure> {
+    let report = if install {
+        let exe = std::env::current_exe()
+            .and_then(std::fs::canonicalize)
+            .map_err(|e| format!("can't tell where loomgraph is: {e}"))?;
+        loomgraph::install::install(&exe)
+    } else {
+        loomgraph::install::uninstall()
+    };
+    print!("{}", report.text);
+    if report.failed {
+        return Err(Failure::Error("not every agent was done".into()));
+    }
+    Ok(())
 }

@@ -109,8 +109,19 @@ the versions before it.
 
 ## Agents
 
+```
+loomgraph install
+```
+
+connects loomgraph to the agents it finds on this machine: Claude Code gets
+the plugin, Codex, Gemini CLI and Cursor get the MCP server. An agent that
+isn't there is skipped. Run it again after loomgraph moves or is upgraded;
+`loomgraph uninstall` takes it all back.
+
 **Claude Code.** The plugin in `plugin/` has Claude ask the graph before it
 searches files, and keeps the graph current. It needs `loomgraph` on `PATH`.
+`install` keeps a copy in the user's data folder, which Claude Code reads in
+place; without `install`, it comes from this repository:
 
 ```
 /plugin install loomgraph --marketplace profax/loomgraph
@@ -123,6 +134,11 @@ up to date in the background. The first time in a session that Claude or a
 subagent searches the code or opens a source file, a third hook reminds it of
 the graph. Told only by the skill, a model tends to search first; told when
 the session starts, it asks the graph first.
+
+**Codex, Gemini CLI and Cursor** run `loomgraph mcp`. `install` adds it with
+`codex mcp add` and `gemini mcp add --scope user`, and to `~/.cursor/mcp.json`
+for Cursor, which keeps the rest of the file as it was. The server is named by
+the program's full path, so an agent started outside a shell finds it too.
 
 ## Languages
 

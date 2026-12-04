@@ -13,7 +13,8 @@ ignore = "0.4.35"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 rayon = "1.12.0"
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0.154"
+# preserve_order: a config file of another program keeps its order when loomgraph adds to it
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
 streaming-iterator = "0.1.9"
 tree-sitter = "0.27.2"
 tree-sitter-bash = "0.25.1"

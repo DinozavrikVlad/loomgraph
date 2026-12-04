@@ -21,6 +21,8 @@ Notable changes, newest first.
 - A Claude Code plugin: a skill for when to ask the graph, hooks that tell
   Claude about it and bring it up to date when a session starts, and one
   that reminds Claude of it the first time a session searches the code.
+- `loomgraph install` and `uninstall`: the plugin for Claude Code and the
+  MCP server for Codex, Gemini CLI and Cursor, for every agent found.
 - `loomgraph view`: the graph as one HTML page that opens offline, with
   search, the links of a node, filters and a light or dark theme.
 - The repository: license, checks and CI.

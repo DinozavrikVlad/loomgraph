@@ -1,0 +1,194 @@
+//! `loomgraph install` and `uninstall` against stand-ins for the agents'
+//! commands, in a home folder of the test's own.
+#![cfg(unix)]
+
+mod common;
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::process::{Command, Output};
+
+use common::Scratch;
+use serde_json::Value;
+
+/// A home with Cursor's folder and a `mcp.json` of the user's, and a `PATH`
+/// of stand-ins that write their arguments to `calls`.
+struct Machine {
+    home: Scratch,
+    bin: Scratch,
+}
+
+impl Machine {
+    fn new(agents: &[&str]) -> Machine {
+        let machine = Machine {
+            home: Scratch::new(),
+            bin: Scratch::new(),
+        };
+        for agent in agents {
+            machine.stand_in(agent, "exit 0");
+        }
+        machine
+    }
+
+    fn stand_in(&self, agent: &str, then: &str) {
+        let calls = self.home.0.join("calls");
+        let path = self.bin.0.join(agent);
+        fs::write(
+            &path,
+            format!(
+                "#!/bin/sh\necho \"{agent} $*\" >> '{}'\n{then}\n",
+                calls.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn run(&self, command: &str) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_loomgraph"))
+            .arg(command)
+            .env_clear()
+            .env("PATH", &self.bin.0)
+            .env("HOME", &self.home.0)
+            .output()
+            .unwrap()
+    }
+
+    fn calls(&self) -> Vec<String> {
+        fs::read_to_string(self.home.0.join("calls"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn cursor(&self) -> Value {
+        let text = fs::read_to_string(self.home.0.join(".cursor/mcp.json")).unwrap();
+        serde_json::from_str(&text).unwrap()
+    }
+}
+
+fn exe() -> String {
+    fs::canonicalize(env!("CARGO_BIN_EXE_loomgraph"))
+        .unwrap()
+        .display()
+        .to_string()
+}
+
+#[test]
+fn every_agent_found_is_connected_and_a_second_run_changes_nothing() {
+    let machine = Machine::new(&["claude", "codex", "gemini"]);
+    fs::create_dir_all(machine.home.0.join(".cursor")).unwrap();
+    fs::write(
+        machine.home.0.join(".cursor/mcp.json"),
+        r#"{"mcpServers": {"other": {"command": "x"}}, "theme": 1}"#,
+    )
+    .unwrap();
+    let plugin = machine.home.0.join(".local/share/loomgraph/claude");
+
+    for round in 0..2 {
+        let out = machine.run("install");
+        assert!(out.status.success(), "round {round}: {out:?}");
+        let said = String::from_utf8_lossy(&out.stdout);
+        for agent in ["Claude Code", "Codex", "Gemini CLI", "Cursor"] {
+            assert!(said.contains(&format!("{agent}: ")), "{said}");
+        }
+    }
+
+    let exe = exe();
+    let install = format!(
+        "claude plugin install loomgraph --marketplace {} --scope user",
+        plugin.display()
+    );
+    let calls = machine.calls();
+    assert_eq!(
+        calls.iter().filter(|c| **c == install).count(),
+        2,
+        "{calls:#?}"
+    );
+    assert!(calls.contains(&format!("codex mcp add loomgraph -- {exe} mcp")));
+    assert!(calls.contains(&format!("gemini mcp add --scope user loomgraph {exe} mcp")));
+    // A second run replaces the server rather than adding it twice.
+    assert!(calls.contains(&"codex mcp remove loomgraph".to_owned()));
+
+    for (path, repo) in [
+        (
+            ".claude-plugin/marketplace.json",
+            "../.claude-plugin/marketplace.json",
+        ),
+        ("plugin/hooks/hooks.json", "../plugin/hooks/hooks.json"),
+        (
+            "plugin/skills/loomgraph/SKILL.md",
+            "../plugin/skills/loomgraph/SKILL.md",
+        ),
+    ] {
+        let written = fs::read_to_string(plugin.join(path)).unwrap();
+        let source = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(repo)).unwrap();
+        assert_eq!(written, source, "{path}");
+    }
+
+    let cursor = machine.cursor();
+    let keys: Vec<&String> = cursor.as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["mcpServers", "theme"], "the user's order stays");
+    let servers: Vec<&String> = cursor["mcpServers"].as_object().unwrap().keys().collect();
+    assert_eq!(servers, ["other", "loomgraph"]);
+    assert_eq!(cursor["mcpServers"]["loomgraph"]["command"], exe.as_str());
+    assert_eq!(cursor["mcpServers"]["loomgraph"]["args"][0], "mcp");
+}
+
+#[test]
+fn uninstall_takes_back_what_install_did() {
+    let machine = Machine::new(&["claude", "codex", "gemini"]);
+    fs::create_dir_all(machine.home.0.join(".cursor")).unwrap();
+    assert!(machine.run("install").status.success());
+
+    let out = machine.run("uninstall");
+    assert!(out.status.success(), "{out:?}");
+    let calls = machine.calls();
+    for call in [
+        "claude plugin uninstall loomgraph@loomgraph --scope user",
+        "claude plugin marketplace remove loomgraph",
+        "codex mcp remove loomgraph",
+        "gemini mcp remove --scope user loomgraph",
+    ] {
+        assert!(calls.contains(&call.to_owned()), "{call}: {calls:#?}");
+    }
+    assert!(!machine.home.0.join(".local/share/loomgraph").exists());
+    assert!(machine.cursor()["mcpServers"].get("loomgraph").is_none());
+}
+
+#[test]
+fn an_agent_that_refuses_is_named_with_its_words() {
+    let machine = Machine::new(&["claude"]);
+    machine.stand_in("codex", "echo 'config is locked' >&2; exit 3");
+    let out = machine.run("install");
+    assert!(!out.status.success());
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("Claude Code: plugin installed"), "{said}");
+    assert!(
+        said.contains("Codex: failed:") && said.contains("config is locked"),
+        "{said}"
+    );
+}
+
+#[test]
+fn with_no_agent_install_says_what_it_looked_for() {
+    let machine = Machine::new(&[]);
+    let out = machine.run("install");
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("no agent found"));
+}
+
+#[test]
+fn a_cursor_file_that_isnt_json_is_left_as_it_is() {
+    let machine = Machine::new(&[]);
+    fs::create_dir_all(machine.home.0.join(".cursor")).unwrap();
+    fs::write(machine.home.0.join(".cursor/mcp.json"), "{ broken").unwrap();
+    let out = machine.run("install");
+    assert!(!out.status.success());
+    assert_eq!(
+        fs::read_to_string(machine.home.0.join(".cursor/mcp.json")).unwrap(),
+        "{ broken"
+    );
+}
