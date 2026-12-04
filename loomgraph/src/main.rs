@@ -357,8 +357,12 @@ fn run_link_docs(model: &str, calls: Option<usize>, dry_run: bool) -> Result<(),
         &mut |line| eprintln!("loomgraph: {line}"),
     );
     // Built either way: the answers kept before a failed call belong in it.
-    let built = fresh::rebuild(&root)?;
-    let report = report?;
+    // Why a call failed is said even when the build fails too.
+    let (report, built) = match (report, fresh::rebuild(&root)) {
+        (Ok(report), Ok(built)) => (report, built),
+        (Err(e), Ok(_)) | (Ok(_), Err(e)) => return Err(e),
+        (Err(e), Err(build)) => return Err(format!("{e}\nloomgraph: {build}")),
+    };
     println!(
         "Asked {} calls: {} sections linked, {} about nothing, {} to ask again. Tokens: {} in \
          ({} of them from the cache), {} out. {} nodes, {} edges: {}",

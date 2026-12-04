@@ -74,7 +74,11 @@ impl Store {
             Err(e) => return Err(format!("can't read {}: {e}", path.display())),
         };
         let broken = |e: serde_json::Error| format!("can't read {}: {e}", path.display());
-        if serde_json::from_str::<Version>(&text).map_err(broken)?.prompt != PROMPT {
+        if serde_json::from_str::<Version>(&text)
+            .map_err(broken)?
+            .prompt
+            != PROMPT
+        {
             return Ok(Store::default());
         }
         serde_json::from_str(&text).map_err(broken)
@@ -498,8 +502,8 @@ pub struct Report {
 ///
 /// # Errors
 /// The answers on disk can't be read, and nothing is asked; or a call
-/// failed, or an answer can't be saved, and the answers of the calls
-/// before it are kept.
+/// failed, its answer has no list of sections, or an answer can't be
+/// saved, and the answers of the calls before it are kept.
 pub fn link(
     root: &Path,
     graph: &Graph,
@@ -516,8 +520,15 @@ pub fn link(
         ..Report::default()
     };
     for (n, call) in plan.calls.iter().take(calls).enumerate() {
-        let reply = ask(&rules, &messages(call, &|n, _| (n + 1).to_string()))
-            .map_err(|e| format!("call {} of {calls} failed: {e}", n + 1))?;
+        let failed = |e: &str| format!("call {} of {calls} failed: {e}", n + 1);
+        let reply =
+            ask(&rules, &messages(call, &|n, _| (n + 1).to_string())).map_err(|e| failed(&e))?;
+        if !reply.output.get("sections").is_some_and(Value::is_array) {
+            let said: String = reply.output.to_string().chars().take(200).collect();
+            return Err(failed(&format!(
+                "the answer has no list of sections: {said}"
+            )));
+        }
         report.calls += 1;
         report.input_tokens += reply.input_tokens;
         report.cached_tokens += reply.cached_tokens;
@@ -608,8 +619,8 @@ pub fn agent_answer(root: &Path, graph: &Graph, reply: &Value) -> Result<Checked
 /// `LOOMGRAPH_CLAUDE` names the program when it isn't `claude` on the path.
 ///
 /// # Errors
-/// The program can't be started, fails, says it failed, or gives no
-/// answer in time.
+/// The program can't be started, fails, says it failed, gives no
+/// answer in time, or answers with something other than a JSON object.
 pub fn ask_claude(rules: &str, question: &str, model: &str) -> Result<Reply, String> {
     let program = std::env::var_os("LOOMGRAPH_CLAUDE").unwrap_or_else(|| "claude".into());
     let dir = private_folder()?;
@@ -751,13 +762,14 @@ fn envelope(stdout: &str) -> Result<Reply, String> {
             .unwrap_or("no message");
         return Err(said.to_owned());
     }
-    let output = match value.get("structured_output") {
-        Some(v @ Value::Object(_)) => v.clone(),
-        _ => value
-            .get("result")
-            .and_then(Value::as_str)
-            .and_then(|r| serde_json::from_str(r).ok())
-            .unwrap_or(Value::Null),
+    let output = if let Some(v @ Value::Object(_)) = value.get("structured_output") {
+        v.clone()
+    } else {
+        let said = value.get("result").and_then(Value::as_str).unwrap_or("");
+        match serde_json::from_str(said) {
+            Ok(v @ Value::Object(_)) => v,
+            _ => return Err(format!("no answer in JSON: {}", first_line(said))),
+        }
     };
     let usage = value.get("usage");
     let count = |field: &str| {

@@ -143,7 +143,9 @@ sections with no answer are asked, up to 30 in a call. The list of the
 tree's files goes in the system prompt, which the model keeps in its cache
 from one call to the next. `--model` picks the model (`haiku` by default),
 `--calls` caps the calls of one run, and `--dry-run` shows how much would be
-sent and asks nothing. On a project of 1,500 files with 162 sections, the
+sent and asks nothing. A call that fails or gives an answer that can't be
+read stops the run with exit status 1 and says why; the answers before it
+are kept and go into the graph. On a project of 1,500 files with 162 sections, the
 first run took 7 calls and 2.5 minutes: 371,000 tokens in, two thirds of
 them from the cache, and 33,000 out. A section's own document
 never counts as what it is about. The answers are kept in

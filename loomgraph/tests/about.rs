@@ -337,6 +337,7 @@ fn a_build_says_when_the_answers_cant_be_read() {
 /// setup, and reads its JSON.
 #[cfg(unix)]
 mod command {
+    use std::fmt::Write as _;
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
 
@@ -478,7 +479,7 @@ mod command {
         let repo = repo();
         let mut many = String::new();
         for n in 0..31 {
-            many += &format!("# Part {n}\n\nText {n}.\n\n");
+            let _ = write!(many, "# Part {n}\n\nText {n}.\n\n");
         }
         repo.save("docs/many.md", &many, 1);
         let once = repo.0.join("claude-once");
