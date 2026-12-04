@@ -3,6 +3,7 @@ name = "accuracy"
 version = "0.0.0"
 description = "How close loomgraph's calls come to a compiler's, measured against SCIP indexes"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
