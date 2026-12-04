@@ -21,4 +21,11 @@
     target: (_) @receiver
     suffix: (navigation_suffix suffix: (simple_identifier) @name))) @reference.call
 
+; `@Option(help: …) var x` and `Box<Int>(1)` construct the type.
+(attribute (user_type (type_identifier) @name .) "(") @reference.call
+(constructor_expression
+  constructed_type: (user_type (type_identifier) @name .)) @reference.call
+(constructor_expression
+  constructed_type: (user_type (type_identifier) @name . (type_arguments) .)) @reference.call
+
 (import_declaration (identifier) @path) @import

@@ -122,7 +122,7 @@ a build, read through the toolchain's `libIndexStore`.
 | [ws](https://github.com/websockets/ws) | JavaScript | 95.9% | 94.3% |
 | [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 91.1% | 93.4% |
 | [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 100.0% | 98.2% |
-| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 95.9% | 65.7% |
+| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 96.9% | 81.1% |
 
 Precision is the share of the graph's calls the compiler confirms, recall
 the share of the compiler's calls the graph finds. A call is a name

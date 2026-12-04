@@ -4,6 +4,10 @@ node method Runner/AppDelegate.swift::AppDelegate::application L9
 node method Runner/AppDelegate.swift::AppDelegate::register L19
 node type Runner/AppDelegate.swift::Base L4
 node method Runner/AppDelegate.swift::Base::setup L5
+node file Runner/Options.swift
+node type Runner/Options.swift::Box L7
+node type Runner/Options.swift::Option L2
+node type Runner/Options.swift::Settings L11
 node file Runner/Plugin.swift
 node interface Runner/Plugin.swift::Attaching L1
 node type Runner/Plugin.swift::Plugin L5
@@ -24,6 +28,11 @@ edge calls Runner/AppDelegate.swift::AppDelegate::application -> Runner/Plugin.s
 edge calls Runner/AppDelegate.swift::AppDelegate::application -> Runner/Plugin.swift::Plugin::attach via folder
 edge calls Runner/AppDelegate.swift::AppDelegate::register -> Runner/Plugin.swift::helper via folder
 edge contains Runner/AppDelegate.swift::Base -> Runner/AppDelegate.swift::Base::setup
+edge contains Runner/Options.swift -> Runner/Options.swift::Box
+edge contains Runner/Options.swift -> Runner/Options.swift::Option
+edge contains Runner/Options.swift -> Runner/Options.swift::Settings
+edge calls Runner/Options.swift::Settings -> Runner/Options.swift::Box via file
+edge calls Runner/Options.swift::Settings -> Runner/Options.swift::Option via file
 edge contains Runner/Plugin.swift -> Runner/Plugin.swift::Attaching
 edge contains Runner/Plugin.swift -> Runner/Plugin.swift::Plugin
 edge contains Runner/Plugin.swift -> Runner/Plugin.swift::helper

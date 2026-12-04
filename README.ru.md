@@ -126,7 +126,7 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 | [ws](https://github.com/websockets/ws) | JavaScript | 95,9% | 94,3% |
 | [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 91,1% | 93,4% |
 | [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 100,0% | 98,2% |
-| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 95,9% | 65,7% |
+| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 96,9% | 81,1% |
 
 Точность: доля вызовов графа, которые подтверждает компилятор; полнота: доля
 вызовов компилятора, которые нашёл граф. Вызов это имя, за которым идёт `(`:
