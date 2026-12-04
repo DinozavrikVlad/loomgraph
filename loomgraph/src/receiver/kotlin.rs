@@ -80,8 +80,7 @@ fn scoped(call: Node, source: &[u8], depth: u8) -> Option<Receiver> {
         _ => false,
     };
     let name = callee.named_child(1)?;
-    (one
-        && callee.kind() == "navigation_expression"
+    (one && callee.kind() == "navigation_expression"
         && matches!(text(name, source), "apply" | "also"))
     .then(|| callee.named_child(0).map(|x| value(x, source, depth + 1)))
     .flatten()
