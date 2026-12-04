@@ -436,6 +436,79 @@ fn bodies<'i>(
     found
 }
 
+/// Each document's text: the index's own, or the file under `source`.
+fn texts(index: &Index, source: &Path) -> Vec<Option<String>> {
+    index
+        .documents
+        .iter()
+        .map(|doc| {
+            if doc.text.is_empty() {
+                std::fs::read_to_string(source.join(&doc.relative_path)).ok()
+            } else {
+                Some(doc.text.clone())
+            }
+        })
+        .collect()
+}
+
+/// scip-typescript names `f` of `const { f } = require('./x')` by the
+/// property of `module.exports = { f }` in `x`, not by the function: each
+/// such property, with the function it holds when its value is that
+/// function's name alone, `{ f }` or `{ g: f }`.
+fn exported<'i>(index: &'i Index, texts: &[Option<String>]) -> HashMap<&'i str, &'i str> {
+    let mut found = HashMap::new();
+    for (doc, text) in index.documents.iter().zip(texts) {
+        let Some(text) = text else { continue };
+        let lines: Vec<&str> = text.lines().collect();
+        let encoding = doc
+            .position_encoding
+            .enum_value_or(PositionEncoding::UnspecifiedPositionEncoding);
+        let byte = |row: i32, column: i32| -> Option<(&str, usize)> {
+            let line = lines.get(usize::try_from(row).ok()?)?;
+            Some((
+                line,
+                byte_at(line, usize::try_from(column).ok()?, encoding)?,
+            ))
+        };
+        for (i, key) in doc.occurrences.iter().enumerate() {
+            if key.symbol_roles & DEFINITION == 0
+                || key.symbol.starts_with("local ")
+                || is_function(&key.symbol)
+            {
+                continue;
+            }
+            let Some(((row, _), (_, key_end))) = place(key) else {
+                continue;
+            };
+            let Some((value, ((value_row, start), (_, end)))) = doc.occurrences[i + 1..]
+                .iter()
+                .take(2)
+                .filter(|o| o.symbol_roles & DEFINITION == 0 && is_function(&o.symbol))
+                .find_map(|o| Some((o, place(o)?)))
+            else {
+                continue;
+            };
+            let (Some((line, key_end)), Some((_, start)), Some((_, end))) = (
+                byte(row, key_end),
+                byte(value_row, start),
+                byte(value_row, end),
+            ) else {
+                continue;
+            };
+            if value_row != row {
+                continue;
+            }
+            let shorthand = start < key_end;
+            let colon = line.get(key_end..start).map(str::trim) == Some(":");
+            let rest = line.get(end..).map_or("", str::trim_start);
+            if (shorthand || colon) && (rest.is_empty() || rest.starts_with([',', '}'])) {
+                found.insert(key.symbol.as_str(), value.symbol.as_str());
+            }
+        }
+    }
+    found
+}
+
 /// Compares the graph with the index. `prefix` is the folder of the index's
 /// root inside the graph's root, empty when both are the same folder;
 /// `source` is the index's root on disk, read to tell a call from another
@@ -456,13 +529,11 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Sco
         ..Score::default()
     };
     let mut owner: HashMap<&str, (String, i32)> = HashMap::new();
-    for doc in &index.documents {
+    let texts = texts(index, source);
+    let exported = exported(index, &texts);
+    for (at, doc) in index.documents.iter().enumerate() {
         let file = format!("{prefix}{}", doc.relative_path);
-        let text = if doc.text.is_empty() {
-            std::fs::read_to_string(source.join(&doc.relative_path)).ok()
-        } else {
-            Some(doc.text.clone())
-        };
+        let text = &texts[at];
         let lines: Vec<&str> = text
             .as_deref()
             .map_or_else(Vec::new, |t| t.lines().collect());
@@ -474,7 +545,13 @@ pub fn compare(index: &Index, graph: &Graph, prefix: &str, source: &Path) -> Sco
             if occ.symbol_roles & DEFINITION != 0 {
                 continue;
             }
-            let callee = callee_of(&occ.symbol, &function, &by_descriptor);
+            let callee = callee_of(&occ.symbol, &function, &by_descriptor).or_else(|| {
+                callee_of(
+                    exported.get(occ.symbol.as_str())?,
+                    &function,
+                    &by_descriptor,
+                )
+            });
             let (Some(callee), Some((start, (end_line, end)))) = (callee, place(occ)) else {
                 continue;
             };
@@ -939,5 +1016,99 @@ mod kotlin {
         assert_eq!(score.truth.iter().cloned().collect::<Vec<_>>(), want);
         assert_eq!(score.ours.iter().cloned().collect::<Vec<_>>(), want);
         assert_eq!(score.in_type, 1);
+    }
+}
+
+#[cfg(test)]
+mod javascript {
+    use loomgraph::graph::{Edge, Graph, Node};
+    use scip::types::{Document, Index, Occurrence};
+
+    use super::compare;
+
+    fn node(file: &str, name: &str, line: u32) -> Node {
+        Node {
+            id: format!("{file}::{name}"),
+            label: name.to_owned(),
+            kind: "function".to_owned(),
+            file: file.to_owned(),
+            line,
+        }
+    }
+
+    /// `const { f, g } = require('./x')` names the properties of
+    /// `module.exports = { f, g: h }`, which name the functions.
+    #[test]
+    fn a_required_name_is_the_function_its_property_holds() {
+        let occ = |symbol: &str, range: &[i32], enclosing: &[i32], roles: i32| Occurrence {
+            symbol: format!("scip-typescript npm p 1 {symbol}"),
+            range: range.to_vec(),
+            enclosing_range: enclosing.to_vec(),
+            symbol_roles: roles,
+            ..Occurrence::default()
+        };
+        let x = Document {
+            relative_path: "x.js".to_owned(),
+            text: [
+                "function f() {}",
+                "function h() {}",
+                "module.exports = { f, g: h };",
+            ]
+            .join("\n"),
+            occurrences: vec![
+                occ("`x.js`/f().", &[0, 9, 10], &[0, 0, 0, 15], 1),
+                occ("`x.js`/h().", &[1, 9, 10], &[1, 0, 1, 15], 1),
+                occ("`x.js`/f0:", &[2, 19, 20], &[], 1),
+                occ("`x.js`/f().", &[2, 19, 20], &[], 0),
+                occ("`x.js`/g0:", &[2, 22, 23], &[], 1),
+                occ("`x.js`/h().", &[2, 25, 26], &[], 0),
+            ],
+            ..Document::default()
+        };
+        let y = Document {
+            relative_path: "y.js".to_owned(),
+            text: [
+                "const { f, g } = require('./x');",
+                "function main() {",
+                "  f(); g();",
+                "}",
+            ]
+            .join("\n"),
+            occurrences: vec![
+                occ("`x.js`/f0:", &[0, 8, 9], &[], 0),
+                occ("`x.js`/g0:", &[0, 11, 12], &[], 0),
+                occ("`y.js`/main().", &[1, 9, 13], &[1, 0, 3, 1], 1),
+                occ("`x.js`/f0:", &[2, 2, 3], &[], 0),
+                occ("`x.js`/g0:", &[2, 7, 8], &[], 0),
+            ],
+            ..Document::default()
+        };
+        let index = Index {
+            documents: vec![x, y],
+            ..Index::default()
+        };
+        let graph = Graph {
+            format: 1,
+            nodes: vec![
+                node("x.js", "f", 1),
+                node("x.js", "h", 2),
+                node("y.js", "main", 2),
+            ],
+            edges: vec![Edge {
+                source: "y.js::main".to_owned(),
+                target: "x.js::f".to_owned(),
+                relation: "calls".to_owned(),
+                file: "y.js".to_owned(),
+                line: 3,
+                via: None,
+            }],
+        };
+        let score = compare(&index, &graph, "", std::path::Path::new("."));
+        let pair = |b: &str| ("y.js::main".to_owned(), b.to_owned());
+        assert_eq!(
+            score.truth.iter().cloned().collect::<Vec<_>>(),
+            [pair("x.js::f"), pair("x.js::h")]
+        );
+        assert_eq!(score.both(), 1);
     }
 }
