@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::path::Path;
 
 use serde::Serialize;
 
@@ -40,6 +41,15 @@ struct Data<'g> {
     /// The folders nodes are colored by; the last is "Other" when there
     /// are more than the palette holds.
     groups: Vec<String>,
+}
+
+/// Writes [`page`] to `path` as the graph is written: a link a cloned
+/// repository carries at that name is replaced, never written through.
+///
+/// # Errors
+/// The page can't be written.
+pub fn write(path: &Path, graph: &Graph, title: &str) -> Result<(), String> {
+    crate::fresh::replace(path, &page(graph, title))
 }
 
 /// The page for `graph`, titled `title` (the project's folder name).

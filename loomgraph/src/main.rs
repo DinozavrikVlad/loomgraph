@@ -259,8 +259,7 @@ fn run_view(graph: Option<PathBuf>) -> Result<(), String> {
         .and_then(Path::file_name)
         .map_or_else(|| "graph".to_owned(), |n| n.to_string_lossy().into_owned());
     let out = dir.join("graph.html");
-    std::fs::write(&out, loomgraph::view::page(&loaded, &project))
-        .map_err(|e| format!("can't write {}: {e}", out.display()))?;
+    loomgraph::view::write(&out, &loaded, &project)?;
     println!("{}", out.display());
     Ok(())
 }
