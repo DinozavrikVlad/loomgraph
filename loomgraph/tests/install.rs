@@ -426,3 +426,13 @@ fn a_plugin_folder_that_cant_be_removed_is_reported() {
         "{said}"
     );
 }
+
+#[test]
+fn with_no_agent_uninstall_says_what_it_looked_for() {
+    let machine = Machine::new(&[]);
+    let out = machine.run("uninstall");
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("no agent found"),
+        "{out:?}"
+    );
+}
