@@ -3333,7 +3333,10 @@ pub(crate) fn expand_use(text: &str) -> Vec<(Vec<String>, Option<String>)> {
 
 fn expand(text: &str, prefix: &[String], out: &mut Vec<(Vec<String>, Option<String>)>) {
     let text = text.trim().trim_start_matches("::");
-    if let (Some(open), Some(close)) = (text.find('{'), text.rfind('}')) {
+    // Broken code can put `}` first: then the text stays as it is.
+    if let (Some(open), Some(close)) = (text.find('{'), text.rfind('}'))
+        && open < close
+    {
         let mut base = prefix.to_vec();
         base.extend(segments(text[..open].trim_end_matches(':')));
         for part in split_top(&text[open + 1..close]) {
