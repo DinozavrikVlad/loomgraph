@@ -372,3 +372,57 @@ fn a_config_behind_a_link_stays_a_link_and_keeps_its_mode() {
     let mode = fs::metadata(&target).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);
 }
+
+/// `claude` as it answers `--json`: a plugin or a marketplace that isn't
+/// there is a failure with a code of its own.
+const CLAUDE_WITHOUT_THE_PLUGIN: &str = r#"case "$2" in
+uninstall) echo '{"outcome":"failed","failureCode":"not_installed"}'; exit 1;;
+marketplace) echo '{"outcome":"failed","failureCode":"not_configured"}'; exit 1;;
+esac"#;
+
+#[test]
+fn claude_failing_to_uninstall_the_plugin_is_reported() {
+    let machine = Machine::new(&[]);
+    machine.stand_in(
+        "claude",
+        r#"case "$2" in uninstall) echo 'settings are locked' >&2; exit 1;; esac"#,
+    );
+    let out = machine.run("uninstall");
+    assert!(!out.status.success(), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        said.contains("Claude Code: failed:") && said.contains("settings are locked"),
+        "{said}"
+    );
+}
+
+#[test]
+fn claude_without_the_plugin_is_left_quietly() {
+    let machine = Machine::new(&[]);
+    machine.stand_in("claude", CLAUDE_WITHOUT_THE_PLUGIN);
+    let out = machine.run("uninstall");
+    assert!(out.status.success(), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        said.contains("Claude Code: ") && !said.contains("failed"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_plugin_folder_that_cant_be_removed_is_reported() {
+    let machine = Machine::new(&[]);
+    machine.stand_in("claude", CLAUDE_WITHOUT_THE_PLUGIN);
+    let locked = machine.home.0.join(".local/share/loomgraph/claude/plugin");
+    fs::create_dir_all(&locked).unwrap();
+    fs::write(locked.join("plugin.json"), "{}").unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
+    let out = machine.run("uninstall");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(!out.status.success(), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        said.contains("Claude Code: failed: can't remove"),
+        "{said}"
+    );
+}
