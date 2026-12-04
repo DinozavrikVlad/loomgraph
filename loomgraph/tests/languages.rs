@@ -237,6 +237,14 @@ fn zig() {
     check("zig");
 }
 
+/// Terraform: a reference names a block of the module, which is the
+/// folder; `module.x.y` reads the output `y` of the folder that the
+/// `module "x"` block's `source` names.
+#[test]
+fn hcl() {
+    check("hcl");
+}
+
 /// Each script of `package.json` and each job of a GitHub Actions workflow
 /// is a node: it runs the files it names and calls the scripts it starts.
 #[test]

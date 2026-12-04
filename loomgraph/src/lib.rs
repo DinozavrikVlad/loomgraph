@@ -8,6 +8,7 @@ mod elixir;
 pub mod extract;
 pub mod fresh;
 pub mod graph;
+mod hcl;
 pub mod hook;
 pub mod install;
 pub mod lang;

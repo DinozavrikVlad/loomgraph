@@ -22,6 +22,8 @@ pub enum DefKind {
     Script,
     /// A CSS class, named with its dot: `.card`.
     Class,
+    /// A Terraform resource, data source or provider.
+    Resource,
 }
 
 impl DefKind {
@@ -36,6 +38,7 @@ impl DefKind {
             "constant" => DefKind::Constant,
             "script" => DefKind::Script,
             "class" => DefKind::Class,
+            "resource" => DefKind::Resource,
             _ => return None,
         })
     }
@@ -52,6 +55,7 @@ impl DefKind {
             DefKind::Constant => "constant",
             DefKind::Script => "script",
             DefKind::Class => "class",
+            DefKind::Resource => "resource",
         }
     }
 
@@ -643,6 +647,7 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
         Lang::Lua => crate::lua::facts(tree.root_node(), bytes, &mut out),
         Lang::Elixir => crate::elixir::facts(tree.root_node(), bytes, &mut out),
         Lang::Zig => crate::zig::facts(tree.root_node(), bytes, &mut out),
+        Lang::Hcl => crate::hcl::facts(tree.root_node(), bytes, &mut out),
         _ => {}
     }
     out

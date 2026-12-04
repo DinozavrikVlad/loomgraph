@@ -32,6 +32,8 @@ pub enum Lang {
     Lua,
     Elixir,
     Zig,
+    /// Terraform.
+    Hcl,
     /// The scripts of a `package.json`.
     Npm,
     /// A GitHub Actions workflow: its jobs and what their steps run.
@@ -39,7 +41,7 @@ pub enum Lang {
 }
 
 impl Lang {
-    pub const ALL: [Lang; 29] = [
+    pub const ALL: [Lang; 30] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -67,6 +69,7 @@ impl Lang {
         Lang::Lua,
         Lang::Elixir,
         Lang::Zig,
+        Lang::Hcl,
         Lang::Npm,
         Lang::Workflow,
     ];
@@ -108,6 +111,7 @@ impl Lang {
             "lua" => Lang::Lua,
             "ex" | "exs" => Lang::Elixir,
             "zig" => Lang::Zig,
+            "tf" | "tofu" => Lang::Hcl,
             // A header can be either; C++ reads C.
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" => Lang::Cpp,
             _ => return None,
@@ -243,6 +247,7 @@ impl Lang {
             Lang::Lua => "lua",
             Lang::Elixir => "elixir",
             Lang::Zig => "zig",
+            Lang::Hcl => "hcl",
             Lang::Npm => "npm",
             Lang::Workflow => "workflow",
         }
@@ -277,6 +282,7 @@ impl Lang {
             Lang::Lua => tree_sitter_lua::LANGUAGE.into(),
             Lang::Elixir => tree_sitter_elixir::LANGUAGE.into(),
             Lang::Zig => tree_sitter_zig::LANGUAGE.into(),
+            Lang::Hcl => tree_sitter_hcl::LANGUAGE.into(),
             Lang::Npm => tree_sitter_json::LANGUAGE.into(),
             Lang::Workflow => tree_sitter_yaml::LANGUAGE.into(),
         }
@@ -314,6 +320,7 @@ impl Lang {
             Lang::Lua => include_str!("../queries/lua.scm").to_owned(),
             Lang::Elixir => include_str!("../queries/elixir.scm").to_owned(),
             Lang::Zig => include_str!("../queries/zig.scm").to_owned(),
+            Lang::Hcl => include_str!("../queries/hcl.scm").to_owned(),
             Lang::Npm => include_str!("../queries/npm.scm").to_owned(),
             Lang::Workflow => include_str!("../queries/workflow.scm").to_owned(),
         }

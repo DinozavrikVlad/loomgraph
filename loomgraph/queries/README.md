@@ -5,7 +5,7 @@ The program reads only these capture names:
 
 | Capture | On | Means |
 | --- | --- | --- |
-| `@definition.<kind>` | the defining node | A node of kind `function`, `method`, `type`, `interface`, `module`, `macro`, `constant`, `class` (a CSS class) or `script` (a script of `package.json`, a job of a workflow, a systemd unit of a Nix module), named by `@name` |
+| `@definition.<kind>` | the defining node | A node of kind `function`, `method`, `type`, `interface`, `module`, `macro`, `constant`, `resource` (a Terraform resource, data source or provider), `class` (a CSS class) or `script` (a script of `package.json`, a job of a workflow, a systemd unit of a Nix module), named by `@name` |
 | `@scope` | a block | Definitions inside belong to `@name`, which is not defined here (a Rust `impl`) |
 | `@owner` | a name | With a definition, the type it belongs to (a Go receiver). With a call, the qualifier before the name (`store` in `store.save()`) |
 | `@local` | a keyword | With a definition, it is seen only in its own file (a Lua `local function`) |
@@ -30,4 +30,6 @@ the tree itself (`src/receiver.rs`), so these queries capture the call
 only. Lua declares no types: the program reads the `require`s, the table a
 file returns and the tables its functions belong to (`src/lua.rs`). In
 Elixir it reads `alias`, `import`, `require` and `use` and makes one node of
-a function's clauses (`src/elixir.rs`).
+a function's clauses (`src/elixir.rs`). Terraform has no query: a block's
+name is joined from its labels (`aws_instance.web`), so `src/hcl.rs` reads
+the whole file.

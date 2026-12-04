@@ -1,0 +1,50 @@
+node file main.tf
+node resource main.tf::aws_eip.lone L39
+node resource main.tf::aws_instance.web L14
+node resource main.tf::aws_security_group.sg L22
+node resource main.tf::data.aws_ami.ubuntu L10
+node constant main.tf::local.enabled L3
+node constant main.tf::local.name L2
+node module main.tf::module.network L28
+node constant main.tf::output.ip L33
+node resource main.tf::provider.aws L6
+node package modules/network/
+node file modules/network/main.tf
+node resource modules/network/main.tf::aws_subnet.this L5
+node constant modules/network/main.tf::var.cidr L1
+node file modules/network/outputs.tf
+node constant modules/network/outputs.tf::output.subnet_id L1
+node file outputs.tf
+node constant outputs.tf::output.subnet L1
+node file variables.tf
+node constant variables.tf::var.region L3
+edge contains main.tf -> main.tf::aws_eip.lone
+edge contains main.tf -> main.tf::aws_instance.web
+edge contains main.tf -> main.tf::aws_security_group.sg
+edge contains main.tf -> main.tf::data.aws_ami.ubuntu
+edge contains main.tf -> main.tf::local.enabled
+edge contains main.tf -> main.tf::local.name
+edge contains main.tf -> main.tf::module.network
+edge contains main.tf -> main.tf::output.ip
+edge contains main.tf -> main.tf::provider.aws
+edge imports main.tf -> modules/network/
+edge references main.tf::aws_instance.web -> main.tf::aws_security_group.sg via file
+edge references main.tf::aws_instance.web -> main.tf::data.aws_ami.ubuntu via file
+edge references main.tf::aws_instance.web -> main.tf::local.name via file
+edge references main.tf::aws_instance.web -> main.tf::module.network via file
+edge references main.tf::aws_instance.web -> modules/network/outputs.tf::output.subnet_id via import
+edge references main.tf::aws_security_group.sg -> main.tf::local.enabled via file
+edge references main.tf::aws_security_group.sg -> main.tf::local.name via file
+edge references main.tf::aws_security_group.sg -> variables.tf::var.region via folder
+edge references main.tf::local.name -> variables.tf::var.region via folder
+edge references main.tf::output.ip -> main.tf::aws_instance.web via file
+edge references main.tf::provider.aws -> variables.tf::var.region via folder
+edge contains modules/network/main.tf -> modules/network/main.tf::aws_subnet.this
+edge contains modules/network/main.tf -> modules/network/main.tf::var.cidr
+edge references modules/network/main.tf::aws_subnet.this -> modules/network/main.tf::var.cidr via file
+edge contains modules/network/outputs.tf -> modules/network/outputs.tf::output.subnet_id
+edge references modules/network/outputs.tf::output.subnet_id -> modules/network/main.tf::aws_subnet.this via folder
+edge contains outputs.tf -> outputs.tf::output.subnet
+edge references outputs.tf::output.subnet -> main.tf::module.network via folder
+edge references outputs.tf::output.subnet -> modules/network/outputs.tf::output.subnet_id via import
+edge contains variables.tf -> variables.tf::var.region
