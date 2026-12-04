@@ -340,3 +340,30 @@ fn an_answer_that_keeps_nothing_says_what_still_waits() {
     );
     assert!(!text(1).contains("no id"), "{}", text(1));
 }
+
+/// The server's stderr is not the agent's: the answer of the call that
+/// built the graph says how many files the build left unread, once.
+#[test]
+fn the_call_that_built_the_graph_says_how_many_files_were_not_read() {
+    let dir = repo();
+    dir.save("src/big.rs", &"// filler\n".repeat(120_000), 1);
+    let replies = serve(
+        &dir.0,
+        &[
+            call(1, "explain", json!({ "name": "nowhere" })),
+            call(2, "explain", json!({ "name": "nowhere" })),
+        ],
+    );
+    let text = |n: usize| replies[n]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text(0).contains("1 file not read") && text(0).contains("`loomgraph status`"),
+        "{}",
+        text(0)
+    );
+    assert!(!text(1).contains("not read"), "{}", text(1));
+
+    let clean = repo();
+    let replies = serve(&clean.0, &[call(1, "explain", json!({ "name": "save" }))]);
+    let told = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(!told.contains("not read"), "{told}");
+}
