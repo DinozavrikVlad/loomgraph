@@ -66,6 +66,22 @@ impl Report {
         };
         let _ = writeln!(self.text, "{agent}: {text}");
     }
+
+    /// An agent's line with the removal of its plugin's folder, which goes
+    /// even when the agent itself is gone from this machine.
+    fn with_folder(
+        &mut self,
+        agent: &str,
+        done: Option<Result<String, String>>,
+        folder: Result<(), String>,
+    ) {
+        match (done, folder) {
+            (Some(Err(a)), Err(b)) => self.line(agent, Err(format!("{a}; {b}"))),
+            (Some(done), folder) => self.line(agent, folder.and(done)),
+            (None, Err(why)) => self.line(agent, Err(why)),
+            (None, Ok(())) => {}
+        }
+    }
 }
 
 /// Connects every agent found. `exe` is the program the MCP servers run.
@@ -117,15 +133,8 @@ pub fn install(exe: &Path) -> Report {
 #[must_use]
 pub fn uninstall() -> Report {
     let mut report = Report::default();
-    if let Some(claude) = program("claude") {
-        let plugin = format!("{NAME}@{NAME}");
-        let _ = run(
-            &claude,
-            &["plugin", "uninstall", &plugin, "--scope", "user"],
-        );
-        let removed = run(&claude, &["plugin", "marketplace", "remove", NAME]);
-        report.line("Claude Code", removed.map(|()| "plugin removed".into()));
-    }
+    let claude = program("claude").map(|claude| uninstall_claude(&claude));
+    report.with_folder("Claude Code", claude, remove_plugin(CLAUDE));
     if let Some(codex) = program("codex") {
         let removed = run(&codex, &["mcp", "remove", NAME]);
         report.line("Codex", removed.map(|()| "MCP server removed".into()));
@@ -134,28 +143,61 @@ pub fn uninstall() -> Report {
         let removed = run(&gemini, &["mcp", "remove", "--scope", "user", NAME]);
         report.line("Gemini CLI", removed.map(|()| "MCP server removed".into()));
     }
-    if let Some(agy) = program("agy") {
+    let agy = program("agy").map(|agy| {
         let removed = run(&agy, &["mcp", "remove", NAME])
             .and_then(|()| run(&agy, &["plugin", "uninstall", NAME]))
             .and_then(|()| match agy_settings().filter(|f| f.is_file()) {
                 Some(file) => allow_agy(&file, false),
                 None => Ok(()),
             });
-        let done = removed.map(|()| "MCP server and plugin removed".into());
-        report.line("Antigravity", done);
-    }
+        removed.map(|()| "MCP server and plugin removed".into())
+    });
+    report.with_folder("Antigravity", agy, remove_plugin(ANTIGRAVITY));
     if let Some(file) = cursor().filter(|f| f.is_file()) {
         let done = edit_cursor(&file, None).map(|()| "MCP server removed".into());
         report.line("Cursor", done);
     }
     if let Some(data) = data() {
-        for agent in [CLAUDE, ANTIGRAVITY] {
-            let _ = std::fs::remove_dir_all(data.join(agent));
-        }
         // loomgraph's own folder goes too, unless something else is in it.
         let _ = std::fs::remove_dir(data);
     }
     report
+}
+
+/// Takes the plugin and its marketplace out of Claude Code. Either may be
+/// gone already, which `--json` tells apart from a refusal.
+fn uninstall_claude(claude: &Path) -> Result<String, String> {
+    let plugin = format!("{NAME}@{NAME}");
+    let uninstalled = removed(
+        claude,
+        &["plugin", "uninstall", &plugin, "--scope", "user", "--json"],
+        "not_installed",
+    );
+    let dropped = removed(
+        claude,
+        &["plugin", "marketplace", "remove", NAME, "--json"],
+        "not_configured",
+    );
+    match (uninstalled, dropped) {
+        (Ok(false), Ok(false)) => Ok("plugin was not installed".into()),
+        (Ok(_), Ok(_)) => Ok("plugin removed".into()),
+        (Err(a), Err(b)) => Err(format!("{a}; {b}")),
+        (Err(why), _) | (_, Err(why)) => Err(why),
+    }
+}
+
+/// Removes the folder `install` keeps an agent's plugin in; one that isn't
+/// there is no failure.
+fn remove_plugin(agent: &str) -> Result<(), String> {
+    let Some(dir) = data().map(|data| data.join(agent)) else {
+        return Ok(());
+    };
+    match std::fs::remove_dir_all(&dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(format!("can't remove {}: {e}", dir.display()))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Writes the plugin where it will stay, as a marketplace of one, and has
@@ -405,25 +447,54 @@ fn program(name: &str) -> Option<PathBuf> {
 
 /// Runs an agent's command; its own words when it fails.
 fn run(program: &Path, args: &[&str]) -> Result<(), String> {
-    let out = Command::new(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("can't run {}: {e}", program.display()))?;
+    let out = output(program, args)?;
     if out.status.success() {
         return Ok(());
     }
+    Err(refusal(program, args, &out))
+}
+
+/// Runs an agent's command that removes something and answers in JSON:
+/// `false` when it failed with `absent`, the code of a thing that wasn't
+/// there.
+fn removed(program: &Path, args: &[&str], absent: &str) -> Result<bool, String> {
+    let out = output(program, args)?;
+    if out.status.success() {
+        return Ok(true);
+    }
+    let answer = String::from_utf8_lossy(&out.stdout);
+    let code = answer
+        .lines()
+        .rev()
+        .find_map(|line| serde_json::from_str::<Value>(line).ok())
+        .and_then(|answer| answer["failureCode"].as_str().map(str::to_owned));
+    if code.as_deref() == Some(absent) {
+        return Ok(false);
+    }
+    Err(refusal(program, args, &out))
+}
+
+fn output(program: &Path, args: &[&str]) -> Result<std::process::Output, String> {
+    Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("can't run {}: {e}", program.display()))
+}
+
+/// A failed command and its own words.
+fn refusal(program: &Path, args: &[&str], out: &std::process::Output) -> String {
     let said = String::from_utf8_lossy(&out.stderr);
     let said = if said.trim().is_empty() {
         String::from_utf8_lossy(&out.stdout)
     } else {
         said
     };
-    Err(format!(
+    format!(
         "`{} {}` exited with {}: {}",
         program.file_name().unwrap_or_default().to_string_lossy(),
         args.join(" "),
         out.status,
         said.trim()
-    ))
+    )
 }

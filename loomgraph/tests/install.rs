@@ -160,8 +160,8 @@ fn uninstall_takes_back_what_install_did() {
     assert!(out.status.success(), "{out:?}");
     let calls = machine.calls();
     for call in [
-        "claude plugin uninstall loomgraph@loomgraph --scope user",
-        "claude plugin marketplace remove loomgraph",
+        "claude plugin uninstall loomgraph@loomgraph --scope user --json",
+        "claude plugin marketplace remove loomgraph --json",
         "codex mcp remove loomgraph",
         "gemini mcp remove --scope user loomgraph",
         "agy mcp remove loomgraph",
