@@ -31,12 +31,18 @@ and what calls it in one call, and bring the graph up to date first. This note c
 session.";
 
 /// `session-start`: in a project, the hook's output that tells the agent
-/// about the graph before its first step. It builds nothing, so the session
-/// doesn't wait: `refresh` does that in the background.
+/// about the graph before its first step, in the form of the agent that
+/// asks: Claude Code, or Antigravity, whose events name the conversation in
+/// camelCase. It builds nothing, so the session doesn't wait: `refresh`
+/// does that in the background.
 #[must_use]
 pub fn session_start(input: impl Read) -> Option<String> {
     let event = read(input);
     fresh::project(&folder(&event)).ok()?;
+    if event.get("conversationId").is_some() {
+        let step = json!({ "systemMessage": { "systemMessage": START } });
+        return Some(json!({ "injectSteps": [step] }).to_string());
+    }
     Some(context("SessionStart", START))
 }
 
@@ -113,10 +119,11 @@ fn read(mut input: impl Read) -> Value {
 }
 
 /// The folder the agent works in: where it is now, else where the session
-/// started.
+/// started, or Antigravity's first workspace.
 fn folder(event: &Value) -> PathBuf {
     event["cwd"]
         .as_str()
+        .or_else(|| event["workspacePaths"][0].as_str())
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("CLAUDE_PROJECT_DIR").map(PathBuf::from))
         .unwrap_or_else(|| PathBuf::from("."))

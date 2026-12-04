@@ -116,8 +116,8 @@ loomgraph install
 ```
 
 connects loomgraph to the agents it finds on this machine: Claude Code gets
-the plugin, Codex, Gemini CLI and Cursor get the MCP server. An agent that
-isn't there is skipped. Run it again after loomgraph moves or is upgraded;
+the plugin, Antigravity the MCP server and a plugin of its own, Codex, Gemini
+CLI and Cursor the MCP server. An agent that isn't there is skipped. Run it again after loomgraph moves or is upgraded;
 `loomgraph uninstall` takes it all back.
 
 **Claude Code.** The plugin in `plugin/` has Claude ask the graph before it
@@ -136,6 +136,14 @@ up to date in the background. The first time in a session that Claude or a
 subagent searches the code or opens a source file, a third hook reminds it of
 the graph. Told only by the skill, a model tends to search first; told when
 the session starts, it asks the graph first.
+
+**Antigravity** gets the server with `agy mcp add` and, with `agy plugin
+install`, a plugin in its own form that `install` writes next to Claude's:
+the same skill and a hook that tells the agent about the graph when a
+session starts. Antigravity runs hooks one at a time and waits for each, so
+there the first question builds the graph rather than a hook in the
+background, and there is no reminder at the first search: a hook before a
+tool can only allow or refuse it.
 
 **Codex, Gemini CLI and Cursor** run `loomgraph mcp`. `install` adds it with
 `codex mcp add` and `gemini mcp add --scope user`, and to `~/.cursor/mcp.json`

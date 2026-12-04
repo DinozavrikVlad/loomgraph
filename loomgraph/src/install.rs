@@ -1,7 +1,8 @@
 //! `loomgraph install` and `uninstall`: connect loomgraph to the agents on
 //! this machine, so that each asks the graph wherever it works. Claude Code
 //! gets the plugin, through its own command; Codex and Gemini CLI get the MCP
-//! server through theirs; Cursor, which has no such command, through its
+//! server through theirs; Antigravity gets both, the plugin in its own form;
+//! Cursor, which has no such command, gets the server through its
 //! `mcp.json`. An agent that isn't here is skipped.
 
 use std::fmt::Write as _;
@@ -17,22 +18,31 @@ const PLUGIN: &[(&str, &str)] = &[
         ".claude-plugin/marketplace.json",
         include_str!("../../.claude-plugin/marketplace.json"),
     ),
-    (
-        "plugin/.claude-plugin/plugin.json",
-        include_str!("../../plugin/.claude-plugin/plugin.json"),
-    ),
+    ("plugin/.claude-plugin/plugin.json", MANIFEST),
     (
         "plugin/hooks/hooks.json",
         include_str!("../../plugin/hooks/hooks.json"),
     ),
-    (
-        "plugin/skills/loomgraph/SKILL.md",
-        include_str!("../../plugin/skills/loomgraph/SKILL.md"),
-    ),
+    ("plugin/skills/loomgraph/SKILL.md", SKILL),
 ];
+
+const MANIFEST: &str = include_str!("../../plugin/.claude-plugin/plugin.json");
+const SKILL: &str = include_str!("../../plugin/skills/loomgraph/SKILL.md");
 
 /// The name the plugin, its marketplace and the MCP server go by.
 const NAME: &str = "loomgraph";
+
+/// Under loomgraph's data folder, the plugin of each agent that takes one.
+const CLAUDE: &str = "claude";
+const ANTIGRAVITY: &str = "antigravity";
+
+const NO_HOME: &str = "no home folder to keep the plugin in";
+
+/// The plugin's description, as Antigravity shows it: the agent there is
+/// not Claude.
+const AGY_DESCRIPTION: &str = "The agent asks the project's code graph before searching files: \
+where things are defined, what calls what, how two parts connect. The graph builds itself in any \
+git repository.";
 
 /// What was done for each agent, and whether anything failed.
 #[derive(Debug, Default)]
@@ -79,6 +89,10 @@ pub fn install(exe: &Path) -> Report {
         );
         report.line("Gemini CLI", added.map(|()| "MCP server added".into()));
     }
+    if let Some(agy) = program("agy") {
+        found = true;
+        report.line("Antigravity", install_agy(&agy, &server));
+    }
     if let Some(file) = cursor() {
         found = true;
         let entry = json!({ "command": server, "args": ["mcp"] });
@@ -88,8 +102,8 @@ pub fn install(exe: &Path) -> Report {
     }
     if !found {
         report.failed = true;
-        report.text = "no agent found: looked for claude, codex and gemini on PATH and for \
-                       ~/.cursor\n"
+        report.text = "no agent found: looked for claude, codex, gemini and agy on PATH and \
+                       for ~/.cursor\n"
             .into();
     }
     report
@@ -106,13 +120,6 @@ pub fn uninstall() -> Report {
             &["plugin", "uninstall", &plugin, "--scope", "user"],
         );
         let removed = run(&claude, &["plugin", "marketplace", "remove", NAME]);
-        if let Some(dir) = marketplace() {
-            let _ = std::fs::remove_dir_all(&dir);
-            // loomgraph's own folder goes too, unless something else is in it.
-            if let Some(parent) = dir.parent() {
-                let _ = std::fs::remove_dir(parent);
-            }
-        }
         report.line("Claude Code", removed.map(|()| "plugin removed".into()));
     }
     if let Some(codex) = program("codex") {
@@ -123,25 +130,33 @@ pub fn uninstall() -> Report {
         let removed = run(&gemini, &["mcp", "remove", "--scope", "user", NAME]);
         report.line("Gemini CLI", removed.map(|()| "MCP server removed".into()));
     }
+    if let Some(agy) = program("agy") {
+        let removed = run(&agy, &["mcp", "remove", NAME])
+            .and_then(|()| run(&agy, &["plugin", "uninstall", NAME]));
+        let done = removed.map(|()| "MCP server and plugin removed".into());
+        report.line("Antigravity", done);
+    }
     if let Some(file) = cursor().filter(|f| f.is_file()) {
         let done = edit_cursor(&file, None).map(|()| "MCP server removed".into());
         report.line("Cursor", done);
     }
+    if let Some(data) = data() {
+        for agent in [CLAUDE, ANTIGRAVITY] {
+            let _ = std::fs::remove_dir_all(data.join(agent));
+        }
+        // loomgraph's own folder goes too, unless something else is in it.
+        let _ = std::fs::remove_dir(data);
+    }
     report
 }
 
-/// Writes the plugin where it will stay and has Claude Code install it from
-/// there. Claude Code reads a plugin from a folder in place, so writing the
-/// files again is all an upgrade takes.
+/// Writes the plugin where it will stay, as a marketplace of one, and has
+/// Claude Code install it from there. Claude Code reads a plugin from a
+/// folder in place, so writing the files again is all an upgrade takes.
 fn install_claude(claude: &Path) -> Result<String, String> {
-    let dir = marketplace().ok_or("no home folder to keep the plugin in")?;
+    let dir = data().ok_or(NO_HOME)?.join(CLAUDE);
     for (path, text) in PLUGIN {
-        let file = dir.join(path);
-        if let Some(parent) = file.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("can't create {}: {e}", parent.display()))?;
-        }
-        std::fs::write(&file, text).map_err(|e| format!("can't write {}: {e}", file.display()))?;
+        save(&dir.join(path), text)?;
     }
     let source = dir.to_string_lossy();
     run(
@@ -159,12 +174,72 @@ fn install_claude(claude: &Path) -> Result<String, String> {
     Ok(format!("plugin installed from {}", dir.display()))
 }
 
-/// Where the plugin is kept: the user's data folder.
-fn marketplace() -> Option<PathBuf> {
+/// Gives Antigravity the MCP server and a plugin in its own form: a Claude
+/// Code plugin it would copy as it is, and read its `hooks.json` as hooks
+/// named `description` and `hooks`. Its plugin has `plugin.json` and
+/// `hooks.json` at the top. Its hooks run one after another and hold the
+/// agent meanwhile, so it gets only the one that tells it of the graph: the
+/// first question builds the graph, and a hook before a tool can only allow
+/// or refuse it. `agy mcp add` adds or updates, and `agy plugin install`
+/// replaces an earlier copy, so a second run is an upgrade.
+fn install_agy(agy: &Path, server: &str) -> Result<String, String> {
+    let dir = data().ok_or(NO_HOME)?.join(ANTIGRAVITY);
+    let claude: Value = serde_json::from_str(MANIFEST).map_err(|e| e.to_string())?;
+    let mut manifest = json!({ "name": NAME, "description": AGY_DESCRIPTION });
+    for key in ["version", "author", "homepage", "repository", "license"] {
+        manifest[key] = claude[key].clone();
+    }
+    let hooks = json!({
+        NAME: {
+            "SessionStart": [{
+                "command": format!("{} hook session-start", quoted(server)),
+                "timeout": 10,
+            }]
+        }
+    });
+    let pretty = |v: &Value| serde_json::to_string_pretty(v).map(|t| t + "\n");
+    save(
+        &dir.join("plugin.json"),
+        &pretty(&manifest).map_err(|e| e.to_string())?,
+    )?;
+    save(
+        &dir.join("hooks.json"),
+        &pretty(&hooks).map_err(|e| e.to_string())?,
+    )?;
+    save(&dir.join("skills/loomgraph/SKILL.md"), SKILL)?;
+    run(agy, &["mcp", "add", NAME, server, "mcp"])?;
+    run(agy, &["plugin", "install", &dir.to_string_lossy()])?;
+    Ok(format!(
+        "MCP server added, plugin installed from {}",
+        dir.display()
+    ))
+}
+
+/// `path` as one word of a shell command: `sh -c` on Unix, `cmd /c` on
+/// Windows.
+fn quoted(path: &str) -> String {
+    if cfg!(windows) {
+        format!("\"{path}\"")
+    } else {
+        format!("'{}'", path.replace('\'', r"'\''"))
+    }
+}
+
+fn save(file: &Path, text: &str) -> Result<(), String> {
+    if let Some(parent) = file.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("can't create {}: {e}", parent.display()))?;
+    }
+    std::fs::write(file, text).map_err(|e| format!("can't write {}: {e}", file.display()))
+}
+
+/// loomgraph's folder in the user's data folder, where the plugins are
+/// kept.
+fn data() -> Option<PathBuf> {
     let data = env_path("XDG_DATA_HOME")
         .or_else(|| env_path("LOCALAPPDATA"))
         .or_else(|| env_path("HOME").map(|h| h.join(".local/share")))?;
-    Some(data.join(NAME).join("claude"))
+    Some(data.join(NAME))
 }
 
 /// Cursor's file of MCP servers, when Cursor has its folder here.
