@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Instant, UNIX_EPOCH};
 
 use rayon::prelude::*;
@@ -17,6 +18,8 @@ pub const GRAPH: &str = "graph.json";
 /// Next to the graph: what the files and this program looked like when it
 /// was built.
 const STAMP: &str = "stamp";
+/// Next to the graph: the file a build holds locked.
+const LOCK: &str = "lock";
 
 /// A graph built because the one on disk was missing or stale.
 #[derive(Debug)]
@@ -116,37 +119,85 @@ impl Fnv {
 /// # Errors
 /// `root` can't be walked, or the graph can't be written.
 pub fn ensure(root: &Path) -> Result<(PathBuf, Option<Built>), String> {
-    let out = root.join(OUT_DIR);
-    let path = out.join(GRAPH);
-    let now = stamp(root)?;
-    let kept = std::fs::read_to_string(out.join(STAMP)).unwrap_or_default();
-    if kept == now && path.is_file() {
+    let path = root.join(OUT_DIR).join(GRAPH);
+    if current(root)? {
         return Ok((path, None));
     }
+    // Two builds at once are the usual case: the plugin's refresh at the
+    // start of a session and the first question. The second waits for the
+    // first and, if no file changed meanwhile, takes its graph.
+    let _lock = lock(root)?;
+    if current(root)? {
+        return Ok((path, None));
+    }
+    let built = build_now(root)?;
+    Ok((built.path.clone(), Some(built)))
+}
+
+/// Builds the graph of `root` whether or not it is current.
+///
+/// # Errors
+/// `root` can't be walked, or the graph can't be written.
+pub fn rebuild(root: &Path) -> Result<Built, String> {
+    let _lock = lock(root)?;
+    build_now(root)
+}
+
+/// Whether the graph on disk was built from the files as they are now.
+fn current(root: &Path) -> Result<bool, String> {
+    let out = root.join(OUT_DIR);
+    let kept = std::fs::read_to_string(out.join(STAMP)).unwrap_or_default();
+    Ok(kept == stamp(root)? && out.join(GRAPH).is_file())
+}
+
+/// Holds the project's build to this process until the file is dropped.
+/// The system lets go of it when the process ends, a crash included.
+fn lock(root: &Path) -> Result<std::fs::File, String> {
+    let out = folder(root)?;
+    let path = out.join(LOCK);
+    let file = std::fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .map_err(|e| format!("can't open {}: {e}", path.display()))?;
+    file.lock()
+        .map_err(|e| format!("can't lock {}: {e}", path.display()))?;
+    Ok(file)
+}
+
+/// Builds and writes, with the lock held: the graph and its stamp come
+/// from one build, never from two.
+fn build_now(root: &Path) -> Result<Built, String> {
     let started = Instant::now();
+    // Taken before the files are read: one saved during the build makes
+    // the next question build again rather than trust a graph without it.
+    let stamp = stamp(root)?;
     let (graph, summary) = build(root)?;
-    let path = write(root, &graph, &now)?;
-    let built = Built {
+    let path = write(root, &graph, &stamp)?;
+    Ok(Built {
         graph,
         summary,
         seconds: started.elapsed().as_secs_f64(),
-        path: path.clone(),
-    };
-    Ok((path, Some(built)))
+        path,
+    })
 }
 
-/// Writes `graph` and its `stamp` under `root`, and a `.gitignore` that
-/// keeps the folder out of git, as a cache that can be built again.
-///
-/// # Errors
-/// The folder or a file can't be written.
-pub fn write(root: &Path, graph: &Graph, stamp: &str) -> Result<PathBuf, String> {
+/// The output folder of `root`, with a `.gitignore` that keeps it out of
+/// git, as a cache that can be built again.
+fn folder(root: &Path) -> Result<PathBuf, String> {
     let out = root.join(OUT_DIR);
     std::fs::create_dir_all(&out).map_err(|e| format!("can't create {}: {e}", out.display()))?;
     let ignore = out.join(".gitignore");
     if !ignore.exists() {
         replace(&ignore, "*\n")?;
     }
+    Ok(out)
+}
+
+/// Writes `graph` and its `stamp` under `root`.
+fn write(root: &Path, graph: &Graph, stamp: &str) -> Result<PathBuf, String> {
+    let out = folder(root)?;
     let path = out.join(GRAPH);
     replace(&path, &graph.to_json())?;
     // After the graph: a stamp that outlives a failed write would vouch
@@ -156,11 +207,13 @@ pub fn write(root: &Path, graph: &Graph, stamp: &str) -> Result<PathBuf, String>
 }
 
 /// Writes next to `path` and renames over it, so a reader never sees half a
-/// file. The name is this process's own: two builds at once don't write
-/// into one file.
+/// file. The name is this write's own, of its process and its turn in it:
+/// two writes at once never share a file.
 fn replace(path: &Path, text: &str) -> Result<(), String> {
+    static TURN: AtomicUsize = AtomicUsize::new(0);
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let partial = path.with_file_name(format!(".{name}.{}.partial", std::process::id()));
+    let turn = TURN.fetch_add(1, Ordering::Relaxed);
+    let partial = path.with_file_name(format!(".{name}.{}.{turn}.partial", std::process::id()));
     std::fs::write(&partial, text)
         .and_then(|()| std::fs::rename(&partial, path))
         .map_err(|e| {

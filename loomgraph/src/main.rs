@@ -1,10 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Instant;
 
 use clap::{Parser, Subcommand};
 use loomgraph::answer;
-use loomgraph::build::build;
 use loomgraph::fresh;
 use loomgraph::graph::Graph;
 use loomgraph::query::Options;
@@ -174,12 +172,12 @@ fn main() -> ExitCode {
 }
 
 fn run_build(root: &Path) -> Result<(), String> {
-    let started = Instant::now();
-    // Taken before the files are read: one saved during the build makes
-    // the next query build again rather than trust a graph without it.
-    let stamp = fresh::stamp(root)?;
-    let (graph, summary) = build(root)?;
-    let path = fresh::write(root, &graph, &stamp)?;
+    let fresh::Built {
+        graph,
+        summary,
+        seconds,
+        path,
+    } = fresh::rebuild(root)?;
     let parsed: Vec<String> = summary
         .parsed
         .iter()
@@ -195,7 +193,7 @@ fn run_build(root: &Path) -> Result<(), String> {
         },
         graph.nodes.len(),
         graph.edges.len(),
-        started.elapsed().as_secs_f64(),
+        seconds,
         path.display()
     );
     if !summary.skipped.is_empty() {
