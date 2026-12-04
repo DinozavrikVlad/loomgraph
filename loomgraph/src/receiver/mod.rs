@@ -14,7 +14,7 @@ mod dart;
 mod go;
 pub(crate) mod kotlin;
 mod python;
-mod swift;
+pub(crate) mod swift;
 mod typescript;
 
 pub(crate) use go::fields as go_fields;

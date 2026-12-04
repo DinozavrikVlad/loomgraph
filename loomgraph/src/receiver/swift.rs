@@ -6,7 +6,7 @@
 use tree_sitter::Node;
 
 use super::result;
-use crate::extract::Receiver;
+use crate::extract::{Param, Receiver};
 
 fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
     n.utf8_text(source).unwrap_or_default()
@@ -239,6 +239,64 @@ fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
     }
     stmt.child_by_field_name("value")
         .map(|v| value(v, source, depth + 1))
+}
+
+/// A function's parameters, as a call names them.
+pub(crate) fn params(def: Node, source: &[u8]) -> Option<Vec<Param>> {
+    if def.kind() != "function_declaration" {
+        return None;
+    }
+    let mut cursor = def.walk();
+    let children: Vec<Node> = def.children(&mut cursor).collect();
+    let mut out = vec![];
+    for (at, p) in children.iter().enumerate() {
+        if p.kind() != "parameter" {
+            continue;
+        }
+        let label = p
+            .child_by_field_name("external_name")
+            .or_else(|| p.child_by_field_name("name"))?;
+        let closure = p
+            .child_by_field_name("type")
+            .is_some_and(|t| t.kind() == "function_type" || text(t, source).contains("->"));
+        let mut inner = p.walk();
+        out.push(Param {
+            label: text(label, source).to_owned(),
+            optional: closure || children.get(at + 1).is_some_and(|n| n.kind() == "="),
+            many: p.children(&mut inner).any(|n| n.kind() == "..."),
+        });
+    }
+    Some(out)
+}
+
+/// The argument labels of `call`, `_` for an argument without one. A
+/// trailing closure has none and is not counted.
+pub(crate) fn labels(call: Node, source: &[u8]) -> Option<Vec<String>> {
+    if call.kind() != "call_expression" {
+        return None;
+    }
+    let mut cursor = call.walk();
+    let suffix = call
+        .named_children(&mut cursor)
+        .find(|c| c.kind() == "call_suffix")?;
+    let mut inner = suffix.walk();
+    let Some(arguments) = suffix
+        .named_children(&mut inner)
+        .find(|c| c.kind() == "value_arguments")
+    else {
+        return Some(vec![]);
+    };
+    let mut each = arguments.walk();
+    Some(
+        arguments
+            .named_children(&mut each)
+            .filter(|a| a.kind() == "value_argument")
+            .map(|a| {
+                a.child_by_field_name("name")
+                    .map_or_else(|| "_".to_owned(), |l| text(l, source).to_owned())
+            })
+            .collect(),
+    )
 }
 
 /// The type a function declares it returns. `Self` is returned as `self`:

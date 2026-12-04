@@ -66,3 +66,19 @@ extension StringProtocol {
 }
 
 func banner() -> String { "Usage".wrapped(to: 70) }
+
+extension Array {
+  mutating func append(optional value: Element?) {}
+}
+
+func collect() -> [Int] {
+  var all: [Int] = []
+  all.append(1)
+  return all
+}
+
+func fill() -> [Int] {
+  var all: [Int] = []
+  all.append(optional: nil)
+  return all
+}

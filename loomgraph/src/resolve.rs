@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::doc::DocFacts;
-use crate::extract::{Call, DefKind, FileFacts, Import, Receiver};
+use crate::extract::{Call, DefKind, FileFacts, Import, Param, Receiver};
 use crate::graph::{Edge, Node, Via};
 use crate::lang::Lang;
 
@@ -65,6 +65,8 @@ struct DefRef {
     sigs: Vec<(Option<String>, Option<String>)>,
     /// The receiver of the closure an overload takes last, Kotlin.
     block: Option<String>,
+    /// Each overload's parameters, Swift.
+    params: Vec<Option<Vec<Param>>>,
 }
 
 pub fn resolve(sources: &[Source], manifests: &BTreeMap<String, String>) -> (Vec<Node>, Vec<Edge>) {
@@ -142,6 +144,7 @@ fn index_defs(sources: &[Source]) -> Tables<'_> {
             if let Some(&at) = here.get(&key) {
                 let first: &mut DefRef = &mut defs[at];
                 first.sigs.push(sig);
+                first.params.push(d.params.clone());
                 if first.block.is_none() {
                     first.block.clone_from(&d.block);
                 }
@@ -157,6 +160,7 @@ fn index_defs(sources: &[Source]) -> Tables<'_> {
                 id: format!("{}::{key}", s.path),
                 sigs: vec![sig],
                 block: d.block.clone(),
+                params: vec![d.params.clone()],
             });
         }
         local.push(here);
@@ -754,7 +758,7 @@ impl<'a> Resolver<'a> {
             .into_iter()
             .flatten()
             .copied()
-            .filter(|&c| self.def(c).kind.callable() && self.reaches(fi, c))
+            .filter(|&c| self.def(c).kind.callable() && self.reaches(fi, c) && self.takes(c, call))
             // A Rust macro and a function share no calls: `write!` is not `write()`.
             .filter(|&c| {
                 self.sources[fi].lang != Some(Lang::Rust)
@@ -846,6 +850,19 @@ impl<'a> Resolver<'a> {
             }
         }
         placed(self.tiers(fi, &fits, imported))
+    }
+
+    /// Whether some overload of `c` takes the argument labels of a Swift
+    /// call, which are part of the name: `xs.append(y)` is not
+    /// `append(optional:)`. Labels not known on either side fit.
+    fn takes(&self, c: usize, call: &Call) -> bool {
+        let Some(labels) = &call.labels else {
+            return true;
+        };
+        self.defs[c]
+            .params
+            .iter()
+            .any(|p| p.as_ref().is_none_or(|p| fits(p, labels)))
     }
 
     /// Swift's `self.init(…)` and `Self(…)`, which an initializer or a
@@ -2413,6 +2430,25 @@ fn strip_expansions(mut s: &str) -> &str {
         let Some(end) = end else { return s };
         s = s[end..].trim_start_matches('/');
     }
+}
+
+/// Whether parameters `params` take arguments labeled `labels` in order:
+/// each parameter takes the next argument if its label matches, and one a
+/// call may leave out takes none; one taking many values takes the
+/// unlabeled arguments after its own.
+fn fits(params: &[Param], labels: &[String]) -> bool {
+    let mut at = 0;
+    for p in params {
+        if labels.get(at) == Some(&p.label) {
+            at += 1;
+            while p.many && labels.get(at).is_some_and(|l| l == "_") {
+                at += 1;
+            }
+        } else if !p.optional && !p.many {
+            return false;
+        }
+    }
+    at == labels.len()
 }
 
 fn one(found: &[usize]) -> Option<usize> {

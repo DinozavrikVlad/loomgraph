@@ -126,7 +126,7 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 | [ws](https://github.com/websockets/ws) | JavaScript | 95,9% | 94,3% |
 | [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 91,1% | 93,4% |
 | [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 100,0% | 98,2% |
-| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 97,7% | 91,8% |
+| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 99,0% | 92,0% |
 
 Точность: доля вызовов графа, которые подтверждает компилятор; полнота: доля
 вызовов компилятора, которые нашёл граф. Вызов это имя, за которым идёт `(`:
@@ -148,7 +148,8 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 внешнего типа и голому имени в типе, который наследует извне, как в тесте,
 который зовёт помощников из `extension XCTest`. `@Option(…)` у свойства
 вызывает инициализатор обёртки, а `case value(String)` это метод своего
-перечисления, его вызывают как `.value("a")`. CI держит каждый
+перечисления, его вызывают как `.value("a")`. Метки аргументов входят в имя
+в Swift: `xs.append(y)` не вызывает `append(optional:)`. CI держит каждый
 проект не ниже порогов в `accuracy/projects.toml`; меряет их и даёт точность каждого `via` `cargo run --release -p accuracy -- run`.
 
 ## Благодарности

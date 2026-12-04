@@ -122,7 +122,7 @@ a build, read through the toolchain's `libIndexStore`.
 | [ws](https://github.com/websockets/ws) | JavaScript | 95.9% | 94.3% |
 | [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 91.1% | 93.4% |
 | [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 100.0% | 98.2% |
-| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 97.7% | 91.8% |
+| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 99.0% | 92.0% |
 
 Precision is the share of the graph's calls the compiler confirms, recall
 the share of the compiler's calls the graph finds. A call is a name
@@ -146,7 +146,8 @@ outside the tree, such as `String` or `XCTest`, serves a value of an
 outside type and a bare name in a type that inherits from outside, as in a
 test calling the helpers of `extension XCTest`. `@Option(…)` on a property
 calls the wrapper's initializer, and `case value(String)` is a method of
-its enum, called as `.value("a")`. CI keeps every
+its enum, called as `.value("a")`. Argument labels are part of a Swift
+name: `xs.append(y)` is not `append(optional:)`. CI keeps every
 project at or above the floors in `accuracy/projects.toml`; `cargo run --release -p accuracy --
 run` measures them and gives the precision of each `via`.
 

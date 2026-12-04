@@ -88,6 +88,20 @@ pub struct Def {
     /// The receiver of the closure a Kotlin function takes last: `Foo` of
     /// `body: Foo.() -> Unit`.
     pub block: Option<String>,
+    /// A Swift function's parameters, whose labels are part of its name.
+    pub params: Option<Vec<Param>>,
+}
+
+/// A parameter as a Swift call names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Param {
+    /// The argument label, `_` for none.
+    pub label: String,
+    /// A call may leave it out: it has a default value, or takes a closure
+    /// a trailing closure may give.
+    pub optional: bool,
+    /// It takes many values, `Int...`.
+    pub many: bool,
 }
 
 impl Def {
@@ -121,6 +135,9 @@ pub struct Call {
     /// How many inline module definitions the call sits in.
     pub nesting: u32,
     pub line: u32,
+    /// A Swift call's argument labels, `_` for none; a trailing closure is
+    /// not counted.
+    pub labels: Option<Vec<String>>,
 }
 
 /// The value a method is called on, as far as the file tells.
@@ -246,6 +263,7 @@ pub fn extract(lang: Lang, source: &str) -> FileFacts {
             from: None,
             nesting: 0,
             line: t.line,
+            labels: None,
         }));
         class_reads(&mut facts);
         facts.calls.extend(tags.into_iter().map(|t| Call {
@@ -258,6 +276,7 @@ pub fn extract(lang: Lang, source: &str) -> FileFacts {
             from: None,
             nesting: 0,
             line: t.line,
+            labels: None,
         }));
         facts.calls.sort_by_key(|c| c.line);
         return facts;
@@ -355,6 +374,7 @@ fn command_uses(command: &str, from: Option<usize>, line: u32, facts: &mut FileF
                 from,
                 nesting: 0,
                 line,
+                labels: None,
             });
         }
         let file = word.rsplit_once('.').is_some_and(|(stem, ext)| {
@@ -733,6 +753,9 @@ fn definitions(lang: Lang, hits: &[Hit], out: &mut FileFacts, source: &[u8]) -> 
             block: (lang == Lang::Kotlin)
                 .then(|| crate::receiver::kotlin::block(hit.node, source))
                 .flatten(),
+            params: (lang == Lang::Swift)
+                .then(|| crate::receiver::swift::params(hit.node, source))
+                .flatten(),
         });
         spans.push(Span {
             start,
@@ -791,6 +814,9 @@ fn uses(lang: Lang, hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &
                     from,
                     nesting: nesting(spans, &out.defs, start, end),
                     line,
+                    labels: (lang == Lang::Swift)
+                        .then(|| crate::receiver::swift::labels(hit.node, source))
+                        .flatten(),
                 });
             }
             "relation.implements" | "relation.inherits" => {
