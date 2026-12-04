@@ -57,6 +57,14 @@ pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
                 }),
             _ => Receiver::Unknown,
         },
+        // `const fmt = require('./format')`: a module, as an import binds it.
+        "call_expression"
+            if value
+                .child_by_field_name("function")
+                .is_some_and(|f| f.kind() == "identifier" && text(f, source) == "require") =>
+        {
+            Receiver::Unchecked
+        }
         "call_expression" => result(value),
         "as_expression" => {
             let count = value.named_child_count();

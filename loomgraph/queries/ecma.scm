@@ -44,6 +44,26 @@
   function: (identifier) @_require
   arguments: (arguments . (string (string_fragment) @path)))
   (#eq? @_require "require")) @import
+;; `const { f } = require('./x')`, `const { f: g } = …`, `const x = …`
+((variable_declarator
+  name: (object_pattern (shorthand_property_identifier_pattern) @item @alias)
+  value: (call_expression
+    function: (identifier) @_require
+    arguments: (arguments . (string (string_fragment) @path))))
+  (#eq? @_require "require")) @import
+((variable_declarator
+  name: (object_pattern
+    (pair_pattern key: (property_identifier) @item value: (identifier) @alias))
+  value: (call_expression
+    function: (identifier) @_require
+    arguments: (arguments . (string (string_fragment) @path))))
+  (#eq? @_require "require")) @import
+((variable_declarator
+  name: (identifier) @alias
+  value: (call_expression
+    function: (identifier) @_require
+    arguments: (arguments . (string (string_fragment) @path))))
+  (#eq? @_require "require")) @import
 (call_expression
   function: (import)
   arguments: (arguments . (string (string_fragment) @path))) @import
