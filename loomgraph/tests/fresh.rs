@@ -5,6 +5,8 @@ mod common;
 
 use std::fs;
 use std::process::Command;
+use std::sync::Barrier;
+use std::thread;
 
 use common::Scratch;
 
@@ -114,4 +116,33 @@ fn query_builds_the_graph_of_the_repository_it_runs_in() {
     let second = run();
     assert!(second.status.success(), "{second:?}");
     assert!(second.stderr.is_empty(), "built again: {second:?}");
+}
+
+#[test]
+fn builds_that_start_together_wait_for_each_other_and_only_one_builds() {
+    let repo = Scratch::new();
+    for i in 0..300 {
+        repo.save(
+            &format!("src/m{i}.rs"),
+            &format!("pub fn f{i}() {{ g{i}(); }}\nfn g{i}() {{}}\n"),
+            1,
+        );
+    }
+    let start = Barrier::new(8);
+    let built = thread::scope(|scope| {
+        let builds: Vec<_> = (0..8)
+            .map(|_| {
+                scope.spawn(|| {
+                    start.wait();
+                    ensure(&repo.0).unwrap().1.is_some()
+                })
+            })
+            .collect();
+        builds
+            .into_iter()
+            .map(|b| b.join().unwrap())
+            .filter(|&built| built)
+            .count()
+    });
+    assert_eq!(built, 1, "the others took the graph the first one built");
 }
