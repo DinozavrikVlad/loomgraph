@@ -112,12 +112,12 @@ and `accuracy/` compares the two on open projects pinned to a commit:
 
 | Project | Language | Precision | Recall |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 100.0% | 95.0% |
+| loomgraph | Rust | 100.0% | 94.9% |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 99.8% | 84.9% |
 | [cobra](https://github.com/spf13/cobra) | Go | 99.9% | 99.5% |
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100.0% | 100.0% |
 | [click](https://github.com/pallets/click) | Python | 98.1% | 94.0% |
-| [ws](https://github.com/websockets/ws) | JavaScript | 85.2% | 97.0% |
+| [ws](https://github.com/websockets/ws) | JavaScript | 95.9% | 94.3% |
 | [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 91.1% | 93.4% |
 | [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 100.0% | 98.2% |
 
