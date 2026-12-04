@@ -49,7 +49,9 @@ pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
                 Receiver::Unchecked
             }
         }
-        "call_expression" => constructed(value, source).unwrap_or_else(|| result(value)),
+        "call_expression" => scoped(value, source, depth)
+            .or_else(|| constructed(value, source))
+            .unwrap_or_else(|| result(value)),
         "parenthesized_expression" => value
             .named_child(0)
             .map_or(Receiver::Unknown, |v| self::value(v, source, depth + 1)),
@@ -61,6 +63,28 @@ pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
         | "collection_literal" => Receiver::Unknown,
         _ => Receiver::Unchecked,
     }
+}
+
+/// `x.apply { … }` and `x.also(f)`: the standard library gives `x` back.
+/// Only the shape of those is taken, one closure or one argument, so a
+/// method of the tree named `apply` with other arguments is left alone.
+fn scoped(call: Node, source: &[u8], depth: u8) -> Option<Receiver> {
+    let mut cursor = call.walk();
+    let parts: Vec<Node> = call.named_children(&mut cursor).collect();
+    let [callee, arguments] = parts.as_slice() else {
+        return None;
+    };
+    let one = match arguments.kind() {
+        "annotated_lambda" => true,
+        "value_arguments" => arguments.named_child_count() == 1,
+        _ => false,
+    };
+    let name = callee.named_child(1)?;
+    (one
+        && callee.kind() == "navigation_expression"
+        && matches!(text(name, source), "apply" | "also"))
+    .then(|| callee.named_child(0).map(|x| value(x, source, depth + 1)))
+    .flatten()
 }
 
 /// `Foo(…)` or `Foo.Bar(…)`: a constructor call, by Kotlin's naming of

@@ -30,6 +30,19 @@ node method app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::l
 node method app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::onCreate L11
 node method app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start L17
 node constant app/src/main/kotlin/com/example/app/MainActivity.kt::TAG L6
+node file app/src/main/kotlin/com/example/app/Table.kt
+node type app/src/main/kotlin/com/example/app/Table.kt::Row L12
+node type app/src/main/kotlin/com/example/app/Table.kt::Row::Builder L13
+node method app/src/main/kotlin/com/example/app/Table.kt::Row::Builder::build L14
+node type app/src/main/kotlin/com/example/app/Table.kt::Table L3
+node type app/src/main/kotlin/com/example/app/Table.kt::Table::Builder L6
+node method app/src/main/kotlin/com/example/app/Table.kt::Table::Builder::add L7
+node method app/src/main/kotlin/com/example/app/Table.kt::Table::Builder::build L8
+node method app/src/main/kotlin/com/example/app/Table.kt::Table::cells L4
+node function app/src/main/kotlin/com/example/app/Table.kt::grid L24
+node function app/src/main/kotlin/com/example/app/Table.kt::layout L26
+node function app/src/main/kotlin/com/example/app/Table.kt::print L18
+node function app/src/main/kotlin/com/example/app/Table.kt::table L22
 node file app/src/main/kotlin/com/example/app/util/Strings.kt
 node type app/src/main/kotlin/com/example/app/util/Strings.kt::Strings L3
 node method app/src/main/kotlin/com/example/app/util/Strings.kt::Strings::clean L4
@@ -84,5 +97,26 @@ edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::on
 edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::onCreate -> app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start via type
 edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start -> app/src/main/kotlin/com/example/app/MainActivity.kt::Helper via file
 edge calls app/src/main/kotlin/com/example/app/MainActivity.kt::MainActivity::start -> app/src/main/kotlin/com/example/app/MainActivity.kt::Helper::run via type
+edge contains app/src/main/kotlin/com/example/app/Table.kt -> app/src/main/kotlin/com/example/app/Table.kt::Row
+edge contains app/src/main/kotlin/com/example/app/Table.kt -> app/src/main/kotlin/com/example/app/Table.kt::Table
+edge contains app/src/main/kotlin/com/example/app/Table.kt -> app/src/main/kotlin/com/example/app/Table.kt::grid
+edge contains app/src/main/kotlin/com/example/app/Table.kt -> app/src/main/kotlin/com/example/app/Table.kt::layout
+edge contains app/src/main/kotlin/com/example/app/Table.kt -> app/src/main/kotlin/com/example/app/Table.kt::print
+edge contains app/src/main/kotlin/com/example/app/Table.kt -> app/src/main/kotlin/com/example/app/Table.kt::table
+edge contains app/src/main/kotlin/com/example/app/Table.kt::Row -> app/src/main/kotlin/com/example/app/Table.kt::Row::Builder
+edge contains app/src/main/kotlin/com/example/app/Table.kt::Row::Builder -> app/src/main/kotlin/com/example/app/Table.kt::Row::Builder::build
+edge calls app/src/main/kotlin/com/example/app/Table.kt::Row::Builder::build -> app/src/main/kotlin/com/example/app/Table.kt::Row via file
+edge contains app/src/main/kotlin/com/example/app/Table.kt::Table -> app/src/main/kotlin/com/example/app/Table.kt::Table::Builder
+edge contains app/src/main/kotlin/com/example/app/Table.kt::Table -> app/src/main/kotlin/com/example/app/Table.kt::Table::cells
+edge contains app/src/main/kotlin/com/example/app/Table.kt::Table::Builder -> app/src/main/kotlin/com/example/app/Table.kt::Table::Builder::add
+edge contains app/src/main/kotlin/com/example/app/Table.kt::Table::Builder -> app/src/main/kotlin/com/example/app/Table.kt::Table::Builder::build
+edge calls app/src/main/kotlin/com/example/app/Table.kt::Table::Builder::build -> app/src/main/kotlin/com/example/app/Table.kt::Table via file
+edge calls app/src/main/kotlin/com/example/app/Table.kt::layout -> app/src/main/kotlin/com/example/app/Table.kt::Row via file
+edge calls app/src/main/kotlin/com/example/app/Table.kt::layout -> app/src/main/kotlin/com/example/app/Table.kt::Table::Builder::add via type
+edge calls app/src/main/kotlin/com/example/app/Table.kt::layout -> app/src/main/kotlin/com/example/app/Table.kt::grid via file
+edge calls app/src/main/kotlin/com/example/app/Table.kt::print -> app/src/main/kotlin/com/example/app/Table.kt::Table::cells via type
+edge calls app/src/main/kotlin/com/example/app/Table.kt::table -> app/src/main/kotlin/com/example/app/Table.kt::Table::Builder via path
+edge calls app/src/main/kotlin/com/example/app/Table.kt::table -> app/src/main/kotlin/com/example/app/Table.kt::Table::Builder::add via type
+edge calls app/src/main/kotlin/com/example/app/Table.kt::table -> app/src/main/kotlin/com/example/app/Table.kt::Table::Builder::build via type
 edge contains app/src/main/kotlin/com/example/app/util/Strings.kt -> app/src/main/kotlin/com/example/app/util/Strings.kt::Strings
 edge contains app/src/main/kotlin/com/example/app/util/Strings.kt::Strings -> app/src/main/kotlin/com/example/app/util/Strings.kt::Strings::clean

@@ -535,12 +535,15 @@ impl<'a> Resolver<'a> {
         )
     }
 
-    /// The type that `self` or `Self` names where `call` sits.
+    /// The type that `self` or `Self` names where `call` sits: in a Kotlin
+    /// extension function, `fun Table.render()`, the type it extends.
     fn own_type(&self, fi: usize, call: &Call) -> Option<String> {
         call.from.and_then(|d| {
             let def = &self.sources[fi].facts.defs[d];
             if def.kind.is_type() {
                 Some(def.name.clone())
+            } else if self.sources[fi].lang == Some(Lang::Kotlin) && def.extends.is_some() {
+                def.extends.clone()
             } else {
                 def.owners.last().cloned()
             }
@@ -955,12 +958,13 @@ impl<'a> Resolver<'a> {
         imported: &BTreeSet<usize>,
     ) -> Option<usize> {
         let (scope, name) = match ty.rsplit_once("::") {
-            Some((scope, name)) => (Some(scope), name),
-            None => (None, ty),
+            Some((scope, name)) => (Some(scope.to_owned()), name),
+            None => (self.nested_in(fi, from, ty), ty),
         };
+        let scope = scope.as_deref();
         if !self.outside[fi].contains(name)
             && self.type_in_tree(fi, from, scope, name)
-            && let Through::Module(found) = self.inherited(fi, name, all, imported)
+            && let Through::Module(found) = self.inherited_in(fi, scope, name, all, imported)
         {
             return found;
         }
@@ -1142,12 +1146,15 @@ impl<'a> Resolver<'a> {
         let Receiver::Result(outer) = around else {
             return None;
         };
-        let (taker, _) = self.call(fi, outer, bindings, imported)?;
-        let at = &self.defs[taker];
-        if let Some(ty) = &at.block
-            && let Some(found) = self.typed(at.file, Some(at.def), ty, all, imported)
-        {
-            return Some(found);
+        // A function from outside the tree, `with(…) { }` or `repeat(3) { }`,
+        // is passed over: its closure's receiver is not known here.
+        if let Some((taker, _)) = self.call(fi, outer, bindings, imported) {
+            let at = &self.defs[taker];
+            if let Some(ty) = &at.block
+                && let Some(found) = self.typed(at.file, Some(at.def), ty, all, imported)
+            {
+                return Some(found);
+            }
         }
         match &outer.receiver {
             Receiver::Block(further) if depth > 0 => {
@@ -1205,19 +1212,62 @@ impl<'a> Resolver<'a> {
         all: &[usize],
         imported: &BTreeSet<usize>,
     ) -> Through {
-        let found = self.lineage(own).into_iter().find_map(|types| {
-            let of_type: Vec<usize> = all
-                .iter()
-                .copied()
-                .filter(|&c| {
-                    let def = self.def(c);
-                    def.kind == DefKind::Method
-                        && def.owners.last().is_some_and(|o| types.contains(o))
-                })
-                .collect();
-            (!of_type.is_empty()).then(|| self.tiers(fi, &of_type, imported))
-        });
+        self.inherited_in(fi, None, own, all, imported)
+    }
+
+    /// `inherited`, with `own` a type nested in `scope`: of the six
+    /// `Builder`s of a file, the methods of `Row`'s.
+    fn inherited_in(
+        &self,
+        fi: usize,
+        scope: Option<&str>,
+        own: &str,
+        all: &[usize],
+        imported: &BTreeSet<usize>,
+    ) -> Through {
+        let found = self
+            .lineage(own)
+            .into_iter()
+            .enumerate()
+            .find_map(|(level, types)| {
+                let of_type: Vec<usize> = all
+                    .iter()
+                    .copied()
+                    .filter(|&c| {
+                        let def = self.def(c);
+                        let owners = &def.owners;
+                        def.kind == DefKind::Method
+                            && owners.last().is_some_and(|o| types.contains(o))
+                            && (level > 0
+                                || scope.is_none_or(|s| {
+                                    owners.len() >= 2 && owners[owners.len() - 2] == s
+                                }))
+                    })
+                    .collect();
+                (!of_type.is_empty()).then(|| self.tiers(fi, &of_type, imported))
+            });
         found.map_or(Through::Other, Through::Module)
+    }
+
+    /// The type a bare type name `name` sits in, seen from definition `from`
+    /// of file `fi`, when it names a type nested in one around `from`:
+    /// `Builder` in a method of `Row.Builder` is `Row`'s.
+    fn nested_in(&self, fi: usize, from: Option<usize>, name: &str) -> Option<String> {
+        if !self.sources[fi].lang.is_some_and(Lang::implicit_this) {
+            return None;
+        }
+        let defs = &self.sources[fi].facts.defs;
+        let def = &defs[from?];
+        let mut around = def.owners.clone();
+        if def.kind.is_type() {
+            around.push(def.name.clone());
+        }
+        (1..=around.len()).rev().find_map(|depth| {
+            let scope = &around[..depth];
+            defs.iter()
+                .any(|d| d.kind.is_type() && d.name == name && d.owners == scope)
+                .then(|| scope[depth - 1].clone())
+        })
     }
 
     /// `ty`, then the types it inherits from, then theirs: a level per
