@@ -1,6 +1,8 @@
 node file lib/base.js
-node type lib/base.js::Base L3
-node method lib/base.js::Base::title L4
+node type lib/base.js::Base L5
+node method lib/base.js::Base::loud L10
+node method lib/base.js::Base::plain L14
+node method lib/base.js::Base::title L6
 node file lib/format.js
 node function lib/format.js::format L1
 node file lib/jsdoc.js
@@ -22,8 +24,12 @@ node function lib/main.mjs::run L10
 node module module:javascript:node:path
 edge contains lib/base.js -> lib/base.js::Base
 edge imports lib/base.js -> lib/format.js
+edge contains lib/base.js::Base -> lib/base.js::Base::loud
+edge contains lib/base.js::Base -> lib/base.js::Base::plain
 edge contains lib/base.js::Base -> lib/base.js::Base::title
-edge calls lib/base.js::Base::title -> lib/format.js::format via imported-file
+edge calls lib/base.js::Base::loud -> lib/format.js::format via import
+edge calls lib/base.js::Base::plain -> lib/format.js::format via path
+edge calls lib/base.js::Base::title -> lib/format.js::format via import
 edge contains lib/format.js -> lib/format.js::format
 edge contains lib/jsdoc.js -> lib/jsdoc.js::Sender
 edge contains lib/jsdoc.js -> lib/jsdoc.js::Socket
