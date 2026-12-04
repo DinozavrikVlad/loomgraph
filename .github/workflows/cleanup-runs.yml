@@ -16,7 +16,7 @@ on:
 
 jobs:
   del_runs:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest # gate: the runner ci.yml uses; hosted runners are free once the repository is public
     permissions:
       actions: write
       contents: read
