@@ -58,7 +58,11 @@ fn a_file_whose_name_is_not_utf8_is_left_out_and_named() {
     let repo = Scratch::new();
     // The name a lossy reading of the other one gives.
     repo.save("bad\u{FFFD}.rs", "fn other() {}\n", 1);
-    fs::write(repo.0.join(OsStr::from_bytes(b"bad\xff.rs")), "fn bad() {}\n").unwrap();
+    fs::write(
+        repo.0.join(OsStr::from_bytes(b"bad\xff.rs")),
+        "fn bad() {}\n",
+    )
+    .unwrap();
 
     let (graph, summary) = build(&repo.0).unwrap();
     assert_eq!(summary.files, 1, "{summary:?}");

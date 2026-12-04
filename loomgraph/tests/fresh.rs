@@ -309,7 +309,11 @@ fn a_write_does_not_follow_a_link_at_its_partial_file() {
         1,
         "wrote through a link"
     );
-    assert!(fs::symlink_metadata(out.join("graph.json")).unwrap().is_file());
+    assert!(
+        fs::symlink_metadata(out.join("graph.json"))
+            .unwrap()
+            .is_file()
+    );
 }
 
 #[test]
