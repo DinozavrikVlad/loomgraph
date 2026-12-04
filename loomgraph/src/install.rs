@@ -39,6 +39,12 @@ const ANTIGRAVITY: &str = "antigravity";
 
 const NO_HOME: &str = "no home folder to keep the plugin in";
 
+/// The agents' programs, as `PATH` names them.
+const AGENTS: [&str; 4] = ["claude", "codex", "gemini", "agy"];
+
+const NO_AGENT: &str =
+    "no agent found: looked for claude, codex, gemini and agy on PATH and for ~/.cursor";
+
 /// The tools of the MCP server.
 const TOOLS: [&str; 3] = ["query", "explain", "path"];
 
@@ -122,9 +128,7 @@ pub fn install(exe: &Path) -> Report {
     }
     if !found {
         report.failed = true;
-        report.text = "no agent found: looked for claude, codex, gemini and agy on PATH and \
-                       for ~/.cursor\n"
-            .into();
+        report.text = format!("{NO_AGENT}\n");
     }
     report
 }
@@ -133,6 +137,7 @@ pub fn install(exe: &Path) -> Report {
 #[must_use]
 pub fn uninstall() -> Report {
     let mut report = Report::default();
+    let found = AGENTS.iter().any(|agent| program(agent).is_some()) || cursor().is_some();
     let claude = program("claude").map(|claude| uninstall_claude(&claude));
     report.with_folder("Claude Code", claude, remove_plugin(CLAUDE));
     if let Some(codex) = program("codex") {
@@ -160,6 +165,9 @@ pub fn uninstall() -> Report {
     if let Some(data) = data() {
         // loomgraph's own folder goes too, unless something else is in it.
         let _ = std::fs::remove_dir(data);
+    }
+    if !found {
+        let _ = writeln!(report.text, "{NO_AGENT}");
     }
     report
 }
