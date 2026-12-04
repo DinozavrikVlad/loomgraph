@@ -299,9 +299,44 @@ fn an_agent_links_the_sections_it_is_given() {
     let text = |n: usize| replies[n]["result"]["content"][0]["text"].as_str().unwrap();
     assert_eq!(
         text(0),
-        "Kept: 1 sections linked, 0 about nothing. Dropped, to answer again: 1."
+        "Kept: 1 sections linked, 0 about nothing. Dropped, to answer again: 1. 1 sections still wait."
     );
+    assert_eq!(replies[0]["result"]["isError"], false);
     assert!(text(1).contains("About, by a model (2)"), "{}", text(1));
     assert!(text(2).contains("1 sections wait in all"), "{}", text(2));
     assert!(text(2).contains(ids[0]), "the dropped one is asked again");
+}
+
+/// An answer that keeps nothing while sections wait is an error the agent
+/// reads, with how many wait and, when no id fits, that the ids are wrong.
+#[test]
+fn an_answer_that_keeps_nothing_says_what_still_waits() {
+    let dir = repo();
+    dir.save(
+        "docs/plan.md",
+        "# Plan\n\n## Saving\n\nThe store saves.\n",
+        1,
+    );
+    let replies = serve(
+        &dir.0,
+        &[
+            call(
+                1,
+                "link_sections",
+                json!({ "sections": [{ "id": "not a section", "files": [], "names": [] }] }),
+            ),
+            call(2, "link_sections", json!({})),
+        ],
+    );
+    let text = |n: usize| replies[n]["result"]["content"][0]["text"].as_str().unwrap();
+    for (n, reply) in replies.iter().enumerate() {
+        assert_eq!(reply["result"]["isError"], true, "{reply}");
+        assert!(text(n).contains("2 sections still wait"), "{}", text(n));
+    }
+    assert!(
+        text(0).contains("no id is a waiting section's"),
+        "{}",
+        text(0)
+    );
+    assert!(!text(1).contains("no id"), "{}", text(1));
 }
