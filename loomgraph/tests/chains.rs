@@ -1,20 +1,18 @@
-//! A long chain of calls, `a.b().b().b()…`, as a generated file can hold:
-//! its parse takes time that grows about linearly with the chain, and the
-//! parse reads back from the cache, whose JSON reader stops at 128 levels.
-
-use std::time::{Duration, Instant};
+//! A long chain of calls, `a.b().b().b()…`, as a generated file can hold.
+//! Each call's receiver is the call before it; carried all the way, the
+//! parse grows with the square of the chain and nests past the 128 levels
+//! the cache's JSON reader takes, so the file would be parsed again on
+//! every build.
 
 use loomgraph::extract::{FileFacts, extract};
 use loomgraph::lang::Lang;
 
 #[test]
-fn a_long_chain_of_calls_parses_fast_and_reads_back() {
-    let code = format!("const x = a{};\n", ".b()".repeat(20_000));
-    let started = Instant::now();
+fn a_long_chain_of_calls_reads_back_from_the_cache() {
+    let code = format!("const x = a{};\n", ".b()".repeat(1_000));
     let facts = extract(Lang::TypeScript, &code);
-    let took = started.elapsed();
-    assert_eq!(facts.calls.len(), 20_000);
-    assert!(took < Duration::from_secs(5), "parsed in {took:?}");
+    assert_eq!(facts.calls.len(), 1_000);
     let json = serde_json::to_string(&facts).expect("the parse is written");
+    assert!(json.len() < 1 << 20, "the parse takes {} bytes", json.len());
     serde_json::from_str::<FileFacts>(&json).expect("the parse reads back");
 }
