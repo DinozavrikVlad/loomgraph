@@ -177,8 +177,8 @@ impl Server {
         let folder = args["project"]
             .as_str()
             .map_or_else(|| self.start.clone(), |p| self.start.join(p));
-        let (graph, note) = match self.graph(&folder) {
-            Ok((graph, shown, note)) => (Ok((graph, shown)), note),
+        let (graph, unread) = match self.graph(&folder) {
+            Ok((graph, shown, unread)) => (Ok((graph, shown)), unread),
             Err(e) => (Err(e), None),
         };
         let outcome = graph.and_then(|(graph, shown)| match &request {
@@ -222,12 +222,12 @@ impl Server {
             Ok(text) => (text, false),
             Err(message) => (message, true),
         };
-        if let Some(note) = note {
+        if let Some(unread) = unread {
             if !text.ends_with('\n') {
                 text.push('\n');
             }
             text.push('\n');
-            text.push_str(&note);
+            text.push_str(&unread);
             text.push('\n');
         }
         Ok(json!({
