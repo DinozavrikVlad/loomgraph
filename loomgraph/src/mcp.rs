@@ -186,14 +186,30 @@ impl Server {
             }
             Request::SectionsToLink => Ok(about::agent_question(&fresh::project(&folder)?, graph)
                 .unwrap_or_else(|| "No section waits for links.".to_owned())),
+            // Keeping nothing while sections wait is an error, so the agent
+            // doesn't take a wrong answer for a done one.
             Request::LinkSections(reply) => {
                 let checked = about::agent_answer(&fresh::project(&folder)?, graph, reply)?;
                 let linked = checked.answers.iter().filter(|(_, t)| !t.is_empty()).count();
-                Ok(format!(
-                    "Kept: {linked} sections linked, {} about nothing. Dropped, to answer again: {}.",
+                let waiting = checked.rejected + checked.unanswered;
+                let mut text = format!(
+                    "Kept: {linked} sections linked, {} about nothing. Dropped, to answer again: {}. \
+                     {waiting} sections still wait.",
                     checked.answers.len() - linked,
                     checked.rejected
-                ))
+                );
+                let given = reply["sections"].as_array().map_or(0, Vec::len);
+                if given > 0 && checked.answers.is_empty() && checked.rejected == 0 {
+                    text.push_str(
+                        " In the answer, no id is a waiting section's: copy the ids from \
+                         `sections_to_link`.",
+                    );
+                }
+                if checked.answers.is_empty() && waiting > 0 {
+                    Err(text)
+                } else {
+                    Ok(text)
+                }
             }
         });
         let (text, error) = match outcome {
