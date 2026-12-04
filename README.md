@@ -122,7 +122,7 @@ a build, read through the toolchain's `libIndexStore`.
 | [ws](https://github.com/websockets/ws) | JavaScript | 95.9% | 94.3% |
 | [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 91.1% | 93.4% |
 | [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 100.0% | 98.2% |
-| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 97.5% | 91.4% |
+| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 97.7% | 91.8% |
 
 Precision is the share of the graph's calls the compiler confirms, recall
 the share of the compiler's calls the graph finds. A call is a name
@@ -140,13 +140,13 @@ is first looked up on `Foo`, `x.apply { … }` gives back `x`, and a factory
 class is the constructor, elsewhere the factory. A call in a Kotlin
 property's initializer, which the index puts in the property's getter,
 counts as its class's. In Swift, a bare name is looked up in the types
-around the call from the innermost out, `Tool.parse()` reaches a method a
-protocol's extension gives `Tool`, a bare name no function of the tree
-has is a method an extension adds to an outside type when the caller's
-type inherits from outside, as a test calling `extension XCTest`'s
-helpers, `@Option(…)` on a property calls the
-wrapper's initializer, and `case value(String)` is a method of its enum,
-called as `.value("a")`. CI keeps every
+around the call from the innermost out, and `Tool.parse()` reaches a method
+a protocol's extension gives `Tool`. A method an extension adds to a type
+outside the tree, such as `String` or `XCTest`, serves a value of an
+outside type and a bare name in a type that inherits from outside, as in a
+test calling the helpers of `extension XCTest`. `@Option(…)` on a property
+calls the wrapper's initializer, and `case value(String)` is a method of
+its enum, called as `.value("a")`. CI keeps every
 project at or above the floors in `accuracy/projects.toml`; `cargo run --release -p accuracy --
 run` measures them and gives the precision of each `via`.
 

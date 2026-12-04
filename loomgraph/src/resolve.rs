@@ -880,28 +880,19 @@ impl<'a> Resolver<'a> {
         all: &[usize],
         imported: &BTreeSet<usize>,
     ) -> Through {
-        let outside = |ty: &str| {
-            !self
-                .by_name
-                .get(ty)
-                .is_some_and(|found| found.iter().any(|&d| self.def(d).kind.is_type()))
-        };
         let Some(own) = self.own_type(fi, call) else {
             return Through::Other;
         };
         if self.sources[fi].lang != Some(Lang::Swift)
-            || !self.lineage(&own).iter().flatten().any(|t| outside(t))
+            || !self
+                .lineage(&own)
+                .iter()
+                .flatten()
+                .any(|t| self.outside_type(t))
         {
             return Through::Other;
         }
-        let found: Vec<usize> = all
-            .iter()
-            .copied()
-            .filter(|&c| {
-                let def = self.def(c);
-                def.kind == DefKind::Method && matches!(def.owners.as_slice(), [ty] if outside(ty))
-            })
-            .collect();
+        let found = self.outside_methods(None, all);
         if found.is_empty() {
             return Through::Other;
         }
@@ -1085,7 +1076,7 @@ impl<'a> Resolver<'a> {
         {
             return found;
         }
-        self.lineage(name).into_iter().find_map(|types| {
+        let extended = self.lineage(name).into_iter().find_map(|types| {
             let extensions: Vec<usize> = all
                 .iter()
                 .copied()
@@ -1097,7 +1088,45 @@ impl<'a> Resolver<'a> {
                 })
                 .collect();
             (!extensions.is_empty()).then(|| self.tiers(fi, &extensions, imported))
-        })?
+        });
+        if let Some(found) = extended {
+            return found;
+        }
+        if self.sources[fi].lang != Some(Lang::Swift) || self.type_in_tree(fi, from, scope, name) {
+            return None;
+        }
+        let found = self.outside_methods(Some(name), all);
+        self.tiers(fi, &found, imported)
+    }
+
+    /// Whether no type of the tree is named `ty`.
+    fn outside_type(&self, ty: &str) -> bool {
+        !self
+            .by_name
+            .get(ty)
+            .is_some_and(|found| found.iter().any(|&d| self.def(d).kind.is_type()))
+    }
+
+    /// The methods of `all` a Swift extension adds to a type outside the
+    /// tree: those of `ty` when it has some, else those of any outside
+    /// type, as `StringProtocol`'s for a `String`: which outside type
+    /// conforms to which is not known here.
+    fn outside_methods(&self, ty: Option<&str>, all: &[usize]) -> Vec<usize> {
+        let of = |wanted: Option<&str>| -> Vec<usize> {
+            all.iter()
+                .copied()
+                .filter(|&c| {
+                    let def = self.def(c);
+                    def.kind == DefKind::Method
+                        && matches!(def.owners.as_slice(), [o]
+                            if wanted.map_or_else(|| self.outside_type(o), |w| o == w))
+                })
+                .collect()
+        };
+        match ty.map(|t| of(Some(t))) {
+            Some(own) if !own.is_empty() => own,
+            _ => of(None),
+        }
     }
 
     /// The top-level definitions named `name` in Rust or Python modules

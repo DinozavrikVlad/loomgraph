@@ -13,8 +13,15 @@ node type Runner/Commands.swift::Name L9
 node type Runner/Commands.swift::Name::Element L10
 node method Runner/Commands.swift::Name::Element::blank L13
 node method Runner/Commands.swift::Name::Element::long L12
+node type Runner/Commands.swift::Parser L44
+node method Runner/Commands.swift::Parser::parse L45
 node interface Runner/Commands.swift::Parsing L1
 node method Runner/Commands.swift::Parsing::parse L6
+node type Runner/Commands.swift::Reader L48
+node method Runner/Commands.swift::Reader::read L52
+node type Runner/Commands.swift::Shelf L60
+node method Runner/Commands.swift::Shelf::first L61
+node method Runner/Commands.swift::StringProtocol::wrapped L65
 node type Runner/Commands.swift::Tool L22
 node type Runner/Commands.swift::Tool::Add L25
 node method Runner/Commands.swift::Tool::Add::run L26
@@ -22,6 +29,7 @@ node method Runner/Commands.swift::Tool::format L23
 node type Runner/Commands.swift::ToolTests L40
 node method Runner/Commands.swift::ToolTests::testParse L41
 node method Runner/Commands.swift::XCTest::assertParse L37
+node function Runner/Commands.swift::banner L68
 node file Runner/Options.swift
 node type Runner/Options.swift::Box L7
 node type Runner/Options.swift::Option L2
@@ -43,16 +51,21 @@ edge inherits Runner/AppDelegate.swift::AppDelegate -> Runner/AppDelegate.swift:
 edge calls Runner/AppDelegate.swift::AppDelegate::application -> Runner/AppDelegate.swift::AppDelegate::register via type
 edge calls Runner/AppDelegate.swift::AppDelegate::application -> Runner/AppDelegate.swift::Base::setup via type
 edge calls Runner/AppDelegate.swift::AppDelegate::application -> Runner/Plugin.swift::Plugin via folder
-edge calls Runner/AppDelegate.swift::AppDelegate::application -> Runner/Plugin.swift::Plugin::attach via folder
+edge calls Runner/AppDelegate.swift::AppDelegate::application -> Runner/Plugin.swift::Plugin::attach via type
 edge calls Runner/AppDelegate.swift::AppDelegate::register -> Runner/Plugin.swift::helper via folder
 edge contains Runner/AppDelegate.swift::Base -> Runner/AppDelegate.swift::Base::setup
 edge contains Runner/Commands.swift -> Runner/Commands.swift::Command
 edge contains Runner/Commands.swift -> Runner/Commands.swift::Kind
 edge contains Runner/Commands.swift -> Runner/Commands.swift::Name
+edge contains Runner/Commands.swift -> Runner/Commands.swift::Parser
 edge contains Runner/Commands.swift -> Runner/Commands.swift::Parsing
+edge contains Runner/Commands.swift -> Runner/Commands.swift::Reader
+edge contains Runner/Commands.swift -> Runner/Commands.swift::Shelf
+edge contains Runner/Commands.swift -> Runner/Commands.swift::StringProtocol::wrapped
 edge contains Runner/Commands.swift -> Runner/Commands.swift::Tool
 edge contains Runner/Commands.swift -> Runner/Commands.swift::ToolTests
 edge contains Runner/Commands.swift -> Runner/Commands.swift::XCTest::assertParse
+edge contains Runner/Commands.swift -> Runner/Commands.swift::banner
 edge inherits Runner/Commands.swift::Command -> Runner/Commands.swift::Parsing via file
 edge contains Runner/Commands.swift::Kind -> Runner/Commands.swift::Kind::file
 edge contains Runner/Commands.swift::Kind -> Runner/Commands.swift::Kind::named
@@ -61,7 +74,13 @@ edge contains Runner/Commands.swift::Name::Element -> Runner/Commands.swift::Nam
 edge contains Runner/Commands.swift::Name::Element -> Runner/Commands.swift::Name::Element::long
 edge calls Runner/Commands.swift::Name::Element::blank -> Runner/Commands.swift::Name::Element via type
 edge calls Runner/Commands.swift::Name::Element::long -> Runner/Commands.swift::Name::Element via type
+edge contains Runner/Commands.swift::Parser -> Runner/Commands.swift::Parser::parse
+edge calls Runner/Commands.swift::Parser::parse -> Runner/Commands.swift::Name::Element::long via file
 edge contains Runner/Commands.swift::Parsing -> Runner/Commands.swift::Parsing::parse
+edge calls Runner/Commands.swift::Reader -> Runner/Commands.swift::Parser via file
+edge contains Runner/Commands.swift::Reader -> Runner/Commands.swift::Reader::read
+edge calls Runner/Commands.swift::Reader::read -> Runner/Commands.swift::Parser::parse via type
+edge contains Runner/Commands.swift::Shelf -> Runner/Commands.swift::Shelf::first
 edge contains Runner/Commands.swift::Tool -> Runner/Commands.swift::Tool::Add
 edge contains Runner/Commands.swift::Tool -> Runner/Commands.swift::Tool::format
 edge inherits Runner/Commands.swift::Tool -> Runner/Commands.swift::Command via file
@@ -73,6 +92,7 @@ edge calls Runner/Commands.swift::Tool::Add::run -> Runner/Commands.swift::Parsi
 edge calls Runner/Commands.swift::Tool::Add::run -> Runner/Commands.swift::Tool::format via type
 edge contains Runner/Commands.swift::ToolTests -> Runner/Commands.swift::ToolTests::testParse
 edge calls Runner/Commands.swift::ToolTests::testParse -> Runner/Commands.swift::XCTest::assertParse via file
+edge calls Runner/Commands.swift::banner -> Runner/Commands.swift::StringProtocol::wrapped via type
 edge contains Runner/Options.swift -> Runner/Options.swift::Box
 edge contains Runner/Options.swift -> Runner/Options.swift::Option
 edge contains Runner/Options.swift -> Runner/Options.swift::Settings

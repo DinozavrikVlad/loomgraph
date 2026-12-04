@@ -1,0 +1,255 @@
+//! Swift: a value's type from its declaration (`let x: Foo`, a parameter, a
+//! property of the type around), its constructor call (`Foo()`) or what
+//! the function it comes from returns. `[Foo]` is an `Array` and `[K: V]`
+//! a `Dictionary`: only what an extension of those adds fits.
+
+use tree_sitter::Node;
+
+use super::result;
+use crate::extract::Receiver;
+
+fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
+    n.utf8_text(source).unwrap_or_default()
+}
+
+/// What the call at `call` is made on: the value before `.`.
+pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
+    match call.named_child(0) {
+        Some(c) if c.kind() == "navigation_expression" => c
+            .child_by_field_name("target")
+            .map_or(Receiver::Unchecked, |v| value(v, source, 0)),
+        _ => Receiver::Unchecked,
+    }
+}
+
+/// The type of the value `value` where it is written. A name this file
+/// does not declare stays `Unchecked`: a property of a superclass or of an
+/// extension elsewhere.
+fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
+    if depth > 4 {
+        return Receiver::Unknown;
+    }
+    match value.kind() {
+        "simple_identifier" => {
+            variable(value, text(value, source), source, depth).unwrap_or(Receiver::Unchecked)
+        }
+        // `self.store`: a property of the type around.
+        "navigation_expression" => {
+            let field = value
+                .child_by_field_name("suffix")
+                .and_then(|s| s.child_by_field_name("suffix"))
+                .filter(|f| f.kind() == "simple_identifier");
+            match (value.child_by_field_name("target"), field) {
+                (Some(own), Some(field)) if own.kind() == "self_expression" => {
+                    property(value, text(field, source), source, depth)
+                        .unwrap_or(Receiver::Unchecked)
+                }
+                _ => Receiver::Unchecked,
+            }
+        }
+        "call_expression" => constructed(value, source).unwrap_or_else(|| result(value)),
+        "constructor_expression" => value
+            .child_by_field_name("constructed_type")
+            .and_then(|t| type_name(t, source))
+            .map_or(Receiver::Unknown, Receiver::Typed),
+        // `try f()`, `await f()`, `x!`: the value inside.
+        "try_expression" | "await_expression" | "postfix_expression" => {
+            let mut cursor = value.walk();
+            value
+                .named_children(&mut cursor)
+                .filter(|c| !matches!(c.kind(), "try_operator" | "bang"))
+                .last()
+                .map_or(Receiver::Unknown, |v| self::value(v, source, depth + 1))
+        }
+        "line_string_literal" | "multi_line_string_literal" | "raw_string_literal" => {
+            Receiver::Typed("String".to_owned())
+        }
+        "integer_literal" | "hex_literal" | "bin_literal" | "oct_literal" => {
+            Receiver::Typed("Int".to_owned())
+        }
+        "real_literal" => Receiver::Typed("Double".to_owned()),
+        "boolean_literal" => Receiver::Typed("Bool".to_owned()),
+        "nil_literal" => Receiver::Unknown,
+        "array_literal" => Receiver::Typed("Array".to_owned()),
+        "dictionary_literal" => Receiver::Typed("Dictionary".to_owned()),
+        _ => Receiver::Unchecked,
+    }
+}
+
+/// `Foo(…)` or `Foo.Bar(…)`: a constructor call, by Swift's naming of
+/// types with a capital letter.
+fn constructed(call: Node, source: &[u8]) -> Option<Receiver> {
+    let callee = call.named_child(0)?;
+    let parts = names(callee, source)?;
+    if !parts.iter().all(|p| p.starts_with(char::is_uppercase)) {
+        return None;
+    }
+    Some(Receiver::Typed(match parts.as_slice() {
+        [one] => one.clone(),
+        [.., outer, inner] => format!("{outer}::{inner}"),
+        [] => return None,
+    }))
+}
+
+/// `a.b.C` as its names, when it is only names.
+fn names(node: Node, source: &[u8]) -> Option<Vec<String>> {
+    match node.kind() {
+        "simple_identifier" => Some(vec![text(node, source).to_owned()]),
+        "navigation_expression" => {
+            let mut parts = names(node.child_by_field_name("target")?, source)?;
+            let last = node
+                .child_by_field_name("suffix")?
+                .child_by_field_name("suffix")?;
+            (last.kind() == "simple_identifier")
+                .then(|| parts.push(text(last, source).to_owned()))?;
+            Some(parts)
+        }
+        _ => None,
+    }
+}
+
+/// The name a type node names: `Foo` of `Foo<T>` or `Foo?`, `Outer::Inner`
+/// of `Outer.Inner`, `Array` of `[Foo]`.
+fn type_name(ty: Node, source: &[u8]) -> Option<String> {
+    match ty.kind() {
+        "user_type" => {
+            let mut cursor = ty.walk();
+            let parts: Vec<&str> = ty
+                .named_children(&mut cursor)
+                .filter(|n| n.kind() == "type_identifier")
+                .map(|n| text(n, source))
+                .collect();
+            match parts.as_slice() {
+                [] => None,
+                [one] => Some((*one).to_owned()),
+                [.., outer, inner] => Some(format!("{outer}::{inner}")),
+            }
+        }
+        "optional_type" => type_name(ty.child_by_field_name("wrapped")?, source),
+        // `P.Type`: a static method of `P` is called on it.
+        "metatype" => type_name(ty.named_child(0)?, source),
+        "array_type" => Some("Array".to_owned()),
+        "dictionary_type" => Some("Dictionary".to_owned()),
+        _ => None,
+    }
+}
+
+/// The type node among `node`'s children, as a parameter or a type
+/// annotation holds it.
+fn type_child(node: Node) -> Option<Node> {
+    let mut cursor = node.walk();
+    node.named_children(&mut cursor).find(|c| {
+        matches!(
+            c.kind(),
+            "user_type" | "optional_type" | "array_type" | "dictionary_type" | "metatype"
+        )
+    })
+}
+
+fn typed(ty: Option<Node>, source: &[u8]) -> Receiver {
+    ty.and_then(|t| type_name(t, source))
+        .map_or(Receiver::Unknown, Receiver::Typed)
+}
+
+/// The type of `name` where `at` reads it: a local `let` or `var` before
+/// it in the blocks around it, a parameter of the function, then a
+/// property of the type around or a global. A closure's or a loop's own
+/// name, whose type is inferred, stays `Unchecked`.
+fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+    let mut child = at;
+    while let Some(parent) = child.parent() {
+        match parent.kind() {
+            "statements" => {
+                let mut cursor = parent.walk();
+                for stmt in parent.named_children(&mut cursor) {
+                    if stmt.start_byte() >= child.start_byte() {
+                        break;
+                    }
+                    if let Some(found) = declares(stmt, name, source, depth) {
+                        return Some(found);
+                    }
+                }
+            }
+            "lambda_literal" | "for_statement" => {
+                let mut cursor = parent.walk();
+                let binds = parent.named_children(&mut cursor).any(|c| {
+                    matches!(c.kind(), "lambda_function_type" | "pattern")
+                        && text(c, source)
+                            .split(|ch: char| !ch.is_alphanumeric() && ch != '_')
+                            .any(|word| word == name)
+                });
+                if binds {
+                    return Some(Receiver::Unchecked);
+                }
+            }
+            "function_declaration" | "init_declaration" => {
+                let mut cursor = parent.walk();
+                for p in parent.named_children(&mut cursor) {
+                    if p.kind() == "parameter"
+                        && p.child_by_field_name("name").map(|n| text(n, source)) == Some(name)
+                    {
+                        return Some(typed(type_child(p), source));
+                    }
+                }
+            }
+            "class_body" | "enum_class_body" => return property(child, name, source, depth),
+            "source_file" => {
+                let mut cursor = parent.walk();
+                return parent
+                    .named_children(&mut cursor)
+                    .find_map(|s| declares(s, name, source, depth));
+            }
+            _ => {}
+        }
+        child = parent;
+    }
+    None
+}
+
+/// The type a property of the type around `at` is declared with.
+fn property(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+    let mut body = at;
+    while !matches!(body.kind(), "class_body" | "enum_class_body") {
+        body = body.parent()?;
+    }
+    let mut cursor = body.walk();
+    body.named_children(&mut cursor)
+        .find_map(|s| declares(s, name, source, depth))
+}
+
+/// The type `stmt` gives `name`, when it is a `let` or `var` of that name:
+/// written, or that of its value.
+fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+    if stmt.kind() != "property_declaration" {
+        return None;
+    }
+    let pattern = stmt.child_by_field_name("name")?;
+    let bound = pattern
+        .child_by_field_name("bound_identifier")
+        .map_or_else(|| text(pattern, source), |b| text(b, source));
+    if bound != name {
+        return None;
+    }
+    let mut cursor = stmt.walk();
+    if let Some(annotation) = stmt
+        .named_children(&mut cursor)
+        .find(|c| c.kind() == "type_annotation")
+    {
+        return Some(typed(type_child(annotation), source));
+    }
+    stmt.child_by_field_name("value")
+        .map(|v| value(v, source, depth + 1))
+}
+
+/// The type a function declares it returns. `Self` is returned as `self`:
+/// the caller knows the type.
+pub(super) fn returns(def: Node, source: &[u8]) -> Option<String> {
+    if def.kind() != "function_declaration" {
+        return None;
+    }
+    let ty = def.child_by_field_name("return_type")?;
+    match ty.kind() {
+        "user_type" if text(ty, source) == "Self" => Some("self".to_owned()),
+        _ => type_name(ty, source),
+    }
+}

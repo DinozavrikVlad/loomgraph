@@ -40,3 +40,29 @@ extension XCTest {
 final class ToolTests: XCTestCase {
   func testParse() { assertParse() }
 }
+
+struct Parser {
+  func parse() -> Name.Element { .long() }
+}
+
+struct Reader {
+  let parser = Parser()
+  var names: [Name.Element]
+
+  func read(other: Parser?) {
+    _ = parser.parse()
+    _ = names.first(where: { _ in true })
+    let element = other!.parse()
+    _ = element.text.count
+  }
+}
+
+struct Shelf {
+  func first(where test: (Int) -> Bool) -> Int? { nil }
+}
+
+extension StringProtocol {
+  func wrapped(to width: Int) -> String { "" }
+}
+
+func banner() -> String { "Usage".wrapped(to: 70) }
