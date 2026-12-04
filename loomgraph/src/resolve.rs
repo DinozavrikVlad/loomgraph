@@ -794,15 +794,7 @@ impl<'a> Resolver<'a> {
         }
         if !member
             && call.owner.is_none()
-            && self.sources[fi].lang.is_some_and(Lang::implicit_this)
-            && let Some(own) = self.own_type(fi, call)
-            && let Through::Module(found) = self.inherited(fi, &own, &all, imported)
-        {
-            return typed(found);
-        }
-        if !member
-            && call.owner.is_none()
-            && let Through::Module(found) = self.lexical(fi, call, &all, imported)
+            && let Through::Module(found) = self.in_scope(fi, call, &all, imported)
         {
             return typed(found);
         }
@@ -846,18 +838,23 @@ impl<'a> Resolver<'a> {
             {
                 return placed(found);
             }
+            if fits.is_empty()
+                && call.owner.is_none()
+                && let Through::Module(found) = self.outside_extension(fi, call, &all, imported)
+            {
+                return placed(found);
+            }
         }
         placed(self.tiers(fi, &fits, imported))
     }
 
-    /// Swift's `self.init(…)`, which another initializer or a static
-    /// method of the type calls: the graph counts an initializer as its
-    /// type, as it does `Foo(…)`.
+    /// Swift's `self.init(…)` and `Self(…)`, which an initializer or a
+    /// static method of the type calls: the graph counts an initializer as
+    /// its type, as it does `Foo(…)`.
     fn delegated(&self, fi: usize, call: &Call, imported: &BTreeSet<usize>) -> Through {
-        if self.sources[fi].lang != Some(Lang::Swift)
-            || call.name != "init"
-            || !matches!(call.owner.as_deref(), Some("self" | "Self"))
-        {
+        let init = call.name == "init" && matches!(call.owner.as_deref(), Some("self" | "Self"));
+        let own = call.name == "Self" && call.owner.is_none();
+        if self.sources[fi].lang != Some(Lang::Swift) || !(init || own) {
             return Through::Other;
         }
         let types: Vec<usize> = self
@@ -871,10 +868,52 @@ impl<'a> Resolver<'a> {
         Through::Module(self.tiers(fi, &types, imported))
     }
 
-    /// A bare name defined in a type around the call, the innermost first:
-    /// in `Math.Add`, `format()` is a static method of `Math` and `A()` a
-    /// type nested in it. Ruby looks a bare name up on `self` only.
-    fn lexical(
+    /// A bare name no function of the tree has, in a Swift type that
+    /// inherits from outside the tree: a method an extension adds to an
+    /// outside type, as `assertSnapshot()` of `extension XCTest` called in
+    /// a subclass of `XCTestCase`. Which outside type inherits which is not
+    /// known here.
+    fn outside_extension(
+        &self,
+        fi: usize,
+        call: &Call,
+        all: &[usize],
+        imported: &BTreeSet<usize>,
+    ) -> Through {
+        let outside = |ty: &str| {
+            !self
+                .by_name
+                .get(ty)
+                .is_some_and(|found| found.iter().any(|&d| self.def(d).kind.is_type()))
+        };
+        let Some(own) = self.own_type(fi, call) else {
+            return Through::Other;
+        };
+        if self.sources[fi].lang != Some(Lang::Swift)
+            || !self.lineage(&own).iter().flatten().any(|t| outside(t))
+        {
+            return Through::Other;
+        }
+        let found: Vec<usize> = all
+            .iter()
+            .copied()
+            .filter(|&c| {
+                let def = self.def(c);
+                def.kind == DefKind::Method && matches!(def.owners.as_slice(), [ty] if outside(ty))
+            })
+            .collect();
+        if found.is_empty() {
+            return Through::Other;
+        }
+        Through::Module(self.tiers(fi, &found, imported))
+    }
+
+    /// A bare name where `this` is implicit: a method of the caller's type
+    /// or one it inherits, else one defined in a type around the call, the
+    /// innermost first: in `Math.Add`, `format()` is a static method of
+    /// `Math` and `A()` a type nested in it. Ruby looks a bare name up on
+    /// `self` only.
+    fn in_scope(
         &self,
         fi: usize,
         call: &Call,
@@ -882,12 +921,17 @@ impl<'a> Resolver<'a> {
         imported: &BTreeSet<usize>,
     ) -> Through {
         let lang = self.sources[fi].lang;
-        let (Some(from), false) = (call.from, lang == Some(Lang::Ruby)) else {
-            return Through::Other;
-        };
         if !lang.is_some_and(Lang::implicit_this) {
             return Through::Other;
         }
+        if let Some(own) = self.own_type(fi, call)
+            && let Through::Module(found) = self.inherited(fi, &own, all, imported)
+        {
+            return Through::Module(found);
+        }
+        let (Some(from), false) = (call.from, lang == Some(Lang::Ruby)) else {
+            return Through::Other;
+        };
         let def = &self.sources[fi].facts.defs[from];
         let mut around = def.owners.clone();
         if def.kind.is_type() {

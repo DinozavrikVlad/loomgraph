@@ -6,18 +6,22 @@ node type Runner/AppDelegate.swift::Base L4
 node method Runner/AppDelegate.swift::Base::setup L5
 node file Runner/Commands.swift
 node interface Runner/Commands.swift::Command L3
-node type Runner/Commands.swift::Kind L16
-node method Runner/Commands.swift::Kind::file L18
-node method Runner/Commands.swift::Kind::named L17
+node type Runner/Commands.swift::Kind L17
+node method Runner/Commands.swift::Kind::file L19
+node method Runner/Commands.swift::Kind::named L18
 node type Runner/Commands.swift::Name L9
 node type Runner/Commands.swift::Name::Element L10
+node method Runner/Commands.swift::Name::Element::blank L13
 node method Runner/Commands.swift::Name::Element::long L12
 node interface Runner/Commands.swift::Parsing L1
 node method Runner/Commands.swift::Parsing::parse L6
-node type Runner/Commands.swift::Tool L21
-node type Runner/Commands.swift::Tool::Add L24
-node method Runner/Commands.swift::Tool::Add::run L25
-node method Runner/Commands.swift::Tool::format L22
+node type Runner/Commands.swift::Tool L22
+node type Runner/Commands.swift::Tool::Add L25
+node method Runner/Commands.swift::Tool::Add::run L26
+node method Runner/Commands.swift::Tool::format L23
+node type Runner/Commands.swift::ToolTests L40
+node method Runner/Commands.swift::ToolTests::testParse L41
+node method Runner/Commands.swift::XCTest::assertParse L37
 node file Runner/Options.swift
 node type Runner/Options.swift::Box L7
 node type Runner/Options.swift::Option L2
@@ -47,11 +51,15 @@ edge contains Runner/Commands.swift -> Runner/Commands.swift::Kind
 edge contains Runner/Commands.swift -> Runner/Commands.swift::Name
 edge contains Runner/Commands.swift -> Runner/Commands.swift::Parsing
 edge contains Runner/Commands.swift -> Runner/Commands.swift::Tool
+edge contains Runner/Commands.swift -> Runner/Commands.swift::ToolTests
+edge contains Runner/Commands.swift -> Runner/Commands.swift::XCTest::assertParse
 edge inherits Runner/Commands.swift::Command -> Runner/Commands.swift::Parsing via file
 edge contains Runner/Commands.swift::Kind -> Runner/Commands.swift::Kind::file
 edge contains Runner/Commands.swift::Kind -> Runner/Commands.swift::Kind::named
 edge contains Runner/Commands.swift::Name -> Runner/Commands.swift::Name::Element
+edge contains Runner/Commands.swift::Name::Element -> Runner/Commands.swift::Name::Element::blank
 edge contains Runner/Commands.swift::Name::Element -> Runner/Commands.swift::Name::Element::long
+edge calls Runner/Commands.swift::Name::Element::blank -> Runner/Commands.swift::Name::Element via type
 edge calls Runner/Commands.swift::Name::Element::long -> Runner/Commands.swift::Name::Element via type
 edge contains Runner/Commands.swift::Parsing -> Runner/Commands.swift::Parsing::parse
 edge contains Runner/Commands.swift::Tool -> Runner/Commands.swift::Tool::Add
@@ -63,6 +71,8 @@ edge calls Runner/Commands.swift::Tool::Add::run -> Runner/Commands.swift::Kind:
 edge calls Runner/Commands.swift::Tool::Add::run -> Runner/Commands.swift::Name::Element::long via path
 edge calls Runner/Commands.swift::Tool::Add::run -> Runner/Commands.swift::Parsing::parse via path
 edge calls Runner/Commands.swift::Tool::Add::run -> Runner/Commands.swift::Tool::format via type
+edge contains Runner/Commands.swift::ToolTests -> Runner/Commands.swift::ToolTests::testParse
+edge calls Runner/Commands.swift::ToolTests::testParse -> Runner/Commands.swift::XCTest::assertParse via file
 edge contains Runner/Options.swift -> Runner/Options.swift::Box
 edge contains Runner/Options.swift -> Runner/Options.swift::Option
 edge contains Runner/Options.swift -> Runner/Options.swift::Settings

@@ -10,6 +10,7 @@ struct Name {
   struct Element {
     let text: String
     static func long() -> Element { self.init(text: "-") }
+    static func blank() -> Element { Self(text: "") }
   }
 }
 
@@ -30,4 +31,12 @@ struct Tool: Command {
       return format()
     }
   }
+}
+
+extension XCTest {
+  func assertParse() {}
+}
+
+final class ToolTests: XCTestCase {
+  func testParse() { assertParse() }
 }

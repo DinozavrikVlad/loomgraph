@@ -99,4 +99,4 @@ commit = "cdd0ef3755280949551dc26dee5de9ddeda89f54"
 # Linux the store is written only when SwiftPM is asked for it.
 index = "swift package clean && swift build --build-tests --enable-index-store && cp -R .build/debug/index/store {store}"
 precision = 0.975
-recall = 0.882
+recall = 0.914
