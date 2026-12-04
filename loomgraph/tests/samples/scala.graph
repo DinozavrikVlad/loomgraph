@@ -8,7 +8,7 @@ node file src/main/scala/com/example/app/Runner.scala
 node type src/main/scala/com/example/app/Runner.scala::Helper L70
 node method src/main/scala/com/example/app/Runner.scala::Helper::again L73
 node method src/main/scala/com/example/app/Runner.scala::Helper::help L71
-node type src/main/scala/com/example/app/Runner.scala::Point L76
+node type src/main/scala/com/example/app/Runner.scala::Point L81
 node type src/main/scala/com/example/app/Runner.scala::Runner L8
 node method src/main/scala/com/example/app/Runner.scala::Runner::assist L26
 node method src/main/scala/com/example/app/Runner.scala::Runner::assistCase L33
@@ -24,9 +24,11 @@ node function src/main/scala/com/example/app/Runner.scala::Runner::repeat::step 
 node method src/main/scala/com/example/app/Runner.scala::Runner::run L12
 node method src/main/scala/com/example/app/Runner.scala::Runner::start L22
 node method src/main/scala/com/example/app/Runner.scala::Runner::stop L63
-node type src/main/scala/com/example/app/Runner.scala::Store L78
-node method src/main/scala/com/example/app/Runner.scala::Store::save L79
-node function src/main/scala/com/example/app/Runner.scala::twice L82
+node type src/main/scala/com/example/app/Runner.scala::Special L77
+node method src/main/scala/com/example/app/Runner.scala::Special::help L78
+node type src/main/scala/com/example/app/Runner.scala::Store L83
+node method src/main/scala/com/example/app/Runner.scala::Store::save L84
+node function src/main/scala/com/example/app/Runner.scala::twice L87
 node file src/main/scala/com/example/app/util/Strings.scala
 node type src/main/scala/com/example/app/util/Strings.scala::Strings L3
 node constant src/main/scala/com/example/app/util/Strings.scala::Strings::Max L4
@@ -40,6 +42,7 @@ edge inherits src/main/scala/com/example/app/Base.scala::Plugin -> src/main/scal
 edge contains src/main/scala/com/example/app/Runner.scala -> src/main/scala/com/example/app/Runner.scala::Helper
 edge contains src/main/scala/com/example/app/Runner.scala -> src/main/scala/com/example/app/Runner.scala::Point
 edge contains src/main/scala/com/example/app/Runner.scala -> src/main/scala/com/example/app/Runner.scala::Runner
+edge contains src/main/scala/com/example/app/Runner.scala -> src/main/scala/com/example/app/Runner.scala::Special
 edge contains src/main/scala/com/example/app/Runner.scala -> src/main/scala/com/example/app/Runner.scala::Store
 edge contains src/main/scala/com/example/app/Runner.scala -> src/main/scala/com/example/app/Runner.scala::twice
 edge imports src/main/scala/com/example/app/Runner.scala -> module:scala:org.slf4j
@@ -85,6 +88,9 @@ edge calls src/main/scala/com/example/app/Runner.scala::Runner::run -> src/main/
 edge calls src/main/scala/com/example/app/Runner.scala::Runner::run -> src/main/scala/com/example/app/util/Strings.scala::Strings::trim via import
 edge calls src/main/scala/com/example/app/Runner.scala::Runner::run -> src/main/scala/com/example/app/util/Strings.scala::Strings::upper via path
 edge references src/main/scala/com/example/app/Runner.scala::Runner::run -> src/main/scala/com/example/app/util/Strings.scala::Strings::Max via path
+edge contains src/main/scala/com/example/app/Runner.scala::Special -> src/main/scala/com/example/app/Runner.scala::Special::help
+edge inherits src/main/scala/com/example/app/Runner.scala::Special -> src/main/scala/com/example/app/Runner.scala::Helper via file
+edge calls src/main/scala/com/example/app/Runner.scala::Special::help -> src/main/scala/com/example/app/Runner.scala::Helper::help via type
 edge contains src/main/scala/com/example/app/Runner.scala::Store -> src/main/scala/com/example/app/Runner.scala::Store::save
 edge calls src/main/scala/com/example/app/Runner.scala::twice -> src/main/scala/com/example/app/Runner.scala::Helper::help via type
 edge contains src/main/scala/com/example/app/util/Strings.scala -> src/main/scala/com/example/app/util/Strings.scala::Strings

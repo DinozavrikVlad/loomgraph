@@ -73,6 +73,11 @@ class Helper {
   def again(): Helper = this
 }
 
+// `super` is the one class extended.
+class Special extends Helper {
+  override def help(n: Int): Unit = super.help(n)
+}
+
 case class Point(x: Int, y: Int)
 
 class Store {
