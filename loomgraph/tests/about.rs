@@ -290,6 +290,32 @@ fn answers_that_cant_be_read_are_not_written_over() {
 }
 
 #[test]
+fn two_runs_adding_at_once_keep_each_others_answers() {
+    let repo = repo();
+    let adds: u64 = 150;
+    std::thread::scope(|s| {
+        for run in 0..2u64 {
+            let root = &repo.0;
+            s.spawn(move || {
+                for n in 0..adds {
+                    let answer = about::Answer {
+                        targets: vec![],
+                        model: format!("run {run}"),
+                    };
+                    Store::add(root, vec![(run * 1_000_000 + n, answer)]).unwrap();
+                }
+            });
+        }
+    });
+    let store = Store::load(&repo.0);
+    let missing = (0..2u64)
+        .flat_map(|run| (0..adds).map(move |n| run * 1_000_000 + n))
+        .filter(|key| store.get(*key).is_none())
+        .count();
+    assert_eq!(missing, 0, "answers lost");
+}
+
+#[test]
 fn a_build_says_when_the_answers_cant_be_read() {
     let repo = repo();
     break_store(&repo);
