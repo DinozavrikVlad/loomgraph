@@ -38,6 +38,9 @@ const ANTIGRAVITY: &str = "antigravity";
 
 const NO_HOME: &str = "no home folder to keep the plugin in";
 
+/// The tools of the MCP server.
+const TOOLS: [&str; 3] = ["query", "explain", "path"];
+
 /// The plugin's description, as Antigravity shows it: the agent there is
 /// not Claude.
 const AGY_DESCRIPTION: &str = "The agent asks the project's code graph before searching files: \
@@ -132,7 +135,11 @@ pub fn uninstall() -> Report {
     }
     if let Some(agy) = program("agy") {
         let removed = run(&agy, &["mcp", "remove", NAME])
-            .and_then(|()| run(&agy, &["plugin", "uninstall", NAME]));
+            .and_then(|()| run(&agy, &["plugin", "uninstall", NAME]))
+            .and_then(|()| match agy_settings().filter(|f| f.is_file()) {
+                Some(file) => allow_agy(&file, false),
+                None => Ok(()),
+            });
         let done = removed.map(|()| "MCP server and plugin removed".into());
         report.line("Antigravity", done);
     }
@@ -174,7 +181,9 @@ fn install_claude(claude: &Path) -> Result<String, String> {
     Ok(format!("plugin installed from {}", dir.display()))
 }
 
-/// Gives Antigravity the MCP server and a plugin in its own form: a Claude
+/// Gives Antigravity the MCP server, leave to call its tools without asking
+/// (without it `agy -p` refuses them, as it has no one to ask), and a
+/// plugin in its own form: a Claude
 /// Code plugin it would copy as it is, and read its `hooks.json` as hooks
 /// named `description` and `hooks`. Its plugin has `plugin.json` and
 /// `hooks.json` at the top. Its hooks run one after another and hold the
@@ -209,9 +218,12 @@ fn install_agy(agy: &Path, server: &str) -> Result<String, String> {
     save(&dir.join("skills/loomgraph/SKILL.md"), SKILL)?;
     run(agy, &["mcp", "add", NAME, server, "mcp"])?;
     run(agy, &["plugin", "install", &dir.to_string_lossy()])?;
+    let settings = agy_settings().ok_or(NO_HOME)?;
+    allow_agy(&settings, true)?;
     Ok(format!(
-        "MCP server added, plugin installed from {}",
-        dir.display()
+        "MCP server added, plugin installed from {}, its tools allowed in {}",
+        dir.display(),
+        settings.display()
     ))
 }
 
@@ -250,8 +262,69 @@ fn cursor() -> Option<PathBuf> {
 }
 
 /// Puts `entry` under `mcpServers.loomgraph` in Cursor's file, or takes it
-/// out with `None`; the rest of the file keeps its content and order.
+/// out with `None`.
 fn edit_cursor(file: &Path, entry: Option<Value>) -> Result<(), String> {
+    edit_json(file, |root| {
+        let servers = root
+            .entry("mcpServers")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .ok_or_else(|| format!("`mcpServers` in {} is not an object", file.display()))?;
+        match entry {
+            Some(entry) => servers.insert(NAME.into(), entry),
+            None => servers.remove(NAME),
+        };
+        Ok(())
+    })
+}
+
+/// Antigravity's own settings, where its rules of what the agent may do
+/// without asking live.
+fn agy_settings() -> Option<PathBuf> {
+    let home = env_path("HOME").or_else(|| env_path("USERPROFILE"))?;
+    Some(home.join(".gemini/antigravity-cli/settings.json"))
+}
+
+/// Adds the rules that let Antigravity's agent call the graph's tools
+/// without asking, after the user's own, or with `false` takes them out.
+fn allow_agy(file: &Path, allow: bool) -> Result<(), String> {
+    edit_json(file, |root| {
+        let rules = root
+            .entry("permissions")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .ok_or_else(|| format!("`permissions` in {} is not an object", file.display()))?
+            .entry("allow")
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .ok_or_else(|| format!("`permissions.allow` in {} is not a list", file.display()))?;
+        let ours: Vec<Value> = TOOLS
+            .iter()
+            .map(|tool| Value::from(format!("mcp({NAME}/{tool})")))
+            .collect();
+        rules.retain(|rule| !ours.contains(rule));
+        if allow {
+            rules.extend(ours);
+        } else if rules.is_empty() {
+            // Taken out, the rules leave no empty list behind.
+            if let Some(permissions) = root["permissions"].as_object_mut() {
+                permissions.remove("allow");
+                if permissions.is_empty() {
+                    root.remove("permissions");
+                }
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Changes a JSON object in `file`, which may not exist yet; the rest of the
+/// file keeps its content and order, and a file that isn't JSON is left as
+/// it is.
+fn edit_json(
+    file: &Path,
+    change: impl FnOnce(&mut serde_json::Map<String, Value>) -> Result<(), String>,
+) -> Result<(), String> {
     let text = match std::fs::read_to_string(file) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => "{}".into(),
@@ -262,22 +335,10 @@ fn edit_cursor(file: &Path, entry: Option<Value>) -> Result<(), String> {
     let Some(root) = config.as_object_mut() else {
         return Err(format!("{} is not a JSON object", file.display()));
     };
-    let servers = root
-        .entry("mcpServers")
-        .or_insert_with(|| json!({}))
-        .as_object_mut()
-        .ok_or_else(|| format!("`mcpServers` in {} is not an object", file.display()))?;
-    match entry {
-        Some(entry) => {
-            servers.insert(NAME.into(), entry);
-        }
-        None => {
-            servers.remove(NAME);
-        }
-    }
+    change(root)?;
     let mut text = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
     text.push('\n');
-    std::fs::write(file, text).map_err(|e| format!("can't write {}: {e}", file.display()))
+    save(file, &text)
 }
 
 fn env_path(name: &str) -> Option<PathBuf> {

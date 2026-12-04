@@ -22,7 +22,8 @@ Notable changes, newest first.
   Claude about it and bring it up to date when a session starts, and one
   that reminds Claude of it the first time a session searches the code.
 - `loomgraph install` and `uninstall`: the plugin for Claude Code, the MCP
-  server and a plugin of its own for Antigravity, and the MCP server for
+  server, a plugin of its own and leave to call the graph's tools for
+  Antigravity, and the MCP server for
   Codex, Gemini CLI and Cursor, for every agent found.
 - `loomgraph view`: the graph as one HTML page that opens offline, with
   search, the links of a node, filters and a light or dark theme.

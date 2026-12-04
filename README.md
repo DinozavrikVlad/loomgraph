@@ -140,7 +140,10 @@ the session starts, it asks the graph first.
 **Antigravity** gets the server with `agy mcp add` and, with `agy plugin
 install`, a plugin in its own form that `install` writes next to Claude's:
 the same skill and a hook that tells the agent about the graph when a
-session starts. Antigravity runs hooks one at a time and waits for each, so
+session starts. It also allows the graph's three tools in Antigravity's
+`settings.json`, as the skill does for Claude: with no one to ask, as in
+`agy -p`, Antigravity refuses a tool that no rule allows, and the agent goes
+on without the graph. Antigravity runs hooks one at a time and waits for each, so
 there the first question builds the graph rather than a hook in the
 background, and there is no reminder at the first search: a hook before a
 tool can only allow or refuse it.

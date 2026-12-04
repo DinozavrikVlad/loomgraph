@@ -316,8 +316,11 @@ fn antigravity_may_call_the_graph_without_asking_and_keeps_the_rest_of_its_setti
     // With no settings yet, install writes them.
     let fresh = Machine::new(&["agy"]);
     assert!(fresh.run("install").status.success());
-    let read = read_json(&fresh.home.0.join(".gemini/antigravity-cli/settings.json"));
-    assert_eq!(read["permissions"]["allow"], json!(ours));
+    let file = fresh.home.0.join(".gemini/antigravity-cli/settings.json");
+    assert_eq!(read_json(&file)["permissions"]["allow"], json!(ours));
+    // And uninstall leaves no empty list.
+    assert!(fresh.run("uninstall").status.success());
+    assert_eq!(read_json(&file), json!({}));
 }
 
 fn read_json(path: &Path) -> Value {
