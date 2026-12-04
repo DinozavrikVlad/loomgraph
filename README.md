@@ -107,6 +107,23 @@ agent runs in, or of the `project` it names, and builds it first as the
 commands do. The server speaks the 2026-07-28 protocol and the handshake of
 the versions before it.
 
+## Agents
+
+**Claude Code.** The plugin in `plugin/` has Claude ask the graph before it
+searches files, and keeps the graph current. It needs `loomgraph` on `PATH`.
+
+```
+/plugin install loomgraph --marketplace profax/loomgraph
+```
+
+Its skill tells Claude when the graph answers better than a search and lets
+it run `query`, `explain` and `path` without asking. When a session starts in
+a project, one hook tells Claude about the graph and another brings the graph
+up to date in the background. The first time in a session that Claude or a
+subagent searches the code or opens a source file, a third hook reminds it of
+the graph. Told only by the skill, a model tends to search first; told when
+the session starts, it asks the graph first.
+
 ## Languages
 
 Rust, Go, TypeScript and TSX, JavaScript and JSX, Python, Dart, C, C++ and

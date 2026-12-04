@@ -90,6 +90,22 @@ enum Command {
     /// Serve query, explain and path as MCP tools on stdin and stdout, for
     /// agents that take tools that way
     Mcp,
+    /// What the Claude Code plugin runs on its events; reads the event's
+    /// JSON on stdin
+    Hook {
+        #[command(subcommand)]
+        event: HookEvent,
+    },
+}
+
+#[derive(Subcommand)]
+enum HookEvent {
+    /// Tell the agent about the graph when a session starts in a project
+    SessionStart,
+    /// Bring the graph of the session's project up to date
+    Refresh,
+    /// Tell the agent about the graph the first time it searches the code
+    PreToolUse,
 }
 
 /// Why a command gave no answer; each has its exit status.
@@ -135,6 +151,10 @@ fn main() -> ExitCode {
             json,
         } => run_path(&from, &to, graph, json),
         Command::Mcp => run_mcp().map_err(Failure::from),
+        Command::Hook { event } => {
+            run_hook(&event);
+            Ok(())
+        }
     };
     let (message, code) = match result {
         Ok(()) => return ExitCode::SUCCESS,
@@ -269,4 +289,24 @@ fn run_mcp() -> Result<(), String> {
     let here = std::env::current_dir().map_err(|e| e.to_string())?;
     loomgraph::mcp::serve(std::io::stdin().lock(), std::io::stdout().lock(), &here)
         .map_err(|e| format!("can't answer: {e}"))
+}
+
+/// A hook never fails the agent's step: what goes wrong is said on stderr.
+fn run_hook(event: &HookEvent) {
+    let input = std::io::stdin().lock();
+    match event {
+        HookEvent::SessionStart => {
+            if let Some(answer) = loomgraph::hook::session_start(input) {
+                println!("{answer}");
+            }
+        }
+        HookEvent::Refresh => loomgraph::hook::refresh(input),
+        HookEvent::PreToolUse => {
+            let told = loomgraph::hook::marks()
+                .and_then(|marks| loomgraph::hook::pre_tool_use(input, &marks));
+            if let Some(answer) = told {
+                println!("{answer}");
+            }
+        }
+    }
 }

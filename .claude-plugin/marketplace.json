@@ -1,0 +1,17 @@
+{
+  "name": "loomgraph",
+  "owner": {
+    "name": "Oleg Smirnov",
+    "url": "https://github.com/profax"
+  },
+  "metadata": {
+    "description": "A graph of a codebase and its documents that an agent asks instead of reading files."
+  },
+  "plugins": [
+    {
+      "name": "loomgraph",
+      "source": "./plugin",
+      "description": "Claude asks the project's code graph before searching files: where things are defined, what calls what, how two parts connect. The graph builds itself in any git repository."
+    }
+  ]
+}

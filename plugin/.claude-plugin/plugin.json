@@ -1,0 +1,17 @@
+{
+  "name": "loomgraph",
+  "version": "0.0.0",
+  "description": "Claude asks the project's code graph before searching files: where things are defined, what calls what, how two parts connect. The graph builds itself in any git repository.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Oleg Smirnov",
+    "url": "https://github.com/profax"
+  },
+  "homepage": "https://github.com/profax/loomgraph#agents",
+  "repository": "https://github.com/profax/loomgraph",
+  "keywords": [
+    "code graph",
+    "code search",
+    "tree-sitter"
+  ]
+}

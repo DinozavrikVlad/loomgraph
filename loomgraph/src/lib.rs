@@ -7,6 +7,7 @@ pub mod doc;
 pub mod extract;
 pub mod fresh;
 pub mod graph;
+pub mod hook;
 pub mod lang;
 pub mod lookup;
 pub mod mcp;

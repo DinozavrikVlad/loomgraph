@@ -18,6 +18,9 @@ Notable changes, newest first.
 - `loomgraph path`: the shortest chain of edges between two nodes.
 - `loomgraph mcp`: `query`, `explain` and `path` as tools of an MCP server
   on stdin and stdout.
+- A Claude Code plugin: a skill for when to ask the graph, hooks that tell
+  Claude about it and bring it up to date when a session starts, and one
+  that reminds Claude of it the first time a session searches the code.
 - `loomgraph view`: the graph as one HTML page that opens offline, with
   search, the links of a node, filters and a light or dark theme.
 - The repository: license, checks and CI.
