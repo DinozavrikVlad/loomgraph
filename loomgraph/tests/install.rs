@@ -273,6 +273,53 @@ fn antigravity_gets_a_plugin_of_its_own_form_whose_hook_it_can_read() {
     assert!(!machine.home.0.join(".local/share/loomgraph").exists());
 }
 
+/// Without a person to ask, as in `agy -p`, Antigravity refuses a call to
+/// an MCP server that no rule allows; `install` allows the graph's three
+/// tools, and only them, as the skill does for Claude Code.
+#[test]
+fn antigravity_may_call_the_graph_without_asking_and_keeps_the_rest_of_its_settings() {
+    let machine = Machine::new(&["agy"]);
+    let settings = machine.home.0.join(".gemini/antigravity-cli/settings.json");
+    fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    fs::write(
+        &settings,
+        r#"{"colorScheme": "light", "permissions": {"allow": ["command(ls)"], "deny": []}, "z": 1}"#,
+    )
+    .unwrap();
+    let ours = [
+        "mcp(loomgraph/query)",
+        "mcp(loomgraph/explain)",
+        "mcp(loomgraph/path)",
+    ];
+
+    for _ in 0..2 {
+        assert!(machine.run("install").status.success());
+    }
+    let read = read_json(&settings);
+    let keys: Vec<&String> = read.as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["colorScheme", "permissions", "z"]);
+    let allow: Vec<&str> = read["permissions"]["allow"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    let mut want = vec!["command(ls)"];
+    want.extend(ours);
+    assert_eq!(allow, want, "once each, after the user's");
+
+    assert!(machine.run("uninstall").status.success());
+    let read = read_json(&settings);
+    assert_eq!(read["permissions"]["allow"], json!(["command(ls)"]));
+    assert_eq!(read["colorScheme"], "light");
+
+    // With no settings yet, install writes them.
+    let fresh = Machine::new(&["agy"]);
+    assert!(fresh.run("install").status.success());
+    let read = read_json(&fresh.home.0.join(".gemini/antigravity-cli/settings.json"));
+    assert_eq!(read["permissions"]["allow"], json!(ours));
+}
+
 fn read_json(path: &Path) -> Value {
     serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
 }
