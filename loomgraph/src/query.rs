@@ -2,8 +2,8 @@
 //! whose names match it.
 //!
 //! Each node is scored by how many of the question's words its name holds,
-//! weighted by how rare each word is in the graph; its owner and its path
-//! count for less. The best nodes are the seeds, the graph is walked a few
+//! weighted by how rare each word is in the graph; its owner, the comment
+//! above it and its path count for less. The best nodes are the seeds, the graph is walked a few
 //! steps from them, and what was found is listed best first.
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -39,6 +39,12 @@ const STOPWORDS: &[&str] = &[
 
 /// Russian, for questions asked of Russian documents: one word a line.
 const STOPWORDS_RU: &str = include_str!("stopwords-ru.txt");
+
+/// A word a question is made of that names nothing, in English or Russian.
+#[must_use]
+pub fn is_stopword(word: &str) -> bool {
+    STOPWORDS.contains(&word) || STOPWORDS_RU.lines().any(|w| w == word)
+}
 
 /// The lower-case words of an identifier or a path: `SellerClient`,
 /// `seller_client` and `seller-client.ts` all give `seller`, `client`.
@@ -84,11 +90,15 @@ fn squash(text: &str) -> String {
 }
 
 /// What a node offers to be matched on.
-struct Fields {
+struct Fields<'g> {
     name: Vec<String>,
     name_squashed: String,
     owner: Vec<String>,
     path: Vec<String>,
+    /// The words of the comment above a definition. A word found only
+    /// there weighs 0.4 of a name's: between the owner and the path
+    /// (measured on 22 questions in words: 27 places of 70 shown, 32).
+    doc: &'g [String],
     test: bool,
     /// A file named like the question is a broader answer than a
     /// definition named like it, so it ranks just below on a tie. A heading
@@ -98,7 +108,7 @@ struct Fields {
     weight: f64,
 }
 
-fn fields(node: &Node) -> Fields {
+fn fields(node: &Node) -> Fields<'_> {
     let (owner, name) = match node.kind.as_str() {
         "file" | "package" | "module" | "section" => ("", node.label.as_str()),
         _ => node.label.rsplit_once("::").unwrap_or(("", &node.label)),
@@ -118,6 +128,7 @@ fn fields(node: &Node) -> Fields {
         name_squashed: squash(name),
         owner: words(owner),
         path: words(path),
+        doc: &node.words,
         test: is_test(path),
         weight: match node.kind.as_str() {
             "file" => 0.9,
@@ -195,11 +206,7 @@ fn score(graph: &Graph, question: &str) -> Scored {
     let mut terms: Vec<String> = vec![];
     for w in &asked {
         for t in words(w) {
-            if t.chars().count() >= 2
-                && !STOPWORDS.contains(&t.as_str())
-                && !STOPWORDS_RU.lines().any(|w| w == t)
-                && !terms.contains(&t)
-            {
+            if t.chars().count() >= 2 && !is_stopword(&t) && !terms.contains(&t) {
                 terms.push(t);
             }
         }
@@ -210,7 +217,12 @@ fn score(graph: &Graph, question: &str) -> Scored {
     let mut df: HashMap<String, usize> = HashMap::new();
     for f in &fields {
         for t in &terms {
-            if f.name.iter().chain(&f.path).any(|w| w == t || close(w, t)) {
+            if f.name
+                .iter()
+                .chain(&f.path)
+                .chain(f.doc)
+                .any(|w| w == t || close(w, t))
+            {
                 *df.entry(t.clone()).or_default() += 1;
             }
         }
@@ -234,6 +246,8 @@ fn score(graph: &Graph, question: &str) -> Scored {
                 0.8 * w
             } else if f.owner.iter().any(|n| n == t || close(n, t)) {
                 0.5 * w
+            } else if f.doc.iter().any(|n| n == t || close(n, t)) {
+                0.4 * w
             } else if f.path.iter().any(|n| n == t || close(n, t)) {
                 0.3 * w
             } else {
@@ -531,6 +545,7 @@ mod tests {
             kind: kind.into(),
             file: file.into(),
             line: 0,
+            words: vec![],
         };
         let edge = |source: &str, relation: &str, target: &str| Edge {
             source: source.into(),

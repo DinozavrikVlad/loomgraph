@@ -11,11 +11,11 @@ node type src/main/java/com/example/app/Runner.java::Runner L9
 node type src/main/java/com/example/app/Runner.java::Runner::Helper L62
 node method src/main/java/com/example/app/Runner.java::Runner::Helper::again L65
 node method src/main/java/com/example/app/Runner.java::Runner::Helper::help L63
-node method src/main/java/com/example/app/Runner.java::Runner::assist L30
+node method src/main/java/com/example/app/Runner.java::Runner::assist L30 [method declared type local field]
 node method src/main/java/com/example/app/Runner.java::Runner::assistField L35
-node method src/main/java/com/example/app/Runner.java::Runner::chain L40
+node method src/main/java/com/example/app/Runner.java::Runner::chain L40 [method tree returns its declared type]
 node method src/main/java/com/example/app/Runner.java::Runner::fromCall L44
-node method src/main/java/com/example/app/Runner.java::Runner::halt L55
+node method src/main/java/com/example/app/Runner.java::Runner::halt L55 [literal no edge methods named like tree type outside]
 node method src/main/java/com/example/app/Runner.java::Runner::make L49
 node method src/main/java/com/example/app/Runner.java::Runner::name L23
 node method src/main/java/com/example/app/Runner.java::Runner::run L15

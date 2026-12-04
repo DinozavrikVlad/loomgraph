@@ -14,7 +14,7 @@ node type lib/app/runner.rb::App::Runner L7
 node method lib/app/runner.rb::App::Runner::assist L23
 node method lib/app/runner.rb::App::Runner::assist_built L41
 node method lib/app/runner.rb::App::Runner::assist_field L28
-node method lib/app/runner.rb::App::Runner::assist_reader L33
+node method lib/app/runner.rb::App::Runner::assist_reader L33 [method called bare its reader body ends]
 node method lib/app/runner.rb::App::Runner::build L37
 node method lib/app/runner.rb::App::Runner::initialize L12
 node method lib/app/runner.rb::App::Runner::report L45

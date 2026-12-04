@@ -16,7 +16,7 @@ node module lib/app/runner.ex::App.Runner::Inner L42
 node function lib/app/runner.ex::App.Runner::Inner::go L43
 node function lib/app/runner.ex::App.Runner::finish L39
 node function lib/app/runner.ex::App.Runner::full L20
-node function lib/app/runner.ex::App.Runner::halt L29
+node function lib/app/runner.ex::App.Runner::halt L29 [belongs inner variable lower module imported only shout go none these lands anywhere hidden private strings]
 node function lib/app/runner.ex::App.Runner::helper L36
 node function lib/app/runner.ex::App.Runner::run L10
 node function lib/app/runner.ex::App.Runner::step L38

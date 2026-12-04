@@ -7,7 +7,7 @@ node script package.json::scripts::check:tasks L5
 node script package.json::scripts::lint L6
 node script package.json::scripts::test L7
 node file scripts/check-tasks.mjs
-node function scripts/check-tasks.mjs::check L2
+node function scripts/check-tasks.mjs::check L2 [js sample mjs file language under test]
 node file scripts/deploy.sh
 node file scripts/lint.ts
 node function scripts/lint.ts::lint L1

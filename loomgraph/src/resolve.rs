@@ -347,6 +347,7 @@ impl<'a> Resolver<'a> {
                 kind: "file".to_owned(),
                 file: s.path.clone(),
                 line: 0,
+                words: vec![],
             });
         }
         for (at, d) in self.defs.iter().enumerate() {
@@ -358,6 +359,7 @@ impl<'a> Resolver<'a> {
                 kind: def.kind.name().to_owned(),
                 file: path.clone(),
                 line: def.line,
+                words: def.doc.clone(),
             });
             let parent = self
                 .owner_of(at)
@@ -431,6 +433,7 @@ impl<'a> Resolver<'a> {
                 kind: "package".to_owned(),
                 file: String::new(),
                 line: 0,
+                words: vec![],
             });
             for &f in self.by_dir.get(dir).into_iter().flatten() {
                 if self.sources[f].lang == Some(Lang::Go) {
@@ -453,6 +456,7 @@ impl<'a> Resolver<'a> {
                 kind: "package".to_owned(),
                 file: String::new(),
                 line: 0,
+                words: vec![],
             });
             for &f in self.namespaces.get(name).into_iter().flatten() {
                 edges.push(Edge {
@@ -472,6 +476,7 @@ impl<'a> Resolver<'a> {
                 kind: "module".to_owned(),
                 file: String::new(),
                 line: 0,
+                words: vec![],
             });
         }
     }
@@ -3232,6 +3237,7 @@ impl Resolver<'_> {
                     kind: "section".to_owned(),
                     file: s.path.clone(),
                     line: section.line,
+                    words: vec![],
                 });
                 edges.push(Edge {
                     source: id(section.parent),

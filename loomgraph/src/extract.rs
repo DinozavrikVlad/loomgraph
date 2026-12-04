@@ -97,6 +97,9 @@ pub struct Def {
     /// Seen only in its own file: a Lua `local` function, or a function of
     /// a `local` table the file doesn't return.
     pub private: bool,
+    /// The words of the comment written just above it, or of a Python
+    /// docstring: what a question in words can find it by.
+    pub doc: Vec<String>,
 }
 
 /// A parameter as a Swift call names it.
@@ -812,6 +815,96 @@ fn dedupe(hits: Vec<Hit<'_>>) -> Vec<Hit<'_>> {
     best.into_values().collect()
 }
 
+/// Nodes a definition sits in that a comment above it is written over:
+/// `export function f`, `const X = …` in TypeScript or Go, a decorated
+/// Python function.
+const WRAPPERS: &[&str] = &[
+    "export_statement",
+    "decorated_definition",
+    "lexical_declaration",
+    "variable_declaration",
+    "variable_declarator",
+    "type_declaration",
+    "const_declaration",
+    "var_declaration",
+    "expression_statement",
+];
+
+/// What may stand between a comment and what it is about.
+const ANNOTATIONS: &[&str] = &[
+    "attribute_item",
+    "attribute_list",
+    "decorator",
+    "annotation",
+    "marker_annotation",
+];
+
+/// The words of the comments right above `node` (no blank line between),
+/// and of a Python docstring. A comment on the module (`//!`, `/*!`) is
+/// the file's, not the first item's.
+fn doc_words(node: Node, source: &[u8]) -> Vec<String> {
+    let mut text = String::new();
+    let mut at = node;
+    loop {
+        let mut row = at.start_position().row;
+        let mut prev = at.prev_sibling();
+        while let Some(p) = prev {
+            if ANNOTATIONS.contains(&p.kind()) {
+                row = p.start_position().row;
+            } else if p.kind().contains("comment") && last_row(p) + 1 >= row {
+                let comment = p.utf8_text(source).unwrap_or_default();
+                if comment.starts_with("//!") || comment.starts_with("/*!") {
+                    break;
+                }
+                text.push_str(comment);
+                text.push('\n');
+                row = p.start_position().row;
+            } else {
+                break;
+            }
+            prev = p.prev_sibling();
+        }
+        match at.parent() {
+            Some(parent)
+                if text.is_empty()
+                    && WRAPPERS.contains(&parent.kind())
+                    && (parent.start_position().row == at.start_position().row
+                        || parent.kind() == "decorated_definition") =>
+            {
+                at = parent;
+            }
+            _ => break,
+        }
+    }
+    if let Some(first) = node
+        .child_by_field_name("body")
+        .and_then(|b| b.named_child(0))
+        .filter(|f| f.kind() == "expression_statement")
+        .and_then(|f| f.named_child(0))
+        .filter(|s| s.kind() == "string")
+    {
+        text.push_str(first.utf8_text(source).unwrap_or_default());
+    }
+    let mut words: Vec<String> = vec![];
+    for w in crate::query::words(&text) {
+        if w.chars().count() >= 2 && !crate::query::is_stopword(&w) && !words.contains(&w) {
+            words.push(w);
+        }
+    }
+    words
+}
+
+/// The last row `node` has text on: a Rust line comment ends at the start
+/// of the next row.
+fn last_row(node: Node) -> usize {
+    let end = node.end_position();
+    if end.column == 0 && end.row > node.start_position().row {
+        end.row - 1
+    } else {
+        end.row
+    }
+}
+
 pub(crate) fn line_of(node: Node) -> u32 {
     u32::try_from(node.start_position().row + 1).unwrap_or(u32::MAX)
 }
@@ -911,6 +1004,7 @@ fn definitions(lang: Lang, hits: &[Hit], out: &mut FileFacts, source: &[u8]) -> 
                 .then(|| crate::receiver::swift::params(hit.node, source))
                 .flatten(),
             private: hit.captures.contains_key("local"),
+            doc: doc_words(hit.node, source),
         });
         spans.push(Span {
             start,

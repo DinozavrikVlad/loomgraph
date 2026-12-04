@@ -8,7 +8,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 /// Bumped when a change to the format would make an older reader wrong.
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Node {
@@ -29,6 +29,10 @@ pub struct Node {
     /// 1-based; 0 for a file, a package or a module.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub line: u32,
+    /// The words of the comment above a definition, for a question asked
+    /// in words rather than names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

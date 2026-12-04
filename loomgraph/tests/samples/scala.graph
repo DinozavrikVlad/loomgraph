@@ -10,21 +10,21 @@ node method src/main/scala/com/example/app/Runner.scala::Helper::again L73
 node method src/main/scala/com/example/app/Runner.scala::Helper::help L71
 node type src/main/scala/com/example/app/Runner.scala::Point L81
 node type src/main/scala/com/example/app/Runner.scala::Runner L8
-node method src/main/scala/com/example/app/Runner.scala::Runner::assist L26
+node method src/main/scala/com/example/app/Runner.scala::Runner::assist L26 [extension method type declared local member case]
 node method src/main/scala/com/example/app/Runner.scala::Runner::assistCase L33
 node method src/main/scala/com/example/app/Runner.scala::Runner::assistExtension L38
 node method src/main/scala/com/example/app/Runner.scala::Runner::assistMember L31
-node method src/main/scala/com/example/app/Runner.scala::Runner::chain L41
+node method src/main/scala/com/example/app/Runner.scala::Runner::chain L41 [method tree returns its declared type]
 node method src/main/scala/com/example/app/Runner.scala::Runner::fromCall L43
-node method src/main/scala/com/example/app/Runner.scala::Runner::halt L50
+node method src/main/scala/com/example/app/Runner.scala::Runner::halt L50 [closure parameter no edge methods named like tree type outside literal]
 node method src/main/scala/com/example/app/Runner.scala::Runner::make L67
 node method src/main/scala/com/example/app/Runner.scala::Runner::name L20
-node method src/main/scala/com/example/app/Runner.scala::Runner::repeat L58
+node method src/main/scala/com/example/app/Runner.scala::Runner::repeat L58 [holds function value local method seen only there parameter that]
 node function src/main/scala/com/example/app/Runner.scala::Runner::repeat::step L59
 node method src/main/scala/com/example/app/Runner.scala::Runner::run L12
 node method src/main/scala/com/example/app/Runner.scala::Runner::start L22
 node method src/main/scala/com/example/app/Runner.scala::Runner::stop L63
-node type src/main/scala/com/example/app/Runner.scala::Special L77
+node type src/main/scala/com/example/app/Runner.scala::Special L77 [super one class extended]
 node method src/main/scala/com/example/app/Runner.scala::Special::help L78
 node type src/main/scala/com/example/app/Runner.scala::Store L83
 node method src/main/scala/com/example/app/Runner.scala::Store::save L84

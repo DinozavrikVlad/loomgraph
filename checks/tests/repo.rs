@@ -23,6 +23,15 @@ const CYRILLIC_DATA: &[(&str, &str)] = &[
     ("loomgraph/src/query.rs", "решение"),
     ("loomgraph/src/doc.rs", "Что берём и что нет"),
     ("loomgraph/src/doc.rs", "что-берём-и-что-нет"),
+    (
+        "loomgraph/tests/samples/comments/src/lib.rs",
+        "Ограничение частоты: ключ по адресу клиента.",
+    ),
+    (
+        "loomgraph/tests/samples/comments.graph",
+        "ограничение частоты ключ адресу клиента",
+    ),
+    ("loomgraph/tests/languages.rs", "ключ по адресу клиента"),
 ];
 
 /// Home folders the examples and the test data are allowed to name.

@@ -3,9 +3,9 @@ node package namespace:csharp:App.Util
 node file src/App/Core/Base.cs
 node type src/App/Core/Base.cs::Base L3
 node method src/App/Core/Base.cs::Base::Log L7
-node type src/App/Core/Base.cs::Clock L14
+node type src/App/Core/Base.cs::Clock L14 [one class two files call through runner clock still lands]
 node method src/App/Core/Base.cs::Clock::Tick L16
-node type src/App/Core/Base.cs::ClockExtensions L25
+node type src/App/Core/Base.cs::ClockExtensions L25 [overloads share node type each called picks returns]
 node method src/App/Core/Base.cs::ClockExtensions::Pause L27
 node method src/App/Core/Base.cs::ClockExtensions::Touch L29
 node type src/App/Core/Base.cs::Gauge L19

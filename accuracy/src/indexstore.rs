@@ -721,6 +721,7 @@ final class Store {
             kind: kind.to_owned(),
             file: "a.swift".to_owned(),
             line,
+            words: vec![],
         }
     }
 

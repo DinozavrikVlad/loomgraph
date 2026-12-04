@@ -1,0 +1,33 @@
+node file Cargo.toml
+node file go/limit.go
+node constant go/limit.go::Burst L8 [burst many requests pass once]
+node function go/limit.go::Key L4 [key counter client address]
+node constant go/limit.go::Window L12 [window long counter remembers]
+node file py/mail.py
+node constant py/mail.py::MAX_FOLDERS L12 [most mail folder holds]
+node function py/mail.py::deliver L1 [sends message body every folder]
+node function py/mail.py::retry L7 [retries counted per folder]
+node file src/lib.rs
+node type src/lib.rs::Ledger L4 [keeps ledger disk]
+node method src/lib.rs::Ledger::close L11 [plain comment counts too]
+node method src/lib.rs::Ledger::flush L8 [writes every entry oldest first]
+node constant src/lib.rs::RATE_KEY L19 [ограничение частоты ключ адресу клиента]
+node function src/lib.rs::orphan L16
+node file ts/cookie.ts
+node constant ts/cookie.ts::COOKIE_NAME L5 [cookie name]
+node function ts/cookie.ts::helper L8 [not exported line comment]
+node function ts/cookie.ts::setCookie L2 [sets session cookie its flags]
+edge contains go/limit.go -> go/limit.go::Burst
+edge contains go/limit.go -> go/limit.go::Key
+edge contains go/limit.go -> go/limit.go::Window
+edge contains py/mail.py -> py/mail.py::MAX_FOLDERS
+edge contains py/mail.py -> py/mail.py::deliver
+edge contains py/mail.py -> py/mail.py::retry
+edge contains src/lib.rs -> src/lib.rs::Ledger
+edge contains src/lib.rs -> src/lib.rs::RATE_KEY
+edge contains src/lib.rs -> src/lib.rs::orphan
+edge contains src/lib.rs::Ledger -> src/lib.rs::Ledger::close
+edge contains src/lib.rs::Ledger -> src/lib.rs::Ledger::flush
+edge contains ts/cookie.ts -> ts/cookie.ts::COOKIE_NAME
+edge contains ts/cookie.ts -> ts/cookie.ts::helper
+edge contains ts/cookie.ts -> ts/cookie.ts::setCookie

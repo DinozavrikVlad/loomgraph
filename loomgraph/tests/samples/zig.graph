@@ -6,11 +6,11 @@ node method src/helper.zig::Helper::init L2
 node file src/main.zig
 node type src/main.zig::Runner L10
 node method src/main.zig::Runner::build L28
-node method src/main.zig::Runner::halt L40
+node method src/main.zig::Runner::halt L40 [not file print standard library hidden pub upper none these lands anywhere parameter payload]
 node method src/main.zig::Runner::init L16
 node method src/main.zig::Runner::reset L51
-node method src/main.zig::Runner::run L21
-node method src/main.zig::Runner::share L58
+node method src/main.zig::Runner::run L21 [each case its own method]
+node method src/main.zig::Runner::share L58 [type inside imported file value container holds]
 node method src/main.zig::Runner::stop L53
 node constant src/main.zig::max_count L8
 node function src/main.zig::step L65

@@ -363,6 +363,7 @@ mod tests {
             kind: kind.to_owned(),
             file: file.to_owned(),
             line: 1,
+            words: vec![],
         }
     }
 

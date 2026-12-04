@@ -743,6 +743,7 @@ mod tests {
             kind: "function".to_owned(),
             file: "src/lib.rs".to_owned(),
             line,
+            words: vec![],
         }
     }
 
@@ -825,6 +826,7 @@ mod python {
             kind: kind.to_owned(),
             file: "a.py".to_owned(),
             line,
+            words: vec![],
         }
     }
 
@@ -936,6 +938,7 @@ mod kotlin {
             kind: kind.to_owned(),
             file: "a.kt".to_owned(),
             line,
+            words: vec![],
         }
     }
 
@@ -1044,6 +1047,7 @@ mod javascript {
             kind: "function".to_owned(),
             file: file.to_owned(),
             line,
+            words: vec![],
         }
     }
 

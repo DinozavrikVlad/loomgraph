@@ -158,6 +158,7 @@ fn tables(root: Node, source: &[u8], locals: &BTreeSet<String>, out: &mut FileFa
             block: None,
             params: None,
             private,
+            doc: vec![],
         });
     }
 }

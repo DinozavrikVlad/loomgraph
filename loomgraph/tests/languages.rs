@@ -18,9 +18,13 @@ fn listing(graph: &Graph) -> String {
     let mut out = String::new();
     for n in &graph.nodes {
         let _ = match n.line {
-            0 => writeln!(out, "node {} {}", n.kind, n.id),
-            line => writeln!(out, "node {} {} L{line}", n.kind, n.id),
+            0 => write!(out, "node {} {}", n.kind, n.id),
+            line => write!(out, "node {} {} L{line}", n.kind, n.id),
         };
+        if !n.words.is_empty() {
+            let _ = write!(out, " [{}]", n.words.join(" "));
+        }
+        out.push('\n');
     }
     for e in &graph.edges {
         let _ = match e.via {
@@ -278,6 +282,28 @@ fn code_ranks_above_a_heading_with_the_same_word() {
         .map(|&i| graph.nodes[i].id.as_str())
         .collect();
     assert_eq!(first, ["src/lib.rs::run", "docs/README.md#run-the-sample"]);
+}
+
+/// A definition keeps the words of the comment right above it: a doc
+/// comment, a plain one, a Python docstring; across an attribute or a
+/// decorator, not across a blank line, never the module's own.
+#[test]
+fn comments() {
+    check("comments");
+}
+
+#[test]
+fn a_query_finds_a_definition_by_its_comment() {
+    let (graph, _) = build(&samples().join("comments")).expect("the sample builds");
+    for (question, want) in [
+        ("oldest entry first", "src/lib.rs::Ledger::flush"),
+        ("ключ по адресу клиента", "src/lib.rs::RATE_KEY"),
+        ("message body", "py/mail.py::deliver"),
+    ] {
+        let answer = query(&graph, question, Options::default());
+        let first = answer.found.first().map(|&i| graph.nodes[i].id.as_str());
+        assert_eq!(first, Some(want), "{question}");
+    }
 }
 
 /// A call is linked only to a definition in its own language: a Rust

@@ -1,8 +1,8 @@
 node file check.sh
-node function check.sh::check L2
+node function check.sh::check L2 [shellcheck shell bash]
 node file lib/log.sh
 node function lib/log.sh::die L6
-node function lib/log.sh::log L2
+node function lib/log.sh::log L2 [shellcheck shell bash]
 node file scripts/deploy.sh
 node function scripts/deploy.sh::build L6
 node file scripts/notify.sh

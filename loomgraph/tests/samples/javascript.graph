@@ -6,7 +6,7 @@ node method lib/base.js::Base::title L6
 node file lib/format.js
 node function lib/format.js::format L1
 node file lib/jsdoc.js
-node type lib/jsdoc.js::Sender L2
+node type lib/jsdoc.js::Sender L2 [js types doc class assigns its fields]
 node method lib/jsdoc.js::Sender::close L3
 node type lib/jsdoc.js::Socket L6
 node method lib/jsdoc.js::Socket::close L18
@@ -14,8 +14,8 @@ node method lib/jsdoc.js::Socket::constructor L7
 node method lib/jsdoc.js::Socket::setSocket L13
 node function lib/jsdoc.js::fromReturn L42
 node function lib/jsdoc.js::load L49
-node function lib/jsdoc.js::make L34
-node function lib/jsdoc.js::stop L28
+node function lib/jsdoc.js::make L34 [returns sender]
+node function lib/jsdoc.js::stop L28 [param sender socket one that may left out]
 node function lib/jsdoc.js::untyped L38
 node file lib/main.mjs
 node type lib/main.mjs::Report L4
