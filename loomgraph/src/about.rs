@@ -252,10 +252,13 @@ pub struct Status {
     pub too_long: usize,
 }
 
-#[must_use]
-pub fn status(root: &Path, graph: &Graph) -> Status {
+/// How far the model's links reach in `graph`.
+///
+/// # Errors
+/// The answers can't be read: how many sections wait is not known.
+pub fn status(root: &Path, graph: &Graph) -> Result<Status, String> {
     let nodes = node_ids(graph);
-    let store = Store::load(root);
+    let store = Store::read(root)?;
     let mut status = Status::default();
     for s in sections(root, graph) {
         status.sections += 1;
@@ -269,7 +272,7 @@ pub fn status(root: &Path, graph: &Graph) -> Status {
             status.linked += 1;
         }
     }
-    status
+    Ok(status)
 }
 
 fn node_ids(graph: &Graph) -> HashSet<&str> {
@@ -303,13 +306,16 @@ impl Plan {
 
 #[must_use]
 pub fn plan(root: &Path, graph: &Graph) -> Plan {
+    plan_with(root, graph, &Store::load(root))
+}
+
+fn plan_with(root: &Path, graph: &Graph, store: &Store) -> Plan {
     let nodes = node_ids(graph);
-    let store = Store::load(root);
     let mut plan = Plan::default();
     let mut call: Vec<Section> = vec![];
     let mut size = 0;
     for s in sections(root, graph) {
-        if !waits(&s, &store, &nodes) {
+        if !waits(&s, store, &nodes) {
             continue;
         }
         if s.text.len() > MAX_SECTION_CHARS {
@@ -572,10 +578,15 @@ pub fn link(
 /// The next sections for an agent to answer, as the question an agent
 /// reads, each named by its key, so the answer still fits after other
 /// sections were answered; `None` when no section waits.
-#[must_use]
-pub fn agent_question(root: &Path, graph: &Graph) -> Option<String> {
-    let plan = plan(root, graph);
-    let call = plan.calls.first()?;
+///
+/// # Errors
+/// The answers on disk can't be read: no answer could be kept, so no
+/// section is given.
+pub fn agent_question(root: &Path, graph: &Graph) -> Result<Option<String>, String> {
+    let plan = plan_with(root, graph, &Store::read(root)?);
+    let Some(call) = plan.calls.first() else {
+        return Ok(None);
+    };
     let mut text = rules(&files(graph)) + &messages(call, &|_, s| hex(s.key));
     let _ = write!(
         text,
@@ -585,7 +596,7 @@ pub fn agent_question(root: &Path, graph: &Graph) -> Option<String> {
         call.len(),
         plan.sections()
     );
-    Some(text)
+    Ok(Some(text))
 }
 
 /// Checks and keeps an agent's answer to [`agent_question`]: any waiting

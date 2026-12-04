@@ -429,14 +429,21 @@ fn run_status() -> Result<(), String> {
         graph.nodes.len(),
         graph.edges.len()
     );
-    let s = about::status(&root, &graph);
-    println!(
-        "Sections of documents: {}. Linked by a model {}, about nothing in the tree {}, \
-         waiting {}, too long to ask {}.",
-        s.sections, s.linked, s.nothing, s.waiting, s.too_long
-    );
-    if s.waiting > 0 {
-        println!("Run `loomgraph link-docs` to ask about the waiting ones.");
+    match about::status(&root, &graph) {
+        Ok(s) => {
+            println!(
+                "Sections of documents: {}. Linked by a model {}, about nothing in the tree {}, \
+                 waiting {}, too long to ask {}.",
+                s.sections, s.linked, s.nothing, s.waiting, s.too_long
+            );
+            if s.waiting > 0 {
+                println!("Run `loomgraph link-docs` to ask about the waiting ones.");
+            }
+        }
+        Err(e) => println!(
+            "Sections of documents: not counted, the model's answers can't be read: {e}. Fix or \
+             remove the file."
+        ),
     }
     let unread = fresh::unread(&root);
     if !unread.is_empty() {

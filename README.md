@@ -153,9 +153,10 @@ them from the cache, and 33,000 out. A section's own document
 never counts as what it is about. The answers are kept in
 `loomgraph-out/about.json`, and `explain` shows their links as "About, by a
 model" and "Described by, says a model". If that file can't be read, or is
-a link rather than a file, the graph is built without them and says so, and `link-docs` asks nothing and
-leaves the file as it is. `LOOMGRAPH_CLAUDE` names the
-program when it isn't `claude` on the path. `status` gives the graph's size,
+a link rather than a file, the graph is built without them and says so,
+`link-docs` asks nothing and leaves the file as it is, `sections_to_link`
+fails and names the file, and `status` says the answers can't be read
+instead of counting the sections. `LOOMGRAPH_CLAUDE` names the program when it isn't `claude` on the path. `status` gives the graph's size,
 how many sections a model linked, found about nothing in the tree, or
 still has to answer, and the first few files the last build left unread:
 over 1 MiB, not UTF-8, with a path that is not UTF-8, or in a folder that

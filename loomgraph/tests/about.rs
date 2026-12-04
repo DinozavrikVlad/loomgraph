@@ -172,7 +172,7 @@ fn a_file_the_list_lacks_drops_the_answer_and_the_section_is_asked_again() {
     );
     assert_eq!(report.rejected, 1);
     assert_eq!(about_edges(&repo), Vec::<(String, String)>::new());
-    assert_eq!(about::status(&repo.0, &graph(&repo)).waiting, 1);
+    assert_eq!(about::status(&repo.0, &graph(&repo)).unwrap().waiting, 1);
 
     let (_, prompts) = link(&repo, &answering(&[]));
     assert_eq!(prompts.len(), 1);
@@ -248,7 +248,7 @@ fn answers_to_another_version_of_the_question_are_not_read() {
     )
     .unwrap();
     assert!(Store::load(&repo.0).get(0).is_none());
-    assert_eq!(about::status(&repo.0, &graph(&repo)).waiting, 3);
+    assert_eq!(about::status(&repo.0, &graph(&repo)).unwrap().waiting, 3);
 }
 
 const BROKEN: &str = "{\"prompt\": 1, \"answers\": {\"00000000000000";

@@ -190,7 +190,7 @@ impl Server {
             Request::Path(from, to) => {
                 answer::route(graph, from, to, &shown, false).map_err(|f| f.message().to_owned())
             }
-            Request::SectionsToLink => Ok(about::agent_question(&fresh::project(&folder)?, graph)
+            Request::SectionsToLink => Ok(about::agent_question(&fresh::project(&folder)?, graph)?
                 .unwrap_or_else(|| "No section waits for links.".to_owned())),
             // Keeping nothing while sections wait is an error, so the agent
             // doesn't take a wrong answer for a done one.
