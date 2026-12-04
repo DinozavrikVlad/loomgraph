@@ -338,15 +338,15 @@ mod command {
 
     use super::{Scratch, about_edges, fs, repo};
 
-    /// A stand-in for `claude`: keeps its arguments, system prompt and
-    /// message, prints `out`.
+    /// A stand-in for `claude`: keeps its arguments, system prompt,
+    /// message and the mode of the folder it runs in, prints `out`.
     fn stand_in(repo: &Scratch, out: &str, code: i32) -> std::path::PathBuf {
         let bin = repo.0.join("claude-stand-in");
         let log = repo.0.join("claude-args");
         fs::write(
             &bin,
             format!(
-                "#!/bin/sh\nprev=\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '{log}'; [ \"$prev\" = --system-prompt-file ] && cp \"$a\" '{log}.system'; prev=$a; done\ncat > '{log}.prompt'\ncat <<'EOF'\n{out}\nEOF\nexit {code}\n",
+                "#!/bin/sh\nprev=\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '{log}'; [ \"$prev\" = --system-prompt-file ] && cp \"$a\" '{log}.system'; prev=$a; done\ncat > '{log}.prompt'\nls -ld . > '{log}.dir'\ncat <<'EOF'\n{out}\nEOF\nexit {code}\n",
                 log = log.display()
             ),
         )
@@ -429,6 +429,48 @@ mod command {
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(stderr.contains("Not logged in"), "{stderr}");
         assert!(!repo.0.join("loomgraph-out/about.json").exists());
+    }
+
+    #[test]
+    fn the_call_runs_in_a_new_folder_only_its_user_can_open() {
+        let repo = repo();
+        let reply = r#"{"type":"result","is_error":false,"result":"","structured_output":{"sections":[]}}"#;
+        let bin = stand_in(&repo, reply, 0);
+        let tmp = Scratch::new();
+        let target = repo.0.join("target.txt");
+        fs::write(&target, "kept\n").unwrap();
+        // Another user makes the folder first, under the name the call
+        // would take, with a link where the system prompt goes.
+        let script = format!(
+            "mkdir \"$TMPDIR/loomgraph-ask-$$\" && ln -s '{}' \"$TMPDIR/loomgraph-ask-$$/system.txt\" && exec '{}' link-docs",
+            target.display(),
+            env!("CARGO_BIN_EXE_loomgraph")
+        );
+        let out = Command::new("sh")
+            .args(["-c", &script])
+            .current_dir(&repo.0)
+            .env("TMPDIR", &tmp.0)
+            .env("LOOMGRAPH_CLAUDE", &bin)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(fs::read_to_string(&target).unwrap(), "kept\n");
+        let mode = fs::read_to_string(repo.0.join("claude-args.dir")).unwrap();
+        assert!(mode.starts_with("drwx------"), "{mode}");
+        let left: Vec<_> = fs::read_dir(&tmp.0)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with("loomgraph-ask-"))
+            .collect();
+        assert_eq!(
+            left.len(),
+            1,
+            "only the other user's folder is left: {left:?}"
+        );
     }
 
     #[test]
