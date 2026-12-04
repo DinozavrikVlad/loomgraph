@@ -199,6 +199,7 @@ fn current(root: &Path) -> Result<bool, String> {
 fn lock(root: &Path) -> Result<std::fs::File, String> {
     let out = folder(root)?;
     let path = out.join(LOCK);
+    not_a_link(&path)?;
     let file = std::fs::File::options()
         .create(true)
         .truncate(false)
@@ -233,18 +234,33 @@ fn build_now(root: &Path) -> Result<Built, String> {
 /// git, as a cache that can be built again.
 ///
 /// # Errors
-/// `root` is not a folder: it is never created.
+/// `root` is not a folder: it is never created. Or the output folder is a
+/// link: a cloned repository can carry one to anywhere, and nothing is
+/// written through it.
 pub(crate) fn folder(root: &Path) -> Result<PathBuf, String> {
     if !root.is_dir() {
         return Err(format!("no folder {}", root.display()));
     }
     let out = root.join(OUT_DIR);
+    not_a_link(&out)?;
     std::fs::create_dir_all(&out).map_err(|e| format!("can't create {}: {e}", out.display()))?;
     let ignore = out.join(".gitignore");
-    if !ignore.exists() {
+    // Anything at the name, a link included, is left as it is.
+    if std::fs::symlink_metadata(&ignore).is_err() {
         replace(&ignore, "*\n")?;
     }
     Ok(out)
+}
+
+/// An error when `path` is a symbolic link.
+fn not_a_link(path: &Path) -> Result<(), String> {
+    if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(format!(
+            "{} is a link, and loomgraph writes only to files of its own: remove the link",
+            path.display()
+        ));
+    }
+    Ok(())
 }
 
 /// Writes `graph` and its `stamp` under `root`.
@@ -260,7 +276,8 @@ fn write(root: &Path, graph: &Graph, stamp: &str) -> Result<PathBuf, String> {
 
 /// Writes next to `path` and renames over it, so a reader never sees half a
 /// file. The name is this write's own, of its process and its turn in it:
-/// two writes at once never share a file.
+/// two writes at once never share a file. A link at `path` is replaced, not
+/// followed: the rename takes the name itself.
 pub(crate) fn replace(path: &Path, text: &str) -> Result<(), String> {
     static TURN: AtomicUsize = AtomicUsize::new(0);
     let name = path.file_name().unwrap_or_default().to_string_lossy();
