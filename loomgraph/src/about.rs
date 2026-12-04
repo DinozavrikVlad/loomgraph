@@ -24,6 +24,8 @@ use crate::resolve::section_id;
 
 /// The answers' file under the output folder.
 pub const STORE: &str = "about.json";
+/// Next to the answers: the file an [`Store::add`] holds locked.
+const STORE_LOCK: &str = "about.lock";
 /// The relation of the edges a model made, from a section to what it is about.
 pub const RELATION: &str = "about";
 /// Bumped when the question changes, so every section is asked again.
@@ -100,11 +102,23 @@ impl Store {
     }
 
     /// Adds `answers` to those on disk, read again first: another run may
-    /// have saved its own since this one started.
+    /// have saved its own since this one started. The read and the write
+    /// hold a lock of their own, so two runs at once don't lose each
+    /// other's answers.
     ///
     /// # Errors
-    /// The file can't be read, and is left as it is, or can't be written.
+    /// The file can't be read, and is left as it is, or can't be locked or
+    /// written.
     pub fn add(root: &Path, answers: Vec<(u64, Answer)>) -> Result<(), String> {
+        let out = crate::fresh::folder(root)?;
+        let lock = out.join(STORE_LOCK);
+        let lock = std::fs::File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&lock)
+            .and_then(|file| file.lock().map(|()| file))
+            .map_err(|e| format!("can't lock {}: {e}", lock.display()))?;
         let mut store = Store::read(root)?;
         store.prompt = PROMPT;
         store
@@ -112,8 +126,9 @@ impl Store {
             .extend(answers.into_iter().map(|(key, a)| (hex(key), a)));
         let mut text = serde_json::to_string_pretty(&store).map_err(|e| e.to_string())?;
         text.push('\n');
-        let out = crate::fresh::folder(root)?;
-        crate::fresh::replace(&out.join(STORE), &text)
+        let written = crate::fresh::replace(&out.join(STORE), &text);
+        drop(lock);
+        written
     }
 }
 
