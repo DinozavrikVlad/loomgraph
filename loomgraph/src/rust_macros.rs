@@ -147,7 +147,8 @@ fn writes_fn(tree: Node, var: &str, source: &[u8]) -> bool {
 /// The facts of the function that invocation `item` of a macro that names
 /// it by argument `arg` writes, read from `source`, the whole file: the
 /// function, at the line of its name, and the calls of the other
-/// arguments, at their lines.
+/// arguments, at their lines. Nothing when `item`'s offsets do not fit
+/// `source`: the file was saved again since it was parsed.
 #[must_use]
 pub fn expand(source: &str, item: &MacroItem, arg: usize) -> Option<FileFacts> {
     let args = source.get(item.start + 1..item.end.checked_sub(1)?)?;
@@ -170,8 +171,8 @@ pub fn expand(source: &str, item: &MacroItem, arg: usize) -> Option<FileFacts> {
     body.push_str("()");
     body.push_str(&args[at + name.len()..]);
     body.push(')');
-    let open_row = source[..item.start].matches('\n').count();
-    let name_row = source[..name_at].matches('\n').count();
+    let open_row = source.get(..item.start)?.matches('\n').count();
+    let name_row = source.get(..name_at)?.matches('\n').count();
     let code = format!(
         "{}fn {name_trimmed}() {{ let _ = {body}; }}",
         "\n".repeat(open_row)
