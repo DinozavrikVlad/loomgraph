@@ -293,6 +293,21 @@ fn answers_that_cant_be_read_are_not_written_over() {
     );
 }
 
+/// A clone can carry the answers' file as a link to anything, `/dev/zero`
+/// included: only a file of the output folder's own is read.
+#[cfg(unix)]
+#[test]
+fn answers_behind_a_link_are_not_read() {
+    let repo = repo();
+    let elsewhere = Scratch::new();
+    let target = elsewhere.0.join("about.json");
+    fs::write(&target, r#"{"prompt": 1, "answers": {}}"#).unwrap();
+    fs::create_dir_all(repo.0.join("loomgraph-out")).unwrap();
+    std::os::unix::fs::symlink(&target, repo.0.join("loomgraph-out/about.json")).unwrap();
+    let error = Store::read(&repo.0).unwrap_err();
+    assert!(error.contains("about.json"), "{error}");
+}
+
 #[test]
 fn two_runs_adding_at_once_keep_each_others_answers() {
     let repo = repo();
