@@ -41,7 +41,8 @@ pub struct Walk {
     /// parts, sorted.
     pub files: Vec<String>,
     /// What the walk could not take, sorted: a folder that can't be opened,
-    /// with `/` at the end. Left out of the graph.
+    /// with `/` at the end, or a file whose path is not UTF-8, as a lossy
+    /// reading spells it. Left out of the graph.
     pub unread: Vec<String>,
 }
 
@@ -49,7 +50,8 @@ pub struct Walk {
 /// outside a repository, hidden files are kept, `.git` and the output
 /// folders of loomgraph and Graphify are not. A folder inside that can't be
 /// opened is left out and named, so one such folder doesn't cost the whole
-/// tree its graph.
+/// tree its graph. So is a file whose path is not UTF-8: its path as text
+/// would name another file, or none.
 ///
 /// # Errors
 /// `root` is not a folder or can't be read.
@@ -92,14 +94,19 @@ pub fn walk(root: &Path) -> Result<Walk, String> {
         let Ok(rel) = entry.path().strip_prefix(root) else {
             continue;
         };
-        out.files.push(slashed(rel));
+        if rel.to_str().is_some() {
+            out.files.push(slashed(rel));
+        } else {
+            out.unread.push(slashed(rel));
+        }
     }
     out.files.sort();
     out.unread.sort();
     Ok(out)
 }
 
-/// `rel` with `/` between its parts.
+/// `rel` with `/` between its parts, read lossily: what is not UTF-8 is
+/// only ever shown.
 fn slashed(rel: &Path) -> String {
     let parts: Vec<String> = rel
         .components()
