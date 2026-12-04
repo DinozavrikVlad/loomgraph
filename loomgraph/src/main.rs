@@ -227,7 +227,7 @@ fn run_build(root: &Path) -> Result<(), String> {
     );
     if !summary.skipped.is_empty() {
         println!(
-            "Not parsed, over 1 MiB or not UTF-8: {}",
+            "Not read, over 1 MiB, not UTF-8 or can't be opened: {}",
             summary.skipped.join(", ")
         );
     }

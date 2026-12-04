@@ -10,7 +10,7 @@ use std::time::{Instant, UNIX_EPOCH};
 
 use rayon::prelude::*;
 
-use crate::build::{OUT_DIR, Summary, build_from, files};
+use crate::build::{OUT_DIR, Summary, Walk, build_from, walk};
 use crate::cache::{self, Cache};
 use crate::graph::{FORMAT, Graph};
 
@@ -77,14 +77,17 @@ fn home() -> Option<PathBuf> {
 }
 
 /// A fingerprint of the tree as `build` reads it: every file's path, size
-/// and time of change, and this program. A file added, removed or saved
-/// changes it; so does a new loomgraph, which may read the same files
-/// differently.
+/// and time of change, what the walk left unread, and this program. A file
+/// added, removed or saved changes it; so does a new loomgraph, which may
+/// read the same files differently.
 ///
 /// # Errors
 /// `root` can't be walked.
 pub fn stamp(root: &Path) -> Result<String, String> {
-    let paths = files(root)?;
+    let Walk {
+        files: paths,
+        unread,
+    } = walk(root)?;
     let marks: Vec<(u64, u128)> = paths
         .par_iter()
         .map(|path| std::fs::metadata(root.join(path)).map_or((0, 0), |m| (m.len(), changed(&m))))
@@ -96,6 +99,10 @@ pub fn stamp(root: &Path) -> Result<String, String> {
         hash.write(&[0]);
         hash.write(&len.to_le_bytes());
         hash.write(&time.to_le_bytes());
+    }
+    for path in &unread {
+        hash.write(path.as_bytes());
+        hash.write(&[0]);
     }
     // The model's answers are part of the graph, though they live in the
     // output folder that the walk above skips.

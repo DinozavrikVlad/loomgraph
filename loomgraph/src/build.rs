@@ -29,21 +29,35 @@ pub struct Summary {
     pub parsed: BTreeMap<&'static str, usize>,
     /// Files whose text the last build parsed, taken from it.
     pub kept: usize,
-    /// Files with a grammar left unparsed: too big or not UTF-8.
+    /// What was left unread, sorted: a file with a grammar too big or not
+    /// UTF-8, a folder that can't be opened, with `/` at the end.
     pub skipped: Vec<String>,
+}
+
+/// What the walk of a folder found.
+#[derive(Debug, Default)]
+pub struct Walk {
+    /// The files, by their paths under the folder with `/` between the
+    /// parts, sorted.
+    pub files: Vec<String>,
+    /// What the walk could not take, sorted: a folder that can't be opened,
+    /// with `/` at the end. Left out of the graph.
+    pub unread: Vec<String>,
 }
 
 /// The files of `root` that git would track: `.gitignore` is honored even
 /// outside a repository, hidden files are kept, `.git` and the output
-/// folders of loomgraph and Graphify are not.
+/// folders of loomgraph and Graphify are not. A folder inside that can't be
+/// opened is left out and named, so one such folder doesn't cost the whole
+/// tree its graph.
 ///
 /// # Errors
-/// `root` can't be read.
-pub fn files(root: &Path) -> Result<Vec<String>, String> {
+/// `root` is not a folder or can't be read.
+pub fn walk(root: &Path) -> Result<Walk, String> {
     if !root.is_dir() {
         return Err(format!("{} is not a folder", root.display()));
     }
-    let mut out = vec![];
+    let mut out = Walk::default();
     let walk = ignore::WalkBuilder::new(root)
         .hidden(false)
         .require_git(false)
@@ -55,21 +69,54 @@ pub fn files(root: &Path) -> Result<Vec<String>, String> {
         })
         .build();
     for entry in walk {
-        let entry = entry.map_err(|e| e.to_string())?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(e) => {
+                let rel = error_path(&e).and_then(|p| Some((p, p.strip_prefix(root).ok()?)));
+                match rel {
+                    Some((full, rel)) if !rel.as_os_str().is_empty() => {
+                        let mut shown = slashed(rel);
+                        if std::fs::symlink_metadata(full).is_ok_and(|m| m.is_dir()) {
+                            shown.push('/');
+                        }
+                        out.unread.push(shown);
+                        continue;
+                    }
+                    _ => return Err(e.to_string()),
+                }
+            }
+        };
         if !entry.file_type().is_some_and(|t| t.is_file()) {
             continue;
         }
         let Ok(rel) = entry.path().strip_prefix(root) else {
             continue;
         };
-        let rel: Vec<String> = rel
-            .components()
-            .map(|c| c.as_os_str().to_string_lossy().into_owned())
-            .collect();
-        out.push(rel.join("/"));
+        out.files.push(slashed(rel));
     }
-    out.sort();
+    out.files.sort();
+    out.unread.sort();
     Ok(out)
+}
+
+/// `rel` with `/` between its parts.
+fn slashed(rel: &Path) -> String {
+    let parts: Vec<String> = rel
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    parts.join("/")
+}
+
+/// The path a walk's error is about, if it names one.
+fn error_path(e: &ignore::Error) -> Option<&Path> {
+    match e {
+        ignore::Error::WithPath { path, .. } => Some(path),
+        ignore::Error::WithDepth { err, .. } | ignore::Error::WithLineNumber { err, .. } => {
+            error_path(err)
+        }
+        _ => None,
+    }
 }
 
 /// Adds to each Rust file the functions that the tree's `macro_rules!`
@@ -222,7 +269,10 @@ pub(crate) fn build_from(
     root: &Path,
     mut cache: Cache,
 ) -> Result<(Graph, Summary, Vec<Line>), String> {
-    let paths = files(root)?;
+    let Walk {
+        files: paths,
+        unread,
+    } = walk(root)?;
     let last: Vec<Option<Line>> = paths.iter().map(|p| cache.take(p)).collect();
     let read: Result<Vec<Read>, String> = paths
         .par_iter()
@@ -257,6 +307,8 @@ pub(crate) fn build_from(
         }
         sources.push(source);
     }
+    summary.skipped.extend(unread);
+    summary.skipped.sort();
     let (nodes, mut edges) = resolve(&sources, &manifests);
     edges.extend(about::edges(&sections, &about::Store::load(root), &nodes));
     let mut graph = Graph {
