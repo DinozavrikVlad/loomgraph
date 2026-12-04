@@ -311,3 +311,22 @@ fn a_write_does_not_follow_a_link_at_its_partial_file() {
     );
     assert!(fs::symlink_metadata(out.join("graph.json")).unwrap().is_file());
 }
+
+#[test]
+fn a_file_the_build_does_not_read_counts_only_by_its_name() {
+    let repo = Scratch::new();
+    repo.save("src/lib.rs", "fn one() {}\n", 1);
+    repo.save("app.log", "started\n", 1);
+    assert!(ensure(&repo.0).unwrap().1.is_some(), "no graph yet");
+
+    repo.save("app.log", "started\nstopped\n", 2);
+    assert!(ensure(&repo.0).unwrap().1.is_none(), "the log grew");
+
+    repo.save("other.log", "", 3);
+    assert!(ensure(&repo.0).unwrap().1.is_some(), "a file was added");
+    fs::remove_file(repo.0.join("other.log")).unwrap();
+    assert!(ensure(&repo.0).unwrap().1.is_some(), "a file was removed");
+
+    repo.save("src/lib.rs", "fn two() {}\n", 4);
+    assert!(ensure(&repo.0).unwrap().1.is_some(), "a source was saved");
+}
