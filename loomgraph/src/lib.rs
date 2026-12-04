@@ -1,5 +1,6 @@
 //! loomgraph: a graph of a codebase and its documents.
 
+pub mod answer;
 mod astro;
 pub mod build;
 pub mod doc;
@@ -8,6 +9,7 @@ pub mod fresh;
 pub mod graph;
 pub mod lang;
 pub mod lookup;
+pub mod mcp;
 pub mod query;
 mod receiver;
 mod resolve;

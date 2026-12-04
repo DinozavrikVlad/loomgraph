@@ -16,6 +16,8 @@ Notable changes, newest first.
 - Each call, read and inheritance says what it rests on, `via`, from the
   value's type down to the one definition by that name in the tree.
 - `loomgraph path`: the shortest chain of edges between two nodes.
+- `loomgraph mcp`: `query`, `explain` and `path` as tools of an MCP server
+  on stdin and stdout.
 - `loomgraph view`: the graph as one HTML page that opens offline, with
   search, the links of a node, filters and a light or dark theme.
 - The repository: license, checks and CI.

@@ -1,52 +1,15 @@
 //! The graph builds itself: missing or stale, it is built before an
 //! answer; unchanged, it is read as it is.
 
-use std::fs::{self, File};
-use std::path::PathBuf;
+mod common;
+
+use std::fs;
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, SystemTime};
+
+use common::Scratch;
 
 use loomgraph::fresh::{ensure, project};
 use loomgraph::graph::Graph;
-
-/// A folder of its own under the system's temporary one, removed when the
-/// test ends.
-struct Scratch(PathBuf);
-
-impl Scratch {
-    fn new() -> Scratch {
-        static N: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "loomgraph-fresh-{}-{}",
-            std::process::id(),
-            N.fetch_add(1, Ordering::Relaxed)
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(dir.join(".git")).unwrap();
-        Scratch(dir)
-    }
-
-    /// Writes `text` with a time of change of its own, so that a file system
-    /// with coarse times still tells the two saves apart.
-    fn save(&self, path: &str, text: &str, second: u64) {
-        let full = self.0.join(path);
-        fs::create_dir_all(full.parent().unwrap()).unwrap();
-        fs::write(&full, text).unwrap();
-        File::options()
-            .write(true)
-            .open(&full)
-            .unwrap()
-            .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000 + second))
-            .unwrap();
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 fn labels(graph: &Graph) -> Vec<&str> {
     graph

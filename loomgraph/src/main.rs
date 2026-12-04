@@ -1,16 +1,13 @@
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
 use clap::{Parser, Subcommand};
+use loomgraph::answer;
 use loomgraph::build::build;
 use loomgraph::fresh;
 use loomgraph::graph::Graph;
-use loomgraph::lookup::{
-    Found, describe, find, path, render_explain, render_explain_json, render_path, render_path_json,
-};
-use loomgraph::query::{Options, query, render, render_json};
+use loomgraph::query::Options;
 
 /// loomgraph builds a graph of a codebase and its documents.
 #[derive(Parser)]
@@ -90,18 +87,26 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Serve query, explain and path as MCP tools on stdin and stdout, for
+    /// agents that take tools that way
+    Mcp,
 }
 
 /// Why a command gave no answer; each has its exit status.
 enum Failure {
     Error(String),
-    Ambiguous(String),
-    Missing(String),
+    Lookup(answer::Failure),
 }
 
 impl From<String> for Failure {
     fn from(message: String) -> Self {
         Failure::Error(message)
+    }
+}
+
+impl From<answer::Failure> for Failure {
+    fn from(failure: answer::Failure) -> Self {
+        Failure::Lookup(failure)
     }
 }
 
@@ -129,12 +134,13 @@ fn main() -> ExitCode {
             graph,
             json,
         } => run_path(&from, &to, graph, json),
+        Command::Mcp => run_mcp().map_err(Failure::from),
     };
     let (message, code) = match result {
         Ok(()) => return ExitCode::SUCCESS,
         Err(Failure::Error(m)) => (m, 1),
-        Err(Failure::Ambiguous(m)) => (m, 3),
-        Err(Failure::Missing(m)) => (m, 4),
+        Err(Failure::Lookup(answer::Failure::Ambiguous(m))) => (m, 3),
+        Err(Failure::Lookup(answer::Failure::Missing(m))) => (m, 4),
     };
     eprintln!("loomgraph: {message}");
     ExitCode::from(code)
@@ -238,43 +244,8 @@ fn run_query(
     json: bool,
 ) -> Result<(), String> {
     let (graph, shown) = open(graph)?;
-    let answer = query(&graph, question, options);
-    if json {
-        print!("{}", render_json(&graph, &answer));
-    } else {
-        print!("{}", render(&graph, &answer, &shown, options.budget));
-    }
+    print!("{}", answer::ask(&graph, question, options, &shown, json));
     Ok(())
-}
-
-/// The one node `name` points at, or why there isn't one.
-fn one(graph: &Graph, name: &str) -> Result<usize, Failure> {
-    let listing = |nodes: &[usize]| -> String {
-        let mut text = String::new();
-        for &i in nodes.iter().take(20) {
-            text.push_str("\n  ");
-            text.push_str(&describe(&graph.nodes[i]));
-        }
-        if nodes.len() > 20 {
-            let _ = write!(text, "\n  ... and {} more", nodes.len() - 20);
-        }
-        text
-    };
-    match find(graph, name) {
-        Found::One(i) => Ok(i),
-        Found::Many(nodes) => Err(Failure::Ambiguous(format!(
-            "`{name}` fits {} nodes; name one by its id or a longer end of it:{}",
-            nodes.len(),
-            listing(&nodes)
-        ))),
-        Found::None(close) if close.is_empty() => {
-            Err(Failure::Missing(format!("no node is named `{name}`")))
-        }
-        Found::None(close) => Err(Failure::Missing(format!(
-            "no node is named `{name}`. Close names:{}",
-            listing(&close)
-        ))),
-    }
 }
 
 fn run_explain(
@@ -284,32 +255,18 @@ fn run_explain(
     json: bool,
 ) -> Result<(), Failure> {
     let (graph, shown) = open(graph)?;
-    let at = one(&graph, name)?;
-    if json {
-        print!("{}", render_explain_json(&graph, at));
-    } else {
-        print!("{}", render_explain(&graph, at, &shown, budget));
-    }
+    print!("{}", answer::explain(&graph, name, budget, &shown, json)?);
     Ok(())
 }
 
 fn run_path(from: &str, to: &str, graph: Option<PathBuf>, json: bool) -> Result<(), Failure> {
     let (graph, shown) = open(graph)?;
-    let (a, b) = (one(&graph, from)?, one(&graph, to)?);
-    if a == b {
-        return Err(Failure::Ambiguous(format!(
-            "`{from}` and `{to}` both name {}; name two different nodes",
-            graph.nodes[a].id
-        )));
-    }
-    let route = path(&graph, a, b);
-    if json {
-        print!("{}", render_path_json(&graph, route.as_ref()));
-    } else {
-        print!(
-            "{}",
-            render_path(&graph, route.as_ref(), (from, to), &shown)
-        );
-    }
+    print!("{}", answer::route(&graph, from, to, &shown, json)?);
     Ok(())
+}
+
+fn run_mcp() -> Result<(), String> {
+    let here = std::env::current_dir().map_err(|e| e.to_string())?;
+    loomgraph::mcp::serve(std::io::stdin().lock(), std::io::stdout().lock(), &here)
+        .map_err(|e| format!("can't answer: {e}"))
 }

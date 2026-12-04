@@ -1,0 +1,310 @@
+//! `loomgraph mcp`: `query`, `explain` and `path` as tools of a Model
+//! Context Protocol server on stdin and stdout, for agents that take tools
+//! that way. A message is one line of JSON-RPC. The server answers both the
+//! stateless protocol of 2026-07-28 and the handshake of the versions
+//! before it, which most clients still speak.
+
+use std::collections::HashMap;
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use serde_json::{Value, json};
+
+use crate::answer;
+use crate::fresh;
+use crate::graph::Graph;
+use crate::query::Options;
+
+/// Newest first. The first speaks without a handshake; `initialize` agrees on
+/// one of the others.
+const VERSIONS: [&str; 5] = [
+    "2026-07-28",
+    "2025-11-25",
+    "2025-06-18",
+    "2025-03-26",
+    "2024-11-05",
+];
+const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
+/// How long a client may keep the tool list: it changes only with the
+/// program, and a new program is a new server.
+const TTL_MS: u64 = 3_600_000;
+
+const INSTRUCTIONS: &str = "loomgraph answers questions about the project's code and documents from \
+a graph built by parsing: functions, types, files and headings with their file and line, and the \
+calls, imports, inheritance and document links between them. Ask it before searching or reading \
+files to learn where something is defined and what it connects to; read files after that for the \
+lines you need. The graph builds itself on first use and again after files change.";
+
+/// Serves requests from `input` until it ends. `start` is the folder a
+/// tool reads when the call names no `project`.
+///
+/// # Errors
+/// `output` can't be written.
+pub fn serve(input: impl BufRead, mut output: impl Write, start: &Path) -> std::io::Result<()> {
+    let mut server = Server {
+        start: start.to_path_buf(),
+        graphs: HashMap::new(),
+    };
+    for line in input.lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        if let Some(reply) = server.handle(&line) {
+            writeln!(output, "{reply}")?;
+            output.flush()?;
+        }
+    }
+    Ok(())
+}
+
+struct Server {
+    start: PathBuf,
+    /// Graphs read before, by project, with the time their file was
+    /// written: a query after an unchanged check doesn't parse it again.
+    graphs: HashMap<PathBuf, (SystemTime, Graph)>,
+}
+
+/// A JSON-RPC error: code, message and data.
+type Fault = (i64, String, Option<Value>);
+
+impl Server {
+    /// The reply to one message; none for a notification.
+    fn handle(&mut self, line: &str) -> Option<Value> {
+        let Ok(message) = serde_json::from_str::<Value>(line) else {
+            return Some(fault(&Value::Null, (-32700, "not JSON".into(), None)));
+        };
+        let id = message.get("id").cloned().unwrap_or(Value::Null);
+        let Some(method) = message.get("method").and_then(Value::as_str) else {
+            // A reply to a request this server never sends, or not JSON-RPC.
+            return (!id.is_null())
+                .then(|| fault(&id, (-32600, "not a JSON-RPC request".into(), None)));
+        };
+        if id.is_null() {
+            return None;
+        }
+        let params = message.get("params").cloned().unwrap_or(Value::Null);
+        let reply = check_version(&params).and_then(|()| self.answer(method, &params));
+        Some(match reply {
+            Ok(mut result) => {
+                result["_meta"] = json!({ "io.modelcontextprotocol/serverInfo": server_info() });
+                json!({ "jsonrpc": "2.0", "id": id, "result": result })
+            }
+            Err(f) => fault(&id, f),
+        })
+    }
+
+    fn answer(&mut self, method: &str, params: &Value) -> Result<Value, Fault> {
+        match method {
+            "initialize" => {
+                let asked = params["protocolVersion"].as_str().unwrap_or_default();
+                let agreed = if VERSIONS[1..].contains(&asked) {
+                    asked
+                } else {
+                    VERSIONS[1]
+                };
+                Ok(json!({
+                    "protocolVersion": agreed,
+                    "capabilities": { "tools": {} },
+                    "serverInfo": server_info(),
+                    "instructions": INSTRUCTIONS,
+                }))
+            }
+            "server/discover" => Ok(json!({
+                "resultType": "complete",
+                "supportedVersions": VERSIONS,
+                "capabilities": { "tools": {} },
+                "instructions": INSTRUCTIONS,
+                "ttlMs": TTL_MS,
+                "cacheScope": "public",
+            })),
+            "ping" => Ok(json!({ "resultType": "complete" })),
+            "tools/list" => Ok(json!({
+                "resultType": "complete",
+                "tools": tools(),
+                "ttlMs": TTL_MS,
+                "cacheScope": "public",
+            })),
+            "tools/call" => self.call(params),
+            _ => Err((-32601, format!("no method `{method}`"), None)),
+        }
+    }
+
+    /// A tool's answer. A question the graph can't answer is a result
+    /// marked as an error, which the agent reads; only a call this server
+    /// can't take at all is a protocol error.
+    fn call(&mut self, params: &Value) -> Result<Value, Fault> {
+        let name = params["name"].as_str().unwrap_or_default();
+        let args = &params["arguments"];
+        let text = |key: &str| -> Result<String, Fault> {
+            args[key]
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| (-32602, format!("`{name}` needs `{key}`, a string"), None))
+        };
+        let number = |key: &str, default: usize| {
+            args[key]
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .unwrap_or(default)
+        };
+        let defaults = Options::default();
+        let request = match name {
+            "query" => Request::Query(
+                text("question")?,
+                Options {
+                    depth: number("depth", defaults.depth),
+                    budget: number("budget", defaults.budget),
+                },
+            ),
+            "explain" => Request::Explain(text("name")?, number("budget", defaults.budget)),
+            "path" => Request::Path(text("from")?, text("to")?),
+            _ => return Err((-32602, format!("no tool `{name}`"), None)),
+        };
+        let folder = args["project"]
+            .as_str()
+            .map_or_else(|| self.start.clone(), |p| self.start.join(p));
+        let outcome = self.graph(&folder).and_then(|(graph, shown)| {
+            match &request {
+                Request::Query(question, options) => {
+                    Ok(answer::ask(graph, question, *options, &shown, false))
+                }
+                Request::Explain(node, budget) => {
+                    answer::explain(graph, node, *budget, &shown, false)
+                }
+                Request::Path(from, to) => answer::route(graph, from, to, &shown, false),
+            }
+            .map_err(|f| f.message().to_owned())
+        });
+        let (text, error) = match outcome {
+            Ok(text) => (text, false),
+            Err(message) => (message, true),
+        };
+        Ok(json!({
+            "resultType": "complete",
+            "content": [{ "type": "text", "text": text }],
+            "isError": error,
+        }))
+    }
+
+    /// The graph of the project `folder` is in, brought up to date, and its
+    /// path to show.
+    fn graph(&mut self, folder: &Path) -> Result<(&Graph, String), String> {
+        let root = fresh::project(folder)?;
+        let (path, built) = fresh::ensure(&root)?;
+        let written = std::fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .map_err(|e| format!("can't read {}: {e}", path.display()))?;
+        let graph = match built {
+            Some(built) => built.graph,
+            None => match self.graphs.remove(&root) {
+                Some((at, graph)) if at == written => graph,
+                _ => Graph::load(&path)?,
+            },
+        };
+        self.graphs.insert(root.clone(), (written, graph));
+        Ok((&self.graphs[&root].1, path.display().to_string()))
+    }
+}
+
+enum Request {
+    Query(String, Options),
+    Explain(String, usize),
+    Path(String, String),
+}
+
+/// A request that names a protocol version names one this server speaks.
+fn check_version(params: &Value) -> Result<(), Fault> {
+    let Some(asked) = params["_meta"][VERSION_KEY].as_str() else {
+        return Ok(());
+    };
+    if VERSIONS.contains(&asked) {
+        return Ok(());
+    }
+    Err((
+        -32022,
+        format!("protocol version {asked} is not supported"),
+        Some(json!({ "supported": VERSIONS, "requested": asked })),
+    ))
+}
+
+fn fault(id: &Value, (code, message, data): Fault) -> Value {
+    let mut error = json!({ "code": code, "message": message });
+    if let Some(data) = data {
+        error["data"] = data;
+    }
+    json!({ "jsonrpc": "2.0", "id": id, "error": error })
+}
+
+fn server_info() -> Value {
+    json!({ "name": "loomgraph", "version": env!("CARGO_PKG_VERSION") })
+}
+
+fn tools() -> Value {
+    let project = json!({
+        "type": "string",
+        "description": "The project's folder, or any folder in it. Default: the folder the agent runs in."
+    });
+    let budget = json!({
+        "type": "integer",
+        "minimum": 1,
+        "description": "About how many tokens the answer may take."
+    });
+    let read_only = json!({ "readOnlyHint": true, "openWorldHint": false });
+    json!([
+        {
+            "name": "query",
+            "title": "Ask the code graph",
+            "description": "Finds the code and documents that answer a question about the project: \
+    where something is defined, what calls or uses it, what a module holds. Spell names as the code \
+    does (`Store::save`, `parse_config`). Returns the matching functions, types, files and headings \
+    with file and line, and the edges around them.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "question": { "type": "string", "description": "The question, with the names it is about spelled as in the code." },
+                    "project": project,
+                    "depth": { "type": "integer", "minimum": 0, "description": "How many steps to walk from the matching nodes." },
+                    "budget": budget,
+                },
+                "required": ["question"],
+            },
+            "annotations": read_only,
+        },
+        {
+            "name": "explain",
+            "title": "Explain a node",
+            "description": "Everything about one function, type, file or heading: where it is \
+    defined, what it calls, what calls it, what it imports and what links to it. Name it as the code \
+    does (`Store::save`, `save`, `usn.Rate`) or give a file's path. When the name fits several nodes, \
+    the answer lists them; ask again with one of their ids.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string", "description": "The node: its id, its name as in the code, or a file's path." },
+                    "project": project,
+                    "budget": budget,
+                },
+                "required": ["name"],
+            },
+            "annotations": read_only,
+        },
+        {
+            "name": "path",
+            "title": "Path between two nodes",
+            "description": "The shortest chain of calls, imports and links from one node to \
+    another: how one part of the project reaches another. Nodes are named as for `explain`.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "from": { "type": "string", "description": "The node to start from." },
+                    "to": { "type": "string", "description": "The node to reach." },
+                    "project": project,
+                },
+                "required": ["from", "to"],
+            },
+            "annotations": read_only,
+        },
+    ])
+}

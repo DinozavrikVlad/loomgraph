@@ -34,6 +34,7 @@ module is for. The same files always give the same graph.
 | `loomgraph explain <node>` | A node, where it is defined and every edge it has | Works |
 | `loomgraph path <a> <b>` | The shortest chain of edges from one node to another | Works |
 | `loomgraph view` | The graph as a page to browse, in `loomgraph-out/graph.html` | Works |
+| `loomgraph mcp` | `query`, `explain` and `path` as MCP tools, for agents | Works |
 | `loomgraph status` | What the graph holds and what is still missing | Planned |
 
 `build` reads the files git would track, so `.gitignore` applies. Every file
@@ -99,6 +100,12 @@ removed or saved since, or when loomgraph itself changed. On 1,500 files the
 check takes about 0.1 s and a build about a second. `loomgraph-out/` carries
 its own `.gitignore`, so git leaves it alone. `--graph <file>` reads a graph
 as it is.
+
+`mcp` serves `query`, `explain` and `path` as tools of a Model Context
+Protocol server on stdin and stdout. A call reads the graph of the folder the
+agent runs in, or of the `project` it names, and builds it first as the
+commands do. The server speaks the 2026-07-28 protocol and the handshake of
+the versions before it.
 
 ## Languages
 
