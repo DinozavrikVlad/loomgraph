@@ -119,7 +119,7 @@ pub fn read_index(bytes: &[u8]) -> Result<Index, String> {
 }
 
 /// A start and an end, each `(line, column)` from 0.
-type Span = ((i32, i32), (i32, i32));
+pub type Span = ((i32, i32), (i32, i32));
 
 /// A SCIP range: `[line, column, end line, end column]`, or three numbers
 /// when it ends on the line it starts.
@@ -146,7 +146,8 @@ fn typed(single: Option<&SingleLineRange>, multi: Option<&MultiLineRange>) -> Op
 }
 
 /// Where an occurrence is, in either form of range.
-fn place(occ: &Occurrence) -> Option<Span> {
+#[must_use]
+pub fn place(occ: &Occurrence) -> Option<Span> {
     span(&occ.range).or_else(|| match &occ.typed_range {
         Some(Typed_range::SingleLineRange(r)) => typed(Some(r), None),
         Some(Typed_range::MultiLineRange(r)) => typed(None, Some(r)),
@@ -155,7 +156,8 @@ fn place(occ: &Occurrence) -> Option<Span> {
 }
 
 /// The body around a definition, in either form of range.
-fn body(occ: &Occurrence) -> Option<Span> {
+#[must_use]
+pub fn body(occ: &Occurrence) -> Option<Span> {
     span(&occ.enclosing_range).or_else(|| match &occ.typed_enclosing_range {
         Some(Typed_enclosing_range::SingleLineEnclosingRange(r)) => typed(Some(r), None),
         Some(Typed_enclosing_range::MultiLineEnclosingRange(r)) => typed(None, Some(r)),

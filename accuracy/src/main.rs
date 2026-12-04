@@ -1,6 +1,8 @@
 //! `accuracy compare <index.scip> <graph.json | folder>` compares one graph
 //! with one SCIP index; `accuracy run [--check] [name…]` fetches and indexes
-//! the projects in `projects.toml`, builds their graphs and compares them.
+//! the projects in `projects.toml`, builds their graphs and compares them;
+//! `accuracy show <index.scip> <file>[:<line>]` lists what the index says
+//! there, to see what a pair rests on.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -12,7 +14,8 @@ use serde::Deserialize;
 
 const USAGE: &str = "usage:
   accuracy compare <index.scip> <graph.json | folder> [--source <folder>] [--prefix <folder/>] [--sample <n>]
-  accuracy run [--check] [--reindex] [--sample <n>] [<name>…]";
+  accuracy run [--check] [--reindex] [--sample <n>] [<name>…]
+  accuracy show <index.scip> <file>[:<line>]";
 
 #[derive(Deserialize)]
 struct List {
@@ -42,6 +45,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("compare") => compare_one(&args[1..]),
         Some("run") => run(&args[1..]),
+        Some("show") => show(&args[1..]),
         _ => Err(USAGE.to_owned()),
     };
     match result {
@@ -97,6 +101,45 @@ fn compare_one(args: &[String]) -> Result<ExitCode, String> {
     let graph = graph_of(Path::new(graph))?;
     let score = compare(&index, &graph, &prefix, &source);
     report(&score, &graph, sample);
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Each occurrence the index has in a file, or on one line of it: the line
+/// and columns from 1, `def` for a definition, the symbol, and the range of
+/// the body a definition spans.
+fn show(args: &[String]) -> Result<ExitCode, String> {
+    let [index, at] = args else {
+        return Err(USAGE.to_owned());
+    };
+    let (file, line) = match at.rsplit_once(':') {
+        Some((file, line)) => (
+            file,
+            Some(
+                line.parse::<i32>()
+                    .map_err(|_| format!("{at}: the line is not a number"))?,
+            ),
+        ),
+        None => (at.as_str(), None),
+    };
+    let index = read_index(&std::fs::read(index).map_err(|e| format!("{index}: {e}"))?)?;
+    let doc = index
+        .documents
+        .iter()
+        .find(|d| d.relative_path == file)
+        .ok_or_else(|| format!("{file}: not in the index"))?;
+    for occ in &doc.occurrences {
+        let Some(((row, from), (_, to))) = accuracy::place(occ) else {
+            continue;
+        };
+        if line.is_some_and(|l| l != row + 1) {
+            continue;
+        }
+        let def = if occ.symbol_roles & 1 != 0 { "def " } else { "" };
+        let body = accuracy::body(occ).map_or_else(String::new, |((a, b), (c, d))| {
+            format!(" body {}:{}-{}:{}", a + 1, b + 1, c + 1, d + 1)
+        });
+        println!("{}:{}-{} {def}{}{body}", row + 1, from + 1, to + 1, occ.symbol);
+    }
     Ok(ExitCode::SUCCESS)
 }
 
