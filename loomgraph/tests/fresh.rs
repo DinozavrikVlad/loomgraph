@@ -330,3 +330,36 @@ fn a_file_the_build_does_not_read_counts_only_by_its_name() {
     repo.save("src/lib.rs", "fn two() {}\n", 4);
     assert!(ensure(&repo.0).unwrap().1.is_some(), "a source was saved");
 }
+
+#[test]
+fn files_a_build_left_unread_are_told_and_shown_by_status() {
+    let repo = Scratch::new();
+    repo.save("src/lib.rs", "fn one() {}\n", 1);
+    repo.save("src/big.rs", &"// filler\n".repeat(120_000), 1);
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_loomgraph"))
+            .args(args)
+            .current_dir(&repo.0)
+            .output()
+            .unwrap()
+    };
+
+    let first = run(&["query", "one"]);
+    assert!(first.status.success(), "{first:?}");
+    let told = String::from_utf8_lossy(&first.stderr);
+    assert!(
+        told.contains("1 file not read") && told.contains("loomgraph status"),
+        "{told}"
+    );
+
+    let status = run(&["status"]);
+    assert!(status.status.success(), "{status:?}");
+    let shown = String::from_utf8_lossy(&status.stdout);
+    assert!(
+        shown.contains("1 file") && shown.contains("src/big.rs"),
+        "{shown}"
+    );
+
+    let again = run(&["query", "one"]);
+    assert!(again.stderr.is_empty(), "built again: {again:?}");
+}
