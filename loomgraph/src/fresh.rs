@@ -200,14 +200,14 @@ pub fn rebuild(root: &Path) -> Result<Built, String> {
 
 /// What the last build of `root` left unread, as its summary names them;
 /// empty when it left nothing or no build wrote the list.
+#[must_use]
 pub fn unread(root: &Path) -> Vec<String> {
     let path = root.join(OUT_DIR).join(UNREAD);
     if !regular(&path) {
         return vec![];
     }
     std::fs::read_to_string(path)
-        .map(|text| text.lines().map(str::to_owned).collect())
-        .unwrap_or_default()
+        .map_or_else(|_| vec![], |text| text.lines().map(str::to_owned).collect())
 }
 
 /// Whether the graph on disk was built from the files as they are now.
@@ -319,7 +319,11 @@ fn write(root: &Path, graph: &Graph, unread: &[String], stamp: &str) -> Result<P
     let out = folder(root)?;
     let path = out.join(GRAPH);
     replace(&path, &graph.to_json())?;
-    let list: String = unread.iter().map(|p| format!("{p}\n")).collect();
+    let mut list = String::new();
+    for path in unread {
+        list.push_str(path);
+        list.push('\n');
+    }
     replace(&out.join(UNREAD), &list)?;
     // After the graph: a stamp that outlives a failed write would vouch
     // for the old graph.
