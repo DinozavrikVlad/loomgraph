@@ -3,7 +3,7 @@
 //! again when a file was added, removed or changed since, so an agent never
 //! has to run `build` first.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -201,16 +201,40 @@ pub fn rebuild(root: &Path) -> Result<Built, String> {
 /// What the last build of `root` left unread, as its summary names them;
 /// empty when it left nothing or no build wrote the list.
 pub fn unread(root: &Path) -> Vec<String> {
-    std::fs::read_to_string(root.join(OUT_DIR).join(UNREAD))
+    let path = root.join(OUT_DIR).join(UNREAD);
+    if !regular(&path) {
+        return vec![];
+    }
+    std::fs::read_to_string(path)
         .map(|text| text.lines().map(str::to_owned).collect())
         .unwrap_or_default()
 }
 
 /// Whether the graph on disk was built from the files as they are now.
+/// Only files of the output folder's own are taken: a clone can carry a
+/// link there to anything, `/dev/zero` included, and one that isn't a file
+/// counts as missing, so the build writes a file over its name.
 fn current(root: &Path) -> Result<bool, String> {
     let out = root.join(OUT_DIR);
-    let kept = std::fs::read_to_string(out.join(STAMP)).unwrap_or_default();
-    Ok(kept == stamp(root)? && out.join(GRAPH).is_file())
+    let kept = read_stamp(&out.join(STAMP));
+    Ok(kept == stamp(root)? && regular(&out.join(GRAPH)))
+}
+
+/// The stamp at `path`, or nothing when it isn't a regular file. Past the
+/// length of a stamp it is not read: it would not match anyway.
+fn read_stamp(path: &Path) -> String {
+    let mut text = String::new();
+    if regular(path)
+        && let Ok(file) = std::fs::File::open(path)
+    {
+        let _ = file.take(64).read_to_string(&mut text);
+    }
+    text
+}
+
+/// Whether `path` is a regular file and not a link.
+fn regular(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file())
 }
 
 /// Holds the project's build to this process until the file is dropped.
@@ -238,7 +262,14 @@ fn build_now(root: &Path) -> Result<Built, String> {
     // the next question build again rather than trust a graph without it.
     let stamp = stamp(root)?;
     let kept = folder(root)?.join(cache::FILE);
-    let (graph, summary, lines) = build_from(root, Cache::load(&kept, &PROGRAM))?;
+    // A link or anything else that isn't a file of the folder's own counts
+    // as no last build, as for the graph.
+    let last = if regular(&kept) {
+        Cache::load(&kept, &PROGRAM)
+    } else {
+        Cache::default()
+    };
+    let (graph, summary, lines) = build_from(root, last)?;
     let path = write(root, &graph, &summary.skipped, &stamp)?;
     replace(&kept, &cache::text(&PROGRAM, &lines))?;
     Ok(Built {
