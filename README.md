@@ -112,14 +112,14 @@ and `accuracy/` compares the two on open projects pinned to a commit:
 
 | Project | Language | Precision | Recall |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 100.0% | 95.4% |
+| loomgraph | Rust | 100.0% | 95.0% |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 99.8% | 84.9% |
 | [cobra](https://github.com/spf13/cobra) | Go | 99.9% | 99.5% |
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100.0% | 100.0% |
 | [click](https://github.com/pallets/click) | Python | 98.1% | 94.0% |
 | [ws](https://github.com/websockets/ws) | JavaScript | 85.2% | 97.0% |
-| [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 90.6% | 93.0% |
-| [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 93.4% | 93.4% |
+| [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 91.1% | 93.4% |
+| [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 100.0% | 98.2% |
 
 Precision is the share of the graph's calls the compiler confirms, recall
 the share of the compiler's calls the graph finds. A call is a name
@@ -132,7 +132,11 @@ most of what is missed is a value whose type only the compiler infers,
 such as a loop variable. A function a decorator makes, such as `cli` of
 `@click.group()`, has the type the decorator says it returns. In Kotlin, a
 bare name in a closure written for `Foo.() -> Unit`, as in `table { row() }`,
-is first looked up on `Foo`. CI keeps every
+is first looked up on `Foo`, `x.apply { … }` gives back `x`, and a factory
+`fun Cell(…)` beside `class Cell` is a node of its own: `Cell(…)` inside the
+class is the constructor, elsewhere the factory. A call in a Kotlin
+property's initializer, which the index puts in the property's getter,
+counts as its class's. CI keeps every
 project at or above the floors in `accuracy/projects.toml`; `cargo run --release -p accuracy --
 run` measures them and gives the precision of each `via`.
 

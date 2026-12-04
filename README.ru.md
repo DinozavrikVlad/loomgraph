@@ -116,14 +116,14 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 
 | Проект | Язык | Точность | Полнота |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 100,0% | 95,4% |
+| loomgraph | Rust | 100,0% | 95,0% |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 99,8% | 84,9% |
 | [cobra](https://github.com/spf13/cobra) | Go | 99,9% | 99,5% |
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100,0% | 100,0% |
 | [click](https://github.com/pallets/click) | Python | 98,1% | 94,0% |
 | [ws](https://github.com/websockets/ws) | JavaScript | 85,2% | 97,0% |
-| [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 90,6% | 93,0% |
-| [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 93,4% | 93,4% |
+| [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 91,1% | 93,4% |
+| [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 100,0% | 98,2% |
 
 Точность: доля вызовов графа, которые подтверждает компилятор; полнота: доля
 вызовов компилятора, которые нашёл граф. Вызов это имя, за которым идёт `(`:
@@ -135,7 +135,10 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 переменная цикла. Функция, которую делает декоратор, например `cli` из
 `@click.group()`, получает тип, который декоратор обещает вернуть. В Kotlin
 голое имя в замыкании для `Foo.() -> Unit`, как в `table { row() }`, сначала
-ищется у `Foo`. CI держит каждый
+ищется у `Foo`, `x.apply { … }` возвращает `x`, а фабрика `fun Cell(…)` рядом
+с `class Cell` получает свой узел: `Cell(…)` внутри класса это конструктор,
+снаружи фабрика. Вызов в инициализаторе свойства Kotlin, который индекс
+относит к геттеру свойства, считается вызовом его класса. CI держит каждый
 проект не ниже порогов в `accuracy/projects.toml`; меряет их и даёт точность каждого `via` `cargo run --release -p accuracy -- run`.
 
 ## Благодарности
