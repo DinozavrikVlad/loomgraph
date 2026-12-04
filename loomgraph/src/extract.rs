@@ -3,7 +3,7 @@
 //! resolved here; that takes the whole tree (see `resolve`).
 
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, Parser, QueryCursor};
@@ -1345,21 +1345,39 @@ fn last_segment(path: &str) -> String {
         .to_owned()
 }
 
+/// How deep a settled receiver may nest. Each level is at most two levels
+/// of the parse cache's JSON, whose reader stops at 128; real code stays
+/// far below it, except generated chains such as a `Debug` impl's hundred
+/// `.field(…)` calls, whose types are not the tree's anyway.
+const MAX_NESTING: usize = 48;
+
 /// Replaces each pending receiver with the call it names, once that call's
 /// own receiver is settled: `a.b().c().d()` settles `c` before `d`. A
-/// pending call may sit under fields: `f().items[0].run()`.
+/// pending call may sit under fields: `f().items[0].run()`. A receiver that
+/// would nest deeper than `MAX_NESTING` is `Unknown`, and so is each call
+/// made on it.
 fn settle(calls: &mut [Call], bytes: &[(usize, usize)]) {
+    let mut by_bytes = HashMap::with_capacity(bytes.len());
+    for (at, b) in bytes.iter().enumerate() {
+        by_bytes.entry(*b).or_insert(at);
+    }
+    let mut cut = vec![false; calls.len()];
     for _ in 0..16 {
         let mut changed = false;
         for i in 0..calls.len() {
             let Some((start, end)) = pending(&calls[i].receiver) else {
                 continue;
             };
-            let at = bytes.iter().position(|&b| b == (start, end));
-            match at {
+            match by_bytes.get(&(start, end)).copied() {
                 Some(j) if j != i && pending(&calls[j].receiver).is_none() => {
-                    let done = Receiver::Result(Box::new(calls[j].clone()));
-                    *innermost(&mut calls[i].receiver) = done;
+                    let deep = depth(&calls[i].receiver) + 1 + depth(&calls[j].receiver);
+                    if cut[j] || deep > MAX_NESTING {
+                        calls[i].receiver = Receiver::Unknown;
+                        cut[i] = true;
+                    } else {
+                        let done = Receiver::Result(Box::new(calls[j].clone()));
+                        *innermost(&mut calls[i].receiver) = done;
+                    }
                     changed = true;
                 }
                 Some(j) if j != i => {}
@@ -1377,6 +1395,34 @@ fn settle(calls: &mut [Call], bytes: &[(usize, usize)]) {
         if pending(&call.receiver).is_some() {
             *innermost(&mut call.receiver) = Receiver::Unknown;
         }
+    }
+}
+
+/// How many receivers and contexts nest in `receiver`.
+fn depth(receiver: &Receiver) -> usize {
+    let mut n = 0;
+    let mut at = receiver;
+    loop {
+        at = match at {
+            Receiver::Result(call) => &call.receiver,
+            Receiver::Field(base, _) | Receiver::Block(base) => base,
+            Receiver::Expected(context) => {
+                let mut context = &**context;
+                while let Context::Element(inner) = context {
+                    n += 1;
+                    context = inner;
+                }
+                match context {
+                    Context::Argument(call, _) => {
+                        n += 1;
+                        call
+                    }
+                    _ => return n + 1,
+                }
+            }
+            _ => return n,
+        };
+        n += 1;
     }
 }
 
