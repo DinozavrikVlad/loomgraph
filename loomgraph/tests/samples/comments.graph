@@ -11,7 +11,7 @@ node file src/lib.rs
 node type src/lib.rs::Ledger L4 [keeps ledger disk]
 node method src/lib.rs::Ledger::close L11 [plain comment counts too]
 node method src/lib.rs::Ledger::flush L8 [writes every entry oldest first]
-node constant src/lib.rs::RATE_KEY L19 [ограничение частоты ключ адресу клиента]
+node constant src/lib.rs::RATE_KEY L19 [ограничение частоты ключ адресу клиента gate russian sample text that query must match]
 node function src/lib.rs::orphan L16
 node file ts/cookie.ts
 node constant ts/cookie.ts::COOKIE_NAME L5 [cookie name]

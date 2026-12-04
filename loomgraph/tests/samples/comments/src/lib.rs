@@ -15,5 +15,5 @@ impl Ledger {
 
 pub fn orphan() {}
 
-/// Ограничение частоты: ключ по адресу клиента.
+/// Ограничение частоты: ключ по адресу клиента. gate: Russian sample text that query must match
 pub const RATE_KEY: &str = "ip";
