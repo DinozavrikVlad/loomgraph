@@ -1253,6 +1253,10 @@ fn is_read(node: Node, qualified: bool) -> bool {
         if parent.kind() == "dotted_name" {
             return false;
         }
+        // `NAME` of Python's `x.NAME`: the pattern with the owner reads it
+        if parent.kind() == "attribute" && parent.child_by_field_name("attribute") == Some(node) {
+            return false;
+        }
     }
     let mut at = node.parent();
     while let Some(n) = at {
