@@ -8,10 +8,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write as _;
 use std::io::{Read as _, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -602,7 +602,7 @@ pub fn agent_answer(root: &Path, graph: &Graph, reply: &Value) -> Result<Checked
 
 /// Asks Claude Code's command line, signed in as its user is: their
 /// subscription, or their API key when `ANTHROPIC_API_KEY` is set. The
-/// call runs in an empty folder with no tools, settings, hooks or MCP
+/// call runs in a new empty folder of its own with no tools, settings, hooks or MCP
 /// servers, so none of the user's own setup is sent along or run; the
 /// rules go as its system prompt, which the model caches between calls.
 /// `LOOMGRAPH_CLAUDE` names the program when it isn't `claude` on the path.
@@ -612,8 +612,7 @@ pub fn agent_answer(root: &Path, graph: &Graph, reply: &Value) -> Result<Checked
 /// answer in time.
 pub fn ask_claude(rules: &str, question: &str, model: &str) -> Result<Reply, String> {
     let program = std::env::var_os("LOOMGRAPH_CLAUDE").unwrap_or_else(|| "claude".into());
-    let dir = std::env::temp_dir().join(format!("loomgraph-ask-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|e| format!("can't create {}: {e}", dir.display()))?;
+    let dir = private_folder()?;
     // A file, not an argument: the list of a big tree outgrows what one
     // argument may hold.
     let system = dir.join("system.txt");
@@ -623,6 +622,33 @@ pub fn ask_claude(rules: &str, question: &str, model: &str) -> Result<Reply, Str
     let _ = std::fs::remove_dir_all(&dir);
     let stdout = result?;
     envelope(&stdout)
+}
+
+/// A new folder under the system's temporary one that only this user can
+/// open. The temporary folder is shared: a name another user can guess and
+/// make first would let them read the documents' text or plant a link
+/// where the system prompt is written, so the folder must not exist yet.
+fn private_folder() -> Result<PathBuf, String> {
+    static TURN: AtomicUsize = AtomicUsize::new(0);
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    let mut tries = 0;
+    loop {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let turn = TURN.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "loomgraph-ask-{}-{nanos:x}-{turn}",
+            std::process::id()
+        ));
+        match builder.create(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && tries < 100 => tries += 1,
+            Err(e) => return Err(format!("can't create {}: {e}", dir.display())),
+        }
+    }
 }
 
 fn run_claude(

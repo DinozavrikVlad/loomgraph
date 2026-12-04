@@ -136,8 +136,8 @@ call only the first three without asking.
 
 `link-docs` asks through Claude Code's own program, `claude`, signed in as
 you are: with your Claude subscription, or with your API key when
-`ANTHROPIC_API_KEY` is set. It needs no key of its own. Each call runs in an
-empty folder with no tools, settings, hooks or MCP servers, so none of your
+`ANTHROPIC_API_KEY` is set. It needs no key of its own. Each call runs in a
+new empty folder that only you can open, with no tools, settings, hooks or MCP servers, so none of your
 setup goes along, and nothing a document says can make the model act. Only
 sections with no answer are asked, up to 30 in a call. The list of the
 tree's files goes in the system prompt, which the model keeps in its cache
