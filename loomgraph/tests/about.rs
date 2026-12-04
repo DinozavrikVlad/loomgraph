@@ -308,6 +308,31 @@ fn answers_behind_a_link_are_not_read() {
     assert!(error.contains("about.json"), "{error}");
 }
 
+/// A clone can carry the answers' lock as a link to a file that doesn't
+/// exist yet: opening it would create that file outside the folder.
+#[cfg(unix)]
+#[test]
+fn a_lock_behind_a_link_is_refused_and_creates_nothing() {
+    let repo = repo();
+    let elsewhere = Scratch::new();
+    let target = elsewhere.0.join("planted");
+    let lock = repo.0.join("loomgraph-out/about.lock");
+    fs::create_dir_all(repo.0.join("loomgraph-out")).unwrap();
+    std::os::unix::fs::symlink(&target, &lock).unwrap();
+    let answer = about::Answer {
+        targets: vec![],
+        model: "stand-in".into(),
+    };
+    let error = Store::add(&repo.0, vec![(1, answer)]).unwrap_err();
+    assert!(error.contains(&lock.display().to_string()), "{error}");
+    assert!(error.contains("is a link"), "{error}");
+    assert!(
+        fs::symlink_metadata(&target).is_err(),
+        "nothing is created at the link's target"
+    );
+    assert!(fs::symlink_metadata(repo.0.join("loomgraph-out/about.json")).is_err());
+}
+
 #[test]
 fn two_runs_adding_at_once_keep_each_others_answers() {
     let repo = repo();
