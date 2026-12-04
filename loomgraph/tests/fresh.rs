@@ -215,3 +215,18 @@ fn the_home_folder_is_never_built_on_its_own() {
     assert!(out.status.success(), "{out:?}");
     assert!(home.0.join("code/loomgraph-out/graph.json").is_file());
 }
+
+#[test]
+fn building_a_folder_that_does_not_exist_fails_and_creates_nothing() {
+    let dir = Scratch::new();
+    let missing = dir.0.join("no/such");
+    let out = Command::new(env!("CARGO_BIN_EXE_loomgraph"))
+        .arg("build")
+        .arg(&missing)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let told = String::from_utf8_lossy(&out.stderr);
+    assert!(told.contains("no folder"), "{told}");
+    assert!(!dir.0.join("no").exists(), "created the folder");
+}
