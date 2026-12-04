@@ -134,11 +134,21 @@ fn show(args: &[String]) -> Result<ExitCode, String> {
         if line.is_some_and(|l| l != row + 1) {
             continue;
         }
-        let def = if occ.symbol_roles & 1 != 0 { "def " } else { "" };
+        let def = if occ.symbol_roles & 1 != 0 {
+            "def "
+        } else {
+            ""
+        };
         let body = accuracy::body(occ).map_or_else(String::new, |((a, b), (c, d))| {
             format!(" body {}:{}-{}:{}", a + 1, b + 1, c + 1, d + 1)
         });
-        println!("{}:{}-{} {def}{}{body}", row + 1, from + 1, to + 1, occ.symbol);
+        println!(
+            "{}:{}-{} {def}{}{body}",
+            row + 1,
+            from + 1,
+            to + 1,
+            occ.symbol
+        );
     }
     Ok(ExitCode::SUCCESS)
 }
