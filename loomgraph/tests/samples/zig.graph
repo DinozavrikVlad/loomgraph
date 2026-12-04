@@ -21,7 +21,7 @@ edge contains src/helper.zig -> src/helper.zig::Helper
 edge contains src/helper.zig::Helper -> src/helper.zig::Helper::help
 edge contains src/helper.zig::Helper -> src/helper.zig::Helper::hidden
 edge contains src/helper.zig::Helper -> src/helper.zig::Helper::init
-edge calls src/main.zig -> src/helper.zig::Helper::init via path
+edge calls src/main.zig -> src/helper.zig::Helper::init via type
 edge calls src/main.zig -> src/main.zig::Runner::init via path
 edge calls src/main.zig -> src/main.zig::Runner::run via type
 edge contains src/main.zig -> src/main.zig::Runner

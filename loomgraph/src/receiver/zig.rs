@@ -32,12 +32,17 @@ pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
 }
 
 /// The receiver a call's object gives: a namespace (`util.trim()`,
-/// `Helper.init()`) is checked by name, a value by its type. A namespace
-/// inside another (`std.debug.print()`) is not followed.
+/// `Helper.init()`) is checked by name, a value by its type, and so is a
+/// type in a namespace (`schema.Index.init()`). A namespace inside another
+/// (`std.debug.print()`) is not followed.
 fn object(node: Node, source: &[u8]) -> Receiver {
     match node.kind() {
         "field_expression" => match value(node, source, 0) {
-            Receiver::Unchecked => Receiver::Unknown,
+            Receiver::Unchecked => node
+                .child_by_field_name("member")
+                .map(|m| text(m, source))
+                .filter(|m| m.starts_with(char::is_uppercase))
+                .map_or(Receiver::Unknown, |m| Receiver::Typed(m.to_owned())),
             found => found,
         },
         _ => value(node, source, 0),
