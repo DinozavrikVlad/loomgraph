@@ -38,21 +38,28 @@ files to learn where something is defined and what it connects to; read files af
 lines you need. The graph builds itself on first use and again after files change.";
 
 /// Serves requests from `input` until it ends. `start` is the folder a
-/// tool reads when the call names no `project`.
+/// tool reads when the call names no `project`. A line that is not UTF-8
+/// gets a parse error and the server goes on.
 ///
 /// # Errors
-/// `output` can't be written.
-pub fn serve(input: impl BufRead, mut output: impl Write, start: &Path) -> std::io::Result<()> {
+/// `input` can't be read, or `output` can't be written.
+pub fn serve(mut input: impl BufRead, mut output: impl Write, start: &Path) -> std::io::Result<()> {
     let mut server = Server {
         start: start.to_path_buf(),
         graphs: HashMap::new(),
     };
-    for line in input.lines() {
-        let line = line?;
-        if line.trim().is_empty() {
-            continue;
+    let mut bytes = Vec::new();
+    loop {
+        bytes.clear();
+        if input.read_until(b'\n', &mut bytes)? == 0 {
+            break;
         }
-        if let Some(reply) = server.handle(&line) {
+        let reply = match std::str::from_utf8(&bytes) {
+            Ok(line) if line.trim().is_empty() => continue,
+            Ok(line) => server.handle(line),
+            Err(_) => Some(fault(&Value::Null, (-32700, "not UTF-8".into(), None))),
+        };
+        if let Some(reply) = reply {
             writeln!(output, "{reply}")?;
             output.flush()?;
         }
