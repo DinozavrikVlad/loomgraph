@@ -120,6 +120,55 @@ fn a_session_in_a_project_starts_told_of_the_graph_and_with_it_up_to_date() {
     assert!(session_start(start.to_string().as_bytes()).is_none());
 }
 
+#[test]
+fn a_session_of_antigravity_is_told_in_its_own_form() {
+    let repo = Scratch::new();
+    repo.save("src/a.rs", "fn one() {}\n", 1);
+    let start = json!({
+        "conversationId": "c1",
+        "workspacePaths": [repo.0],
+        "hookEventName": "SessionStart",
+        "cwd": repo.0.join("src"),
+    });
+    let answer: Value =
+        serde_json::from_str(&session_start(start.to_string().as_bytes()).unwrap()).unwrap();
+    assert_eq!(answer.as_object().unwrap().len(), 1, "{answer}");
+    assert!(
+        answer["injectSteps"][0]["systemMessage"]["systemMessage"]
+            .as_str()
+            .unwrap()
+            .contains("loomgraph explain")
+    );
+
+    let elsewhere = Scratch::new();
+    std::fs::remove_dir(elsewhere.0.join(".git")).unwrap();
+    let start = json!({ "conversationId": "c2", "cwd": elsewhere.0 });
+    assert!(session_start(start.to_string().as_bytes()).is_none());
+
+    // Without `cwd`, the folder of the workspace, wherever the hook runs.
+    let start = json!({ "conversationId": "c3", "workspacePaths": [repo.0] });
+    let mut child = Command::new(env!("CARGO_BIN_EXE_loomgraph"))
+        .args(["hook", "session-start"])
+        .current_dir(&elsewhere.0)
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(start.to_string().as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("injectSteps"),
+        "{out:?}"
+    );
+}
+
 /// The plugin's directory in the repository.
 fn plugin() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../plugin"))

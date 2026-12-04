@@ -5,12 +5,13 @@
 mod common;
 
 use std::fs;
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use common::Scratch;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// A home with Cursor's folder and a `mcp.json` of the user's, and a `PATH`
 /// of stand-ins that write their arguments to `calls`.
@@ -115,10 +116,11 @@ fn every_agent_found_is_connected_and_a_second_run_changes_nothing() {
     );
     assert!(calls.contains(&format!("codex mcp add loomgraph -- {exe} mcp")));
     assert!(calls.contains(&format!("gemini mcp add --scope user loomgraph {exe} mcp")));
-    // Antigravity adds or updates the server, and turns the plugin into its
-    // own, the same one Claude Code has.
+    // Antigravity adds or updates the server, and installs a plugin of its
+    // own form over the one before.
     assert!(calls.contains(&format!("agy mcp add loomgraph {exe} mcp")));
-    let agy = format!("agy plugin install {}", plugin.join("plugin").display());
+    let own = machine.home.0.join(".local/share/loomgraph/antigravity");
+    let agy = format!("agy plugin install {}", own.display());
     assert_eq!(calls.iter().filter(|c| **c == agy).count(), 2, "{calls:#?}");
     // A second run replaces the server rather than adding it twice.
     assert!(calls.contains(&"codex mcp remove loomgraph".to_owned()));
@@ -206,19 +208,71 @@ fn a_cursor_file_that_isnt_json_is_left_as_it_is() {
     );
 }
 
+/// Antigravity reads a plugin of its own form: `plugin.json` and
+/// `hooks.json` at the top, hooks named and flat under `SessionStart`, and an
+/// answer with `injectSteps`. A Claude Code plugin it copies as it is, and
+/// its hooks never run.
 #[test]
-fn antigravity_alone_gets_the_plugin_from_the_data_folder() {
+fn antigravity_gets_a_plugin_of_its_own_form_whose_hook_it_can_read() {
     let machine = Machine::new(&["agy"]);
     let out = machine.run("install");
     assert!(out.status.success(), "{out:?}");
-    let plugin = machine.home.0.join(".local/share/loomgraph/claude/plugin");
-    assert!(plugin.join("hooks/hooks.json").is_file());
+    let plugin = machine.home.0.join(".local/share/loomgraph/antigravity");
     assert!(
         machine
             .calls()
             .contains(&format!("agy plugin install {}", plugin.display()))
     );
 
+    let manifest = read_json(&plugin.join("plugin.json"));
+    assert_eq!(manifest["name"], "loomgraph");
+    assert_eq!(manifest["version"], env!("CARGO_PKG_VERSION"));
+    let skill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugin/skills/loomgraph/SKILL.md");
+    assert_eq!(
+        fs::read_to_string(plugin.join("skills/loomgraph/SKILL.md")).unwrap(),
+        fs::read_to_string(skill).unwrap()
+    );
+
+    let hooks = read_json(&plugin.join("hooks.json"));
+    let start = hooks["loomgraph"]["SessionStart"].as_array().unwrap();
+    assert_eq!(start.len(), 1, "{hooks}");
+    let command = start[0]["command"].as_str().unwrap();
+    assert!(command.contains(&exe()), "{command}");
+
+    // The hook as Antigravity runs it: through the shell, in the plugin's
+    // folder, with the session's event on stdin.
+    let repo = Scratch::new();
+    let event = json!({
+        "conversationId": "c1",
+        "workspacePaths": [repo.0],
+        "hookEventName": "SessionStart",
+        "cwd": repo.0,
+    });
+    let mut child = Command::new("sh")
+        .args(["-c", command])
+        .current_dir(&plugin)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(event.to_string().as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let answer: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let told = answer["injectSteps"][0]["systemMessage"]["systemMessage"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{answer}"));
+    assert!(told.contains("loomgraph explain"), "{told}");
+
     assert!(machine.run("uninstall").status.success());
     assert!(!machine.home.0.join(".local/share/loomgraph").exists());
+}
+
+fn read_json(path: &Path) -> Value {
+    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
 }
