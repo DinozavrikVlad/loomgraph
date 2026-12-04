@@ -1,0 +1,46 @@
+node file src/helper.zig
+node type src/helper.zig::Helper L1
+node method src/helper.zig::Helper::help L6
+node method src/helper.zig::Helper::hidden L11
+node method src/helper.zig::Helper::init L2
+node file src/main.zig
+node type src/main.zig::Runner L8
+node method src/main.zig::Runner::build L26
+node method src/main.zig::Runner::halt L38
+node method src/main.zig::Runner::init L14
+node method src/main.zig::Runner::reset L49
+node method src/main.zig::Runner::run L19
+node method src/main.zig::Runner::stop L51
+node constant src/main.zig::max_count L6
+node function src/main.zig::step L56
+node file src/util/strings.zig
+node function src/util/strings.zig::trim L1
+node function src/util/strings.zig::upper L5
+edge contains src/helper.zig -> src/helper.zig::Helper
+edge contains src/helper.zig::Helper -> src/helper.zig::Helper::help
+edge contains src/helper.zig::Helper -> src/helper.zig::Helper::hidden
+edge contains src/helper.zig::Helper -> src/helper.zig::Helper::init
+edge calls src/main.zig -> src/helper.zig::Helper::init via path
+edge calls src/main.zig -> src/main.zig::Runner::init via path
+edge calls src/main.zig -> src/main.zig::Runner::run via type
+edge contains src/main.zig -> src/main.zig::Runner
+edge contains src/main.zig -> src/main.zig::max_count
+edge contains src/main.zig -> src/main.zig::step
+edge imports src/main.zig -> src/helper.zig
+edge imports src/main.zig -> src/util/strings.zig
+edge contains src/main.zig::Runner -> src/main.zig::Runner::build
+edge contains src/main.zig::Runner -> src/main.zig::Runner::halt
+edge contains src/main.zig::Runner -> src/main.zig::Runner::init
+edge contains src/main.zig::Runner -> src/main.zig::Runner::reset
+edge contains src/main.zig::Runner -> src/main.zig::Runner::run
+edge contains src/main.zig::Runner -> src/main.zig::Runner::stop
+edge calls src/main.zig::Runner::build -> src/helper.zig::Helper::help via type
+edge calls src/main.zig::Runner::build -> src/helper.zig::Helper::init via path
+edge calls src/main.zig::Runner::build -> src/main.zig::Runner::init via path
+edge calls src/main.zig::Runner::build -> src/main.zig::Runner::reset via type
+edge calls src/main.zig::Runner::build -> src/main.zig::Runner::stop via type
+edge calls src/main.zig::Runner::run -> src/main.zig::Runner::stop via type
+edge calls src/main.zig::Runner::run -> src/main.zig::step via file
+edge calls src/main.zig::Runner::run -> src/util/strings.zig::trim via path
+edge contains src/util/strings.zig -> src/util/strings.zig::trim
+edge contains src/util/strings.zig -> src/util/strings.zig::upper

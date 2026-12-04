@@ -1229,13 +1229,18 @@ impl<'a> Resolver<'a> {
     }
 
     /// A bare name is the file's own, an import's or, in Go, its package's:
-    /// never a name defined elsewhere in the tree. `Other` for a language
-    /// that looks further.
+    /// never a name defined elsewhere in the tree; in Zig only the file's.
+    /// `Other` for a language that looks further.
     fn bare(&self, fi: usize, fits: &[usize], imported: &BTreeSet<usize>) -> Through {
         let Some(lang) = self.sources[fi].lang.filter(|l| {
             matches!(
                 l,
-                Lang::Go | Lang::Python | Lang::TypeScript | Lang::Tsx | Lang::JavaScript
+                Lang::Go
+                    | Lang::Python
+                    | Lang::TypeScript
+                    | Lang::Tsx
+                    | Lang::JavaScript
+                    | Lang::Zig
             )
         }) else {
             return Through::Other;
@@ -1247,10 +1252,10 @@ impl<'a> Resolver<'a> {
             .filter(|&c| {
                 let file = self.defs[c].file;
                 file == fi
-                    || if lang == Lang::Go {
-                        dir_of(&self.sources[file].path) == dir
-                    } else {
-                        imported.contains(&file)
+                    || match lang {
+                        Lang::Go => dir_of(&self.sources[file].path) == dir,
+                        Lang::Zig => false,
+                        _ => imported.contains(&file),
                     }
             })
             .collect();
@@ -1287,6 +1292,24 @@ impl<'a> Resolver<'a> {
                     .filter(|&c| self.def(c).kind.callable())
                     .collect();
             }
+            return Through::Module(one(&found));
+        }
+        // `const Helper = @import("helper.zig").Helper;` then `Helper.init()`.
+        if self.sources[fi].lang == Some(Lang::Zig)
+            && let Some(b) = bindings
+                .iter()
+                .find(|b| b.item.is_some() && b.alias.as_deref() == Some(owner))
+        {
+            let files = self.target_files(&b.target);
+            let item = b.item.as_deref().unwrap_or(owner);
+            let found: Vec<usize> = all
+                .iter()
+                .copied()
+                .filter(|&c| {
+                    files.contains(&self.defs[c].file)
+                        && self.def(c).owners.last().is_some_and(|o| o == item)
+                })
+                .collect();
             return Through::Module(one(&found));
         }
         let of_type: Vec<usize> = all
@@ -1808,6 +1831,7 @@ impl<'a> Resolver<'a> {
             Some(Lang::Ruby) => vec![self.ruby_require(&s.path, i)],
             Some(Lang::Lua) => vec![self.lua_require(i)],
             Some(Lang::Elixir) => vec![self.elixir_import(i)],
+            Some(Lang::Zig) => vec![self.zig_import(&s.path, i)],
             Some(Lang::Nix) => vec![self.nix_import(&s.path, i)],
             Some(Lang::Swift) => vec![Binding {
                 target: Target::External(format!("module:swift:{}", i.path)),
@@ -2285,6 +2309,32 @@ impl<'a> Resolver<'a> {
                 Target::External(format!("module:elixir:{first}"))
             }
             _ => Target::Nowhere,
+        };
+        Binding {
+            alias: i.alias.clone(),
+            item: i.item.clone(),
+            target,
+            ..Binding::default()
+        }
+    }
+
+    // Zig
+
+    /// `@import("util/strings.zig")`: the file next to this one. A package
+    /// is outside the tree; `std`, `builtin` and `root` are nowhere.
+    fn zig_import(&self, path: &str, i: &Import) -> Binding {
+        let spec = i.path.as_str();
+        let file = spec
+            .rsplit_once('.')
+            .is_some_and(|(_, ext)| matches!(ext, "zig" | "zon"));
+        let target = if file {
+            normalize(&join(dir_of(path), spec))
+                .filter(|p| self.exists(p))
+                .map_or(Target::Nowhere, Target::File)
+        } else if matches!(spec, "std" | "builtin" | "root") {
+            Target::Nowhere
+        } else {
+            Target::External(format!("module:zig:{spec}"))
         };
         Binding {
             alias: i.alias.clone(),

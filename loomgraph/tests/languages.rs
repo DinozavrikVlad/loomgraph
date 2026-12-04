@@ -228,6 +228,15 @@ fn elixir() {
     check("elixir");
 }
 
+/// A method called on a value lands on its declared type, `Self` being
+/// the struct around; a bare call names only the file's own functions or
+/// the struct's, and a function that is not `pub` is seen only in its
+/// file.
+#[test]
+fn zig() {
+    check("zig");
+}
+
 /// Each script of `package.json` and each job of a GitHub Actions workflow
 /// is a node: it runs the files it names and calls the scripts it starts.
 #[test]

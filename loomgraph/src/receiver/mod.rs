@@ -1,6 +1,6 @@
 //! The type of the value a method is called on, in languages whose
 //! variables say it: Java, C#, PHP, Ruby, Rust, Python, Go, TypeScript,
-//! Kotlin, Dart, Swift, Scala, Groovy, Lua and Elixir.
+//! Kotlin, Dart, Swift, Scala, Groovy, Lua, Elixir and Zig.
 //! `writer.write()` lands on a
 //! method of `writer`'s declared type, or nowhere: a method of the same name
 //! on some other type is a guess.
@@ -20,8 +20,10 @@ mod python;
 mod scala;
 pub(crate) mod swift;
 mod typescript;
+mod zig;
 
 pub(crate) use go::fields as go_fields;
+pub(crate) use zig::fields as zig_fields;
 
 /// What the call at `call` is made on.
 pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
@@ -78,6 +80,7 @@ pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
         Lang::Groovy => return groovy::of(call, source),
         Lang::Lua => return lua::of(call, source),
         Lang::Elixir => return elixir::of(call, source),
+        Lang::Zig if call.kind() == "call_expression" => return zig::of(call, source),
         _ => None,
     };
     let Some(value) = value else {
@@ -1218,6 +1221,7 @@ pub(crate) fn signature(lang: Lang, def: Node, source: &[u8]) -> (Option<String>
         (Lang::Swift, _) => swift::returns(def, source),
         (Lang::Scala, _) => scala::returns(def, source),
         (Lang::Groovy, _) => groovy::returns(def, source),
+        (Lang::Zig, _) => zig::returns(def, source),
         _ => None,
     };
     let extends = (lang == Lang::CSharp && def.kind() == "method_declaration")

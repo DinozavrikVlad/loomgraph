@@ -31,6 +31,7 @@ pub enum Lang {
     Groovy,
     Lua,
     Elixir,
+    Zig,
     /// The scripts of a `package.json`.
     Npm,
     /// A GitHub Actions workflow: its jobs and what their steps run.
@@ -38,7 +39,7 @@ pub enum Lang {
 }
 
 impl Lang {
-    pub const ALL: [Lang; 28] = [
+    pub const ALL: [Lang; 29] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -65,6 +66,7 @@ impl Lang {
         Lang::Groovy,
         Lang::Lua,
         Lang::Elixir,
+        Lang::Zig,
         Lang::Npm,
         Lang::Workflow,
     ];
@@ -105,6 +107,7 @@ impl Lang {
             "groovy" | "gvy" | "gradle" => Lang::Groovy,
             "lua" => Lang::Lua,
             "ex" | "exs" => Lang::Elixir,
+            "zig" => Lang::Zig,
             // A header can be either; C++ reads C.
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" => Lang::Cpp,
             _ => return None,
@@ -206,6 +209,7 @@ impl Lang {
                 | Lang::Ruby
                 | Lang::Scala
                 | Lang::Groovy
+                | Lang::Zig
         )
     }
 
@@ -238,6 +242,7 @@ impl Lang {
             Lang::Groovy => "groovy",
             Lang::Lua => "lua",
             Lang::Elixir => "elixir",
+            Lang::Zig => "zig",
             Lang::Npm => "npm",
             Lang::Workflow => "workflow",
         }
@@ -271,6 +276,7 @@ impl Lang {
             Lang::Groovy => dekobon_tree_sitter_groovy::LANGUAGE.into(),
             Lang::Lua => tree_sitter_lua::LANGUAGE.into(),
             Lang::Elixir => tree_sitter_elixir::LANGUAGE.into(),
+            Lang::Zig => tree_sitter_zig::LANGUAGE.into(),
             Lang::Npm => tree_sitter_json::LANGUAGE.into(),
             Lang::Workflow => tree_sitter_yaml::LANGUAGE.into(),
         }
@@ -307,6 +313,7 @@ impl Lang {
             Lang::Groovy => include_str!("../queries/groovy.scm").to_owned(),
             Lang::Lua => include_str!("../queries/lua.scm").to_owned(),
             Lang::Elixir => include_str!("../queries/elixir.scm").to_owned(),
+            Lang::Zig => include_str!("../queries/zig.scm").to_owned(),
             Lang::Npm => include_str!("../queries/npm.scm").to_owned(),
             Lang::Workflow => include_str!("../queries/workflow.scm").to_owned(),
         }
