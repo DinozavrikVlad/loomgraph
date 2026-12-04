@@ -230,3 +230,59 @@ fn building_a_folder_that_does_not_exist_fails_and_creates_nothing() {
     assert!(told.contains("no folder"), "{told}");
     assert!(!dir.0.join("no").exists(), "created the folder");
 }
+
+#[cfg(unix)]
+#[test]
+fn nothing_is_written_through_a_link_in_the_output_folder() {
+    use std::os::unix::fs::symlink;
+
+    let repo = Scratch::new();
+    repo.save("src/lib.rs", "fn one() {}\n", 1);
+    let elsewhere = Scratch::new();
+    let out = repo.0.join("loomgraph-out");
+    let names = |dir: &Path| {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+
+    // The output folder itself a link to another folder.
+    symlink(&elsewhere.0, &out).unwrap();
+    let err = rebuild(&repo.0).unwrap_err();
+    assert!(err.contains("link"), "{err}");
+    let err = ensure(&repo.0).unwrap_err();
+    assert!(err.contains("link"), "{err}");
+    assert_eq!(names(&elsewhere.0), [".git"], "wrote through the link");
+    fs::remove_file(&out).unwrap();
+
+    // Its lock a link to a file that doesn't exist yet.
+    fs::create_dir(&out).unwrap();
+    symlink(elsewhere.0.join("lock"), out.join("lock")).unwrap();
+    let err = rebuild(&repo.0).unwrap_err();
+    assert!(err.contains("link"), "{err}");
+    assert_eq!(names(&elsewhere.0), [".git"], "wrote through the link");
+    fs::remove_file(out.join("lock")).unwrap();
+
+    // Its `.gitignore` and graph links to files elsewhere: those files stay
+    // as they were.
+    fs::remove_file(out.join(".gitignore")).unwrap();
+    symlink(elsewhere.0.join("ignore"), out.join(".gitignore")).unwrap();
+    fs::write(elsewhere.0.join("graph"), "kept\n").unwrap();
+    symlink(elsewhere.0.join("graph"), out.join("graph.json")).unwrap();
+    rebuild(&repo.0).unwrap();
+    assert_eq!(names(&elsewhere.0), [".git", "graph"]);
+    assert_eq!(
+        fs::read_to_string(elsewhere.0.join("graph")).unwrap(),
+        "kept\n"
+    );
+    assert!(
+        !fs::symlink_metadata(out.join("graph.json"))
+            .unwrap()
+            .file_type()
+            .is_symlink(),
+        "the graph is a file of its own"
+    );
+}
