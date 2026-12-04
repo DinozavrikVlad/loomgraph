@@ -367,3 +367,27 @@ fn the_call_that_built_the_graph_says_how_many_files_were_not_read() {
     let told = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
     assert!(!told.contains("not read"), "{told}");
 }
+
+/// Answers that can't be read are said at once, before the agent reads
+/// and answers sections whose answers could never be kept.
+#[test]
+fn sections_to_link_fails_when_the_answers_cant_be_read() {
+    let dir = repo();
+    dir.save(
+        "docs/plan.md",
+        "# Plan\n\n## Saving\n\nThe store saves.\n",
+        1,
+    );
+    dir.save(
+        "loomgraph-out/about.json",
+        "{\"prompt\": 1, \"answers\": {",
+        1,
+    );
+    let replies = serve(&dir.0, &[call(1, "sections_to_link", json!({}))]);
+    let text = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(replies[0]["result"]["isError"], true, "{text}");
+    assert!(
+        text.contains("about.json") && !text.contains("<section"),
+        "{text}"
+    );
+}

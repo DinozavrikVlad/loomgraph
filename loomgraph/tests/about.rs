@@ -348,6 +348,24 @@ fn a_build_says_when_the_answers_cant_be_read() {
     assert!(stderr.contains("about.json"), "{stderr}");
 }
 
+#[test]
+fn status_says_when_the_answers_cant_be_read() {
+    let repo = repo();
+    break_store(&repo);
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_loomgraph"))
+        .arg("status")
+        .current_dir(&repo.0)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        stdout.contains("can't be read") && stdout.contains("about.json"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("waiting"), "a count that is wrong: {stdout}");
+}
+
 /// The command asks Claude Code's own program, with none of the user's
 /// setup, and reads its JSON.
 #[cfg(unix)]
