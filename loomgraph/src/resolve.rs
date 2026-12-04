@@ -3697,6 +3697,11 @@ mod tests {
     }
 
     #[test]
+    fn a_closing_brace_before_the_opening_one_is_left_unexpanded() {
+        assert_eq!(paths("a::}b{"), ["a::}b{"]);
+    }
+
+    #[test]
     fn paths_normalize() {
         assert_eq!(normalize("a/./b/../c").as_deref(), Some("a/c"));
         assert_eq!(normalize("../x"), None);
