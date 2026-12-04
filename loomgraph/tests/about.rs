@@ -286,7 +286,11 @@ fn answers_that_cant_be_read_are_not_written_over() {
         &mut |_| {},
     );
     assert!(linked.unwrap_err().contains("about.json"));
-    assert_eq!(*asked.borrow(), 0, "no call is paid for an answer that can't be kept");
+    assert_eq!(
+        *asked.borrow(),
+        0,
+        "no call is paid for an answer that can't be kept"
+    );
 }
 
 #[test]
@@ -341,12 +345,17 @@ mod command {
     /// A stand-in for `claude`: keeps its arguments, system prompt,
     /// message and the mode of the folder it runs in, prints `out`.
     fn stand_in(repo: &Scratch, out: &str, code: i32) -> std::path::PathBuf {
+        stand_in_after(repo, "", out, code)
+    }
+
+    /// [`stand_in`] that runs the shell lines `before` first.
+    fn stand_in_after(repo: &Scratch, before: &str, out: &str, code: i32) -> std::path::PathBuf {
         let bin = repo.0.join("claude-stand-in");
         let log = repo.0.join("claude-args");
         fs::write(
             &bin,
             format!(
-                "#!/bin/sh\nprev=\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '{log}'; [ \"$prev\" = --system-prompt-file ] && cp \"$a\" '{log}.system'; prev=$a; done\ncat > '{log}.prompt'\nls -ld . > '{log}.dir'\ncat <<'EOF'\n{out}\nEOF\nexit {code}\n",
+                "#!/bin/sh\n{before}\nprev=\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '{log}'; [ \"$prev\" = --system-prompt-file ] && cp \"$a\" '{log}.system'; prev=$a; done\ncat > '{log}.prompt'\nls -ld . > '{log}.dir'\ncat <<'EOF'\n{out}\nEOF\nexit {code}\n",
                 log = log.display()
             ),
         )
@@ -432,9 +441,80 @@ mod command {
     }
 
     #[test]
+    fn an_answer_that_cant_be_read_says_why_and_fails() {
+        let repo = repo();
+        let bin = stand_in(
+            &repo,
+            r#"{"type":"result","is_error":false,"result":"Sorry, I can't link these."}"#,
+            0,
+        );
+        let out = run(&repo, &bin, &["link-docs"]);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{stderr}");
+        assert!(stderr.contains("Sorry, I can't link these."), "{stderr}");
+    }
+
+    #[test]
+    fn a_failed_call_says_why_when_the_graph_cant_be_built_either() {
+        let repo = repo();
+        // A folder where the graph goes: the build after the call fails.
+        let graph = repo.0.join("loomgraph-out/graph.json");
+        let before = format!("rm -f '{0}' && mkdir '{0}'", graph.display());
+        let bin = stand_in_after(
+            &repo,
+            &before,
+            r#"{"type":"result","is_error":true,"result":"Not logged in"}"#,
+            1,
+        );
+        let out = run(&repo, &bin, &["link-docs"]);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{stderr}");
+        assert!(stderr.contains("Not logged in"), "{stderr}");
+        assert!(stderr.contains("graph.json"), "{stderr}");
+    }
+
+    #[test]
+    fn answers_before_a_failed_call_are_kept_and_built() {
+        let repo = repo();
+        let mut many = String::new();
+        for n in 0..31 {
+            many += &format!("# Part {n}\n\nText {n}.\n\n");
+        }
+        repo.save("docs/many.md", &many, 1);
+        let once = repo.0.join("claude-once");
+        let before = format!(
+            "if [ -f '{0}' ]; then echo '{{\"type\":\"result\",\"is_error\":true,\"result\":\"Rate limited\"}}'; exit 1; fi; touch '{0}'",
+            once.display()
+        );
+        let bin = stand_in_after(
+            &repo,
+            &before,
+            r#"{"type":"result","is_error":false,"result":"","structured_output":{"sections":[{"id":1,"files":["src/store.rs"],"names":[]}]}}"#,
+            0,
+        );
+        let out = run(&repo, &bin, &["link-docs"]);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{stderr}");
+        assert!(
+            stderr.contains("call 2 of 2 failed") && stderr.contains("Rate limited"),
+            "{stderr}"
+        );
+        let built =
+            loomgraph::graph::Graph::load(&repo.0.join("loomgraph-out/graph.json")).unwrap();
+        let about: Vec<_> = built
+            .edges
+            .iter()
+            .filter(|e| e.relation == "about")
+            .map(|e| (e.source.as_str(), e.target.as_str()))
+            .collect();
+        assert_eq!(about, [("docs/many.md#part-0", "src/store.rs")]);
+    }
+
+    #[test]
     fn the_call_runs_in_a_new_folder_only_its_user_can_open() {
         let repo = repo();
-        let reply = r#"{"type":"result","is_error":false,"result":"","structured_output":{"sections":[]}}"#;
+        let reply =
+            r#"{"type":"result","is_error":false,"result":"","structured_output":{"sections":[]}}"#;
         let bin = stand_in(&repo, reply, 0);
         let tmp = Scratch::new();
         let target = repo.0.join("target.txt");
