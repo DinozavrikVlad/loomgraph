@@ -326,3 +326,49 @@ fn antigravity_may_call_the_graph_without_asking_and_keeps_the_rest_of_its_setti
 fn read_json(path: &Path) -> Value {
     serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
 }
+
+/// A crash in the middle of writing the user's config leaves the config as
+/// it was: here the write is cut off by a limit on file size, which kills
+/// the process as a crash would.
+#[test]
+fn a_config_cut_off_mid_write_keeps_its_old_text() {
+    let machine = Machine::new(&[]);
+    let file = machine.home.0.join(".cursor/mcp.json");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let before = json!({ "mcpServers": { "other": { "command": "x".repeat(4000) } } }).to_string();
+    fs::write(&file, &before).unwrap();
+    let out = Command::new("/bin/sh")
+        .args(["-c", "ulimit -f 1; exec \"$0\" install"])
+        .arg(env!("CARGO_BIN_EXE_loomgraph"))
+        .env_clear()
+        .env("PATH", &machine.bin.0)
+        .env("HOME", &machine.home.0)
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "the write was not cut off: {out:?}");
+    let after = fs::read_to_string(&file).unwrap();
+    assert!(after == before, "left cut off at {} bytes", after.len());
+}
+
+/// A config that is a link, as dotfile managers make them, stays a link:
+/// the file it points to gets the new text and keeps its mode.
+#[test]
+fn a_config_behind_a_link_stays_a_link_and_keeps_its_mode() {
+    let machine = Machine::new(&[]);
+    let target = machine.home.0.join("dotfiles/mcp.json");
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    fs::write(&target, r#"{"mcpServers": {}}"#).unwrap();
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o600)).unwrap();
+    let link = machine.home.0.join(".cursor/mcp.json");
+    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink("../dotfiles/mcp.json", &link).unwrap();
+
+    assert!(machine.run("install").status.success());
+    assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+    assert_eq!(
+        read_json(&target)["mcpServers"]["loomgraph"]["command"],
+        exe().as_str()
+    );
+    let mode = fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+}
