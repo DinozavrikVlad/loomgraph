@@ -29,6 +29,7 @@ pub enum Lang {
     Ruby,
     Scala,
     Groovy,
+    Lua,
     /// The scripts of a `package.json`.
     Npm,
     /// A GitHub Actions workflow: its jobs and what their steps run.
@@ -36,7 +37,7 @@ pub enum Lang {
 }
 
 impl Lang {
-    pub const ALL: [Lang; 26] = [
+    pub const ALL: [Lang; 27] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -61,6 +62,7 @@ impl Lang {
         Lang::Ruby,
         Lang::Scala,
         Lang::Groovy,
+        Lang::Lua,
         Lang::Npm,
         Lang::Workflow,
     ];
@@ -99,6 +101,7 @@ impl Lang {
             "rb" | "rake" => Lang::Ruby,
             "scala" | "sc" => Lang::Scala,
             "groovy" | "gvy" | "gradle" => Lang::Groovy,
+            "lua" => Lang::Lua,
             // A header can be either; C++ reads C.
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" => Lang::Cpp,
             _ => return None,
@@ -170,7 +173,7 @@ impl Lang {
     /// from elsewhere never lands on it.
     #[must_use]
     pub fn local_functions(self) -> bool {
-        matches!(self, Lang::Scala | Lang::Groovy)
+        matches!(self, Lang::Scala | Lang::Groovy | Lang::Lua)
     }
 
     /// Whether a function outside any type is seen only in its own file: a
@@ -230,6 +233,7 @@ impl Lang {
             Lang::Ruby => "ruby",
             Lang::Scala => "scala",
             Lang::Groovy => "groovy",
+            Lang::Lua => "lua",
             Lang::Npm => "npm",
             Lang::Workflow => "workflow",
         }
@@ -261,6 +265,7 @@ impl Lang {
             Lang::Ruby => tree_sitter_ruby::LANGUAGE.into(),
             Lang::Scala => tree_sitter_scala::LANGUAGE.into(),
             Lang::Groovy => dekobon_tree_sitter_groovy::LANGUAGE.into(),
+            Lang::Lua => tree_sitter_lua::LANGUAGE.into(),
             Lang::Npm => tree_sitter_json::LANGUAGE.into(),
             Lang::Workflow => tree_sitter_yaml::LANGUAGE.into(),
         }
@@ -295,6 +300,7 @@ impl Lang {
             Lang::Ruby => include_str!("../queries/ruby.scm").to_owned(),
             Lang::Scala => include_str!("../queries/scala.scm").to_owned(),
             Lang::Groovy => include_str!("../queries/groovy.scm").to_owned(),
+            Lang::Lua => include_str!("../queries/lua.scm").to_owned(),
             Lang::Npm => include_str!("../queries/npm.scm").to_owned(),
             Lang::Workflow => include_str!("../queries/workflow.scm").to_owned(),
         }

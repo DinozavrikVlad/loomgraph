@@ -1,0 +1,65 @@
+node file app/globals.lua
+node type app/globals.lua::Logger L6
+node function app/globals.lua::Logger::log L8
+node function app/globals.lua::shout L2
+node file app/helper.lua
+node type app/helper.lua::Helper L2
+node method app/helper.lua::Helper::again L13
+node method app/helper.lua::Helper::help L9
+node function app/helper.lua::Helper::new L5
+node file app/main.lua
+node type app/main.lua::M L5
+node function app/main.lua::M::build L17
+node function app/main.lua::M::global L28
+node function app/main.lua::M::halt L36
+node function app/main.lua::M::other L48
+node function app/main.lua::M::other::inner L49
+node function app/main.lua::M::own L23
+node function app/main.lua::M::run L12
+node function app/main.lua::step L7
+node file app/other.lua
+node type app/other.lua::M L2
+node function app/other.lua::M::extra L4
+node file app/util.lua
+node type app/util.lua::M L2
+node function app/util.lua::M::trim L8
+node function app/util.lua::M::upper L12
+node function app/util.lua::clean L4
+edge contains app/globals.lua -> app/globals.lua::Logger
+edge contains app/globals.lua -> app/globals.lua::shout
+edge contains app/globals.lua::Logger -> app/globals.lua::Logger::log
+edge calls app/globals.lua::Logger::log -> app/globals.lua::shout via file
+edge contains app/helper.lua -> app/helper.lua::Helper
+edge contains app/helper.lua::Helper -> app/helper.lua::Helper::again
+edge contains app/helper.lua::Helper -> app/helper.lua::Helper::help
+edge contains app/helper.lua::Helper -> app/helper.lua::Helper::new
+edge calls app/helper.lua::Helper::again -> app/helper.lua::Helper::help via type
+edge contains app/main.lua -> app/main.lua::M
+edge contains app/main.lua -> app/main.lua::step
+edge imports app/main.lua -> app/globals.lua
+edge imports app/main.lua -> app/helper.lua
+edge imports app/main.lua -> app/util.lua
+edge contains app/main.lua::M -> app/main.lua::M::build
+edge contains app/main.lua::M -> app/main.lua::M::global
+edge contains app/main.lua::M -> app/main.lua::M::halt
+edge contains app/main.lua::M -> app/main.lua::M::other
+edge contains app/main.lua::M -> app/main.lua::M::own
+edge contains app/main.lua::M -> app/main.lua::M::run
+edge calls app/main.lua::M::build -> app/helper.lua::Helper::new via path
+edge calls app/main.lua::M::global -> app/globals.lua::Logger::log via imported-file
+edge calls app/main.lua::M::global -> app/globals.lua::shout via imported-file
+edge calls app/main.lua::M::other -> app/main.lua::M::other::inner via file
+edge contains app/main.lua::M::other -> app/main.lua::M::other::inner
+edge calls app/main.lua::M::other::inner -> app/main.lua::step via file
+edge calls app/main.lua::M::own -> app/main.lua::M::other via path
+edge calls app/main.lua::M::own -> app/main.lua::step via file
+edge calls app/main.lua::M::run -> app/util.lua::M::trim via path
+edge calls app/main.lua::M::run -> app/util.lua::M::upper via path
+edge contains app/other.lua -> app/other.lua::M
+edge contains app/other.lua::M -> app/other.lua::M::extra
+edge contains app/util.lua -> app/util.lua::M
+edge contains app/util.lua -> app/util.lua::clean
+edge contains app/util.lua::M -> app/util.lua::M::trim
+edge contains app/util.lua::M -> app/util.lua::M::upper
+edge calls app/util.lua::M::trim -> app/util.lua::clean via file
+edge calls app/util.lua::M::upper -> app/util.lua::M::trim via path

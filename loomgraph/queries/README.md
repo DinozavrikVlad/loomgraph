@@ -8,6 +8,7 @@ The program reads only these capture names:
 | `@definition.<kind>` | the defining node | A node of kind `function`, `method`, `type`, `interface`, `module`, `macro`, `constant`, `class` (a CSS class) or `script` (a script of `package.json`, a job of a workflow, a systemd unit of a Nix module), named by `@name` |
 | `@scope` | a block | Definitions inside belong to `@name`, which is not defined here (a Rust `impl`) |
 | `@owner` | a name | With a definition, the type it belongs to (a Go receiver). With a call, the qualifier before the name (`store` in `store.save()`) |
+| `@local` | a keyword | With a definition, it is seen only in its own file (a Lua `local function`) |
 | `@qualifier` | a path | With a call, the whole path before the name, read like a `use` (`shop_tax` in `shop_tax::rate()`); also gives `@owner`, its last segment. Rust and C++; a call with a path never goes through a value |
 | `@reference.call` | a call | A call of `@name` |
 | `@reference.read` | a name | A read of the constant `@name`, qualified by `@owner` or `@qualifier`. A bare name links only to a constant the file imports by name or, except in Go, to one in the file; in Rust also to one in what the file imports whole. In SQL it reads a table or a view, found like a call. A CSS class or custom property (`.card`, `--gap`) is found like a call too; a class named in markup or a script comes as `@name` with `@owner` saying where (`class`, `classList`, `querySelector`) |
@@ -26,4 +27,5 @@ A call that captures `@receiver` was made through a value (`x.save()`), so
 it resolves only to a method; one without it never resolves to a method.
 In Java, C#, PHP, Ruby, Scala and Groovy the program reads the value's declared type from
 the tree itself (`src/receiver.rs`), so these queries capture the call
-only.
+only. Lua declares no types: the program reads the `require`s, the table a
+file returns and the tables its functions belong to (`src/lua.rs`).

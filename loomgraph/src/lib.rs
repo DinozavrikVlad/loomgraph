@@ -11,6 +11,7 @@ pub mod hook;
 pub mod install;
 pub mod lang;
 pub mod lookup;
+mod lua;
 pub mod mcp;
 pub mod query;
 mod receiver;

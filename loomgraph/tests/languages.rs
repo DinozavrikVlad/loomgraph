@@ -212,6 +212,14 @@ fn groovy() {
     check("groovy");
 }
 
+/// A module is the table its file returns, reached through the name a
+/// `require` binds; a `local` function is seen only in its file, and a call
+/// through a value of no known type lands nowhere.
+#[test]
+fn lua() {
+    check("lua");
+}
+
 /// Each script of `package.json` and each job of a GitHub Actions workflow
 /// is a node: it runs the files it names and calls the scripts it starts.
 #[test]

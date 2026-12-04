@@ -90,6 +90,9 @@ pub struct Def {
     pub block: Option<String>,
     /// A Swift function's parameters, whose labels are part of its name.
     pub params: Option<Vec<Param>>,
+    /// Seen only in its own file: a Lua `local` function, or a function of
+    /// a `local` table the file doesn't return.
+    pub private: bool,
 }
 
 /// A parameter as a Swift call names it.
@@ -233,6 +236,8 @@ pub struct FileFacts {
     pub fn_macros: Vec<crate::rust_macros::FnMacro>,
     /// Rust: the macros the file invokes where an item goes.
     pub macro_items: Vec<crate::rust_macros::MacroItem>,
+    /// Lua: the table the file returns, which `require` gives.
+    pub exports: Option<String>,
 }
 
 /// One query match, reduced to what the rest of this module needs.
@@ -635,6 +640,7 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
             out.imports = scala_imports(tree.root_node(), bytes);
         }
         Lang::Groovy => out.imports = groovy_imports(tree.root_node(), bytes),
+        Lang::Lua => crate::lua::facts(tree.root_node(), bytes, &mut out),
         _ => {}
     }
     out
@@ -799,7 +805,7 @@ fn dedupe(hits: Vec<Hit<'_>>) -> Vec<Hit<'_>> {
     best.into_values().collect()
 }
 
-fn line_of(node: Node) -> u32 {
+pub(crate) fn line_of(node: Node) -> u32 {
     u32::try_from(node.start_position().row + 1).unwrap_or(u32::MAX)
 }
 
@@ -865,6 +871,13 @@ fn definitions(lang: Lang, hits: &[Hit], out: &mut FileFacts, source: &[u8]) -> 
         };
         let owners = match hit.captures.get("owner") {
             Some(owner) => vec![owner.clone()],
+            // A Lua function inside `function M.run()` sits in `M::run`.
+            None if lang == Lang::Lua => parent.and_then(|p| p.def).map_or_else(Vec::new, |at| {
+                let outer = &out.defs[at];
+                let mut owners = outer.owners.clone();
+                owners.push(outer.name.clone());
+                owners
+            }),
             None => chain(&spans, parent),
         };
         if kind == DefKind::Function && parent.is_some_and(|p| p.owns_methods) {
@@ -890,6 +903,7 @@ fn definitions(lang: Lang, hits: &[Hit], out: &mut FileFacts, source: &[u8]) -> 
             params: (lang == Lang::Swift)
                 .then(|| crate::receiver::swift::params(hit.node, source))
                 .flatten(),
+            private: hit.captures.contains_key("local"),
         });
         spans.push(Span {
             start,
