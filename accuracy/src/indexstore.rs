@@ -575,16 +575,17 @@ impl<'s, 'g> Places<'s, 'g> {
 }
 
 /// A call the store lists is one in the text too: a name followed by `(`
-/// or a closure, not a property read through its getter.
+/// or a closure, not a property read through its getter. The store marks
+/// both implicit, the getter and `@Option(…) var x = 1`, which calls the
+/// wrapper's `init` with `x`'s value added.
 fn called(occ: &Occurrence, lines: &[&str]) -> bool {
     let row = usize::try_from(occ.line).unwrap_or(0).wrapping_sub(1);
-    occ.roles & role::IMPLICIT == 0
-        && lines.get(row).is_some_and(|line| {
-            let start = usize::try_from(occ.column).unwrap_or(0).saturating_sub(1);
-            name_end(line, start).is_some_and(|end| {
-                is_call(line, end, PositionEncoding::UTF8CodeUnitOffsetFromLineStart)
-            })
+    lines.get(row).is_some_and(|line| {
+        let start = usize::try_from(occ.column).unwrap_or(0).saturating_sub(1);
+        name_end(line, start).is_some_and(|end| {
+            is_call(line, end, PositionEncoding::UTF8CodeUnitOffsetFromLineStart)
         })
+    })
 }
 
 /// The function a call is made from; code at the top of `main.swift` is
@@ -736,7 +737,8 @@ final class Store {
 
     /// An overload holds calls as the first, a constructor without a node
     /// is its type, and a call in a property's initializer or in `init` is
-    /// the type's, on that line only.
+    /// the type's, on that line only. Of the implicit calls, the one written
+    /// as a call counts and the getter does not.
     #[test]
     fn calls_land_on_the_nodes_the_graph_gives() {
         let point = sym("Point", kind::STRUCT);
@@ -770,9 +772,10 @@ final class Store {
                     (7, 9),
                     &[(role::ACCESSOR_OF, start.clone())],
                 ),
+                // As the store marks `@Point() var start = …`.
                 occ(
                     made.clone(),
-                    call,
+                    call | role::IMPLICIT,
                     (7, 17),
                     &[(role::CONTAINED_BY, start.clone())],
                 ),
