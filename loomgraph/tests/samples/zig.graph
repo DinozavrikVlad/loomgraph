@@ -4,15 +4,16 @@ node method src/helper.zig::Helper::help L6
 node method src/helper.zig::Helper::hidden L11
 node method src/helper.zig::Helper::init L2
 node file src/main.zig
-node type src/main.zig::Runner L8
-node method src/main.zig::Runner::build L26
-node method src/main.zig::Runner::halt L38
-node method src/main.zig::Runner::init L14
-node method src/main.zig::Runner::reset L49
-node method src/main.zig::Runner::run L19
-node method src/main.zig::Runner::stop L51
-node constant src/main.zig::max_count L6
-node function src/main.zig::step L56
+node type src/main.zig::Runner L10
+node method src/main.zig::Runner::build L28
+node method src/main.zig::Runner::halt L40
+node method src/main.zig::Runner::init L16
+node method src/main.zig::Runner::reset L51
+node method src/main.zig::Runner::run L21
+node method src/main.zig::Runner::share L58
+node method src/main.zig::Runner::stop L53
+node constant src/main.zig::max_count L8
+node function src/main.zig::step L65
 node file src/util/strings.zig
 node function src/util/strings.zig::trim L1
 node function src/util/strings.zig::upper L5
@@ -33,6 +34,7 @@ edge contains src/main.zig::Runner -> src/main.zig::Runner::halt
 edge contains src/main.zig::Runner -> src/main.zig::Runner::init
 edge contains src/main.zig::Runner -> src/main.zig::Runner::reset
 edge contains src/main.zig::Runner -> src/main.zig::Runner::run
+edge contains src/main.zig::Runner -> src/main.zig::Runner::share
 edge contains src/main.zig::Runner -> src/main.zig::Runner::stop
 edge calls src/main.zig::Runner::build -> src/helper.zig::Helper::help via type
 edge calls src/main.zig::Runner::build -> src/helper.zig::Helper::init via path
@@ -42,5 +44,7 @@ edge calls src/main.zig::Runner::build -> src/main.zig::Runner::stop via type
 edge calls src/main.zig::Runner::run -> src/main.zig::Runner::stop via type
 edge calls src/main.zig::Runner::run -> src/main.zig::step via file
 edge calls src/main.zig::Runner::run -> src/util/strings.zig::trim via path
+edge calls src/main.zig::Runner::share -> src/helper.zig::Helper::help via type
+edge calls src/main.zig::Runner::share -> src/helper.zig::Helper::init via type
 edge contains src/util/strings.zig -> src/util/strings.zig::trim
 edge contains src/util/strings.zig -> src/util/strings.zig::upper

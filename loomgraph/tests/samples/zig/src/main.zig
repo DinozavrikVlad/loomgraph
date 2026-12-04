@@ -2,6 +2,8 @@ const std = @import("std");
 const util = @import("util/strings.zig");
 const Helper = @import("helper.zig").Helper;
 const trim = util.trim;
+const helpers = @import("helper.zig");
+const shared = helpers.Helper.init();
 
 pub const max_count = 10;
 
@@ -50,6 +52,13 @@ pub const Runner = struct {
 
     fn stop(self: *Self) void {
         _ = self;
+    }
+
+    // A type inside an imported file, and a value the container holds.
+    pub fn share(self: *Self) void {
+        _ = self;
+        _ = helpers.Helper.init();
+        shared.help(6);
     }
 };
 
