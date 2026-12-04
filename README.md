@@ -224,7 +224,7 @@ a build, read through the toolchain's `libIndexStore`.
 | [ws](https://github.com/websockets/ws) | JavaScript | 95.9% | 94.3% |
 | [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 91.1% | 93.4% |
 | [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 100.0% | 98.2% |
-| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 99.0% | 92.0% |
+| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 99.0% | 96.6% |
 
 Precision is the share of the graph's calls the compiler confirms, recall
 the share of the compiler's calls the graph finds. A call is a name
@@ -248,7 +248,12 @@ outside the tree, such as `String` or `XCTest`, serves a value of an
 outside type and a bare name in a type that inherits from outside, as in a
 test calling the helpers of `extension XCTest`. `@Option(…)` on a property
 calls the wrapper's initializer, and `case value(String)` is a method of
-its enum, called as `.value("a")`. Argument labels are part of a Swift
+its enum, called as `.value("a")`. `.f(…)` without a type before the dot
+is a member of the type its place expects: the parameter it is passed for,
+an initializer's included, the type a property declares, or what the
+function returns; in an array literal, one value of that array, or what an
+`init(arrayLiteral:)` takes many of, and `.init(…)` builds that type.
+Argument labels are part of a Swift
 name: `xs.append(y)` is not `append(optional:)`. CI keeps every
 project at or above the floors in `accuracy/projects.toml`; `cargo run --release -p accuracy --
 run` measures them and gives the precision of each `via`.
@@ -261,11 +266,14 @@ write is not a read.
 | --- | --- | --- | --- |
 | loomgraph | Rust | 100.0% | 91.1% |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 99.0% | 58.9% |
-| [click](https://github.com/pallets/click) | Python | 94.0% | 100.0% |
+| [ky](https://github.com/sindresorhus/ky) | TypeScript | 100.0% | 100.0% |
+| [click](https://github.com/pallets/click) | Python | 95.9% | 100.0% |
 | [ws](https://github.com/websockets/ws) | JavaScript | 100.0% | 100.0% |
 
 cobra reads its Go constants by a bare name, which the graph does not look
-up, since a local can carry the same name.
+up, since a local can carry the same name. What click's graph has and its
+index lacks is code the index does not see: the bodies of `@overload`
+functions after the first, and code past a `sys.platform` check.
 
 ## Credits
 

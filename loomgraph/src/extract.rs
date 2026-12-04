@@ -112,6 +112,34 @@ pub struct Param {
     pub optional: bool,
     /// It takes many values, `Int...`.
     pub many: bool,
+    /// The type it is declared with, Swift: `NameSpecification`.
+    pub ty: Option<String>,
+    /// The type of one value of an array it takes, `Element` of
+    /// `[Element]` or `Element...`.
+    pub item: Option<String>,
+}
+
+/// A Swift initializer: the type it builds, `Outer::Inner` when nested,
+/// and its parameters. It has no node; `Foo(…)` and `.init(…)` reach the
+/// type.
+#[derive(Debug, Clone)]
+pub struct Init {
+    pub owner: String,
+    pub params: Vec<Param>,
+}
+
+/// Where Swift's `.f(…)` sits, which says the type `f` is a member of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Context {
+    /// A value of the declared type: `let x: Foo = .f()`, `return .f()`;
+    /// with the type of one value where it is an array, `[Foo]`.
+    Type(String, Option<String>),
+    /// The argument of the label (`_` for none) to a call: the type its
+    /// parameter is declared with. The call is pending until settled.
+    Argument(Receiver, String),
+    /// A value in an array literal: the type of one value of the array
+    /// the context expects.
+    Element(Box<Context>),
 }
 
 impl Def {
@@ -176,6 +204,9 @@ pub enum Receiver {
     /// call's function takes (`TableDsl` of `TableDsl.() -> Unit`) is tried
     /// first, then the name as if unchecked.
     Block(Box<Receiver>),
+    /// Swift's `.f(…)`, written without a type: a member of the type its
+    /// context expects.
+    Expected(Box<Context>),
 }
 
 /// A field a struct declares, with the type it is declared with: Rust and
@@ -239,6 +270,8 @@ pub struct FileFacts {
     /// The namespaces the file's code is declared in: C#.
     pub namespaces: Vec<String>,
     pub fields: Vec<Field>,
+    /// Swift: the initializers, which have no node.
+    pub inits: Vec<Init>,
     /// Rust: the macros the file defines that write a function it names.
     pub fn_macros: Vec<crate::rust_macros::FnMacro>,
     /// Rust: the macros the file invokes where an item goes.
@@ -660,6 +693,7 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
         Lang::Elixir => crate::elixir::facts(tree.root_node(), bytes, &mut out),
         Lang::Zig => crate::zig::facts(tree.root_node(), bytes, &mut out),
         Lang::Hcl => crate::hcl::facts(tree.root_node(), bytes, &mut out),
+        Lang::Swift => out.inits = crate::receiver::swift::inits(tree.root_node(), bytes),
         _ => {}
     }
     out
@@ -1350,14 +1384,30 @@ fn pending(receiver: &Receiver) -> Option<(usize, usize)> {
     match receiver {
         Receiver::Pending(start, end) => Some((*start, *end)),
         Receiver::Field(base, _) | Receiver::Block(base) => pending(base),
+        Receiver::Expected(context) => match &**context {
+            Context::Argument(call, _) => pending(call),
+            Context::Element(inner) => pending(&Receiver::Expected(inner.clone())),
+            Context::Type(..) => None,
+        },
         _ => None,
     }
 }
 
-/// The receiver under all the fields of `receiver`.
+/// The receiver a context waits on.
+fn innermost_context(context: &mut Context) -> &mut Receiver {
+    match context {
+        Context::Element(inner) => innermost_context(inner),
+        Context::Argument(call, _) => innermost(call),
+        Context::Type(..) => unreachable!("a type waits on no call"),
+    }
+}
+
+/// The receiver under all the fields of `receiver`. Called only on one
+/// that waits on a call.
 fn innermost(receiver: &mut Receiver) -> &mut Receiver {
     match receiver {
         Receiver::Field(base, _) | Receiver::Block(base) => innermost(base),
+        Receiver::Expected(context) => innermost_context(context),
         other => other,
     }
 }

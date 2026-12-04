@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::doc::DocFacts;
-use crate::extract::{Call, DefKind, FileFacts, Import, Param, Receiver};
+use crate::extract::{Call, Context, DefKind, FileFacts, Import, Param, Receiver};
 use crate::graph::{Edge, Node, Via};
 use crate::lang::Lang;
 
@@ -55,6 +55,14 @@ struct Binding {
     run: bool,
     /// For a run, the definition of the file it is run from.
     from: Option<usize>,
+}
+
+/// The type a context expects, and the file whose names write it.
+struct Expect {
+    file: usize,
+    ty: String,
+    /// The type of one value, where it is an array.
+    item: Option<String>,
 }
 
 struct DefRef {
@@ -1586,7 +1594,155 @@ impl<'a> Resolver<'a> {
             Receiver::Block(around) => self
                 .in_block(fi, around, all, bindings, imported, 4)
                 .map(|found| Some((found, Via::Type))),
+            // Where the context says nothing, the name decides, as before.
+            Receiver::Expected(context) => {
+                let expect = self.expected(fi, context, bindings, imported)?;
+                let found = if call.name == "init" {
+                    self.type_def(expect.file, &expect.ty, imported)
+                } else {
+                    self.typed(expect.file, None, &expect.ty, all, imported)
+                };
+                found.map(|c| Some((c, Via::Type)))
+            }
         }
+    }
+
+    /// The type Swift's `.f(…)` is a member of: the one its context
+    /// expects, written with the names of `file`.
+    fn expected(
+        &self,
+        fi: usize,
+        context: &Context,
+        bindings: &[Binding],
+        imported: &BTreeSet<usize>,
+    ) -> Option<Expect> {
+        match context {
+            Context::Type(ty, item) => Some(Expect {
+                file: fi,
+                ty: ty.clone(),
+                item: item.clone(),
+            }),
+            Context::Argument(Receiver::Result(outer), label) => {
+                let (taker, _) = self.call(fi, outer, bindings, imported)?;
+                self.parameter(taker, outer.labels.as_deref(), label)
+            }
+            Context::Argument(..) => None,
+            Context::Element(inner) => {
+                let around = self.expected(fi, inner, bindings, imported)?;
+                if let Some(item) = around.item {
+                    return Some(Expect {
+                        file: around.file,
+                        ty: item,
+                        item: None,
+                    });
+                }
+                // `[.short, .long]` for a type an array literal builds:
+                // the type its `init(arrayLiteral:)` takes many of.
+                let (file, owner, param) =
+                    self.inits_of(&around.ty)
+                        .into_iter()
+                        .find_map(|(file, init)| {
+                            let p = init.params.iter().find(|p| p.label == "arrayLiteral")?;
+                            Some((file, &init.owner, p))
+                        })?;
+                let scope = owner.rsplit("::").next();
+                Some(Expect {
+                    file,
+                    ty: self.nested_type(file, scope, param.item.as_ref()?),
+                    item: None,
+                })
+            }
+        }
+    }
+
+    /// The parameter of `label` (`_` for none) of what `taker` is: a
+    /// function's own, or a type's initializers. Of the overloads the
+    /// labels fit, all must declare one type.
+    fn parameter(&self, taker: usize, labels: Option<&[String]>, label: &str) -> Option<Expect> {
+        let at = &self.defs[taker];
+        let def = self.def(taker);
+        // Each list with the file it is in and the type it sits in, whose
+        // nested types its parameters may name bare: `Kind` in
+        // `ArgumentDefinition` is `ArgumentDefinition.Kind`.
+        let lists: Vec<(usize, Option<&str>, &Vec<Param>)> = if def.kind.is_type() {
+            let mut path = def.owners.clone();
+            path.push(def.name.clone());
+            let path = path.join("::");
+            self.inits_of(&def.name)
+                .into_iter()
+                .filter(|(_, init)| init.owner == path || init.owner == def.name)
+                .map(|(file, init)| (file, Some(def.name.as_str()), &init.params))
+                .collect()
+        } else {
+            let scope = def.owners.last().map(String::as_str);
+            at.params
+                .iter()
+                .flatten()
+                .map(|p| (at.file, scope, p))
+                .collect()
+        };
+        let found: BTreeSet<(usize, String, Option<String>)> = lists
+            .into_iter()
+            .filter(|(_, _, params)| labels.is_none_or(|l| fits(params, l)))
+            .filter_map(|(file, scope, params)| {
+                let mut named = params.iter().filter(|p| p.label == label);
+                let (Some(p), None) = (named.next(), named.next()) else {
+                    return None;
+                };
+                let nested = |ty: &String| self.nested_type(file, scope, ty);
+                Some((file, nested(p.ty.as_ref()?), p.item.as_ref().map(nested)))
+            })
+            .collect();
+        let mut found = found.into_iter();
+        match (found.next(), found.next()) {
+            (Some((file, ty, item)), None) => Some(Expect { file, ty, item }),
+            _ => None,
+        }
+    }
+
+    /// `ty` as `Scope::ty` when it names a type nested in `scope`.
+    fn nested_type(&self, fi: usize, scope: Option<&str>, ty: &str) -> String {
+        match scope {
+            Some(scope) if !ty.contains("::") && self.type_in_tree(fi, None, Some(scope), ty) => {
+                format!("{scope}::{ty}")
+            }
+            _ => ty.to_owned(),
+        }
+    }
+
+    /// The Swift initializers of the types named `ty`, by its last name,
+    /// with their files.
+    fn inits_of(&self, ty: &str) -> Vec<(usize, &crate::extract::Init)> {
+        let name = ty.rsplit("::").next().unwrap_or(ty);
+        self.sources
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.lang == Some(Lang::Swift))
+            .flat_map(|(fi, s)| s.facts.inits.iter().map(move |i| (fi, i)))
+            .filter(|(_, i)| i.owner.rsplit("::").next() == Some(name))
+            .collect()
+    }
+
+    /// The type `ty` names where `fi` writes it: `Foo`, or `Outer::Inner`.
+    fn type_def(&self, fi: usize, ty: &str, imported: &BTreeSet<usize>) -> Option<usize> {
+        let (scope, name) = match ty.rsplit_once("::") {
+            Some((scope, name)) => (Some(scope.rsplit("::").next().unwrap_or(scope)), name),
+            None => (None, ty),
+        };
+        let types: Vec<usize> = self
+            .by_name
+            .get(name)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|&c| {
+                let def = self.def(c);
+                def.kind.is_type()
+                    && self.reaches(fi, c)
+                    && scope.is_none_or(|s| def.owners.last().is_some_and(|o| o == s))
+            })
+            .collect();
+        self.tiers(fi, &types, imported)
     }
 
     /// The method of the receiver of the closures around a call that fits:

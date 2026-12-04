@@ -6,20 +6,140 @@
 use tree_sitter::Node;
 
 use super::result;
-use crate::extract::{Param, Receiver};
+use crate::extract::{Context, Init, Param, Receiver};
 
 fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
     n.utf8_text(source).unwrap_or_default()
 }
 
-/// What the call at `call` is made on: the value before `.`.
+/// What the call at `call` is made on: the value before `.`, or for
+/// `.f(…)` the type its context expects.
 pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
     match call.named_child(0) {
         Some(c) if c.kind() == "navigation_expression" => c
             .child_by_field_name("target")
             .map_or(Receiver::Unchecked, |v| value(v, source, 0)),
+        Some(c) if c.kind() == "prefix_expression" => expected(call, source)
+            .map_or(Receiver::Unchecked, |context| {
+                Receiver::Expected(Box::new(context))
+            }),
         _ => Receiver::Unchecked,
     }
+}
+
+/// The type the place of the value `at` expects: an argument's parameter,
+/// a declared property, what the function around returns, a parameter's
+/// default, or one value of an array literal in one of those.
+fn expected(at: Node, source: &[u8]) -> Option<Context> {
+    let parent = at.parent()?;
+    match parent.kind() {
+        "array_literal" => Some(Context::Element(Box::new(expected(parent, source)?))),
+        "value_argument" => {
+            let label = parent
+                .child_by_field_name("name")
+                .map_or("_", |l| text(l, source));
+            let call = parent.parent()?.parent()?.parent()?;
+            (call.kind() == "call_expression")
+                .then(|| Context::Argument(result(call), label.to_owned()))
+        }
+        // `@Option(name: .long)`: the label is the name before `:`.
+        "attribute" => {
+            let colon = at.prev_sibling().filter(|s| s.kind() == ":");
+            let label = colon
+                .and_then(|c| c.prev_sibling())
+                .filter(|l| l.kind() == "simple_identifier")
+                .map_or("_", |l| text(l, source));
+            Some(Context::Argument(result(parent), label.to_owned()))
+        }
+        "property_declaration" | "parameter"
+            if parent.child_by_field_name("value") == Some(at)
+                || parent.child_by_field_name("default_value") == Some(at) =>
+        {
+            let ty = if parent.kind() == "parameter" {
+                type_child(parent)
+            } else {
+                parent
+                    .named_children(&mut parent.walk())
+                    .find(|c| c.kind() == "type_annotation")
+                    .and_then(type_child)
+            };
+            declared(ty?, source)
+        }
+        "control_transfer_statement" => returned(parent, source),
+        // The one expression of a function's body is what it returns.
+        "statements"
+            if parent.named_child_count() == 1
+                && parent.parent().is_some_and(|b| b.kind() == "function_body") =>
+        {
+            returned(at, source)
+        }
+        _ => None,
+    }
+}
+
+/// The type a type node declares, with the type of one value of an array.
+fn declared(ty: Node, source: &[u8]) -> Option<Context> {
+    let item = (ty.kind() == "array_type")
+        .then(|| type_child(ty))
+        .flatten()
+        .and_then(|e| type_name(e, source));
+    type_name(ty, source).map(|t| Context::Type(t, item))
+}
+
+/// The type the function around `at` declares it returns.
+fn returned(at: Node, source: &[u8]) -> Option<Context> {
+    let mut up = at.parent();
+    while let Some(n) = up {
+        match n.kind() {
+            "function_declaration" => {
+                let ty = n.child_by_field_name("return_type")?;
+                if text(ty, source) == "Self" {
+                    return None;
+                }
+                return declared(ty, source);
+            }
+            "lambda_literal" | "computed_property" | "init_declaration" => return None,
+            _ => up = n.parent(),
+        }
+    }
+    None
+}
+
+/// Each initializer in the tree under `root`, with the type it builds:
+/// the types around it, an extension naming its type.
+pub(crate) fn inits(root: Node, source: &[u8]) -> Vec<Init> {
+    let mut found = vec![];
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        if node.kind() == "init_declaration"
+            && let Some(params) = params(node, source)
+        {
+            let mut owners = vec![];
+            let mut up = node.parent();
+            while let Some(n) = up {
+                if n.kind() == "class_declaration"
+                    && let Some(name) = n.child_by_field_name("name")
+                {
+                    let name = match name.kind() {
+                        "type_identifier" => Some(text(name, source).to_owned()),
+                        _ => type_name(name, source),
+                    };
+                    owners.extend(name);
+                }
+                up = n.parent();
+            }
+            if !owners.is_empty() {
+                owners.reverse();
+                found.push(Init {
+                    owner: owners.join("::"),
+                    params,
+                });
+            }
+        }
+        let mut cursor = node.walk();
+        stack.extend(node.named_children(&mut cursor));
+    }
+    found
 }
 
 /// The type of the value `value` where it is written. A name this file
@@ -241,9 +361,9 @@ fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
         .map(|v| value(v, source, depth + 1))
 }
 
-/// A function's parameters, as a call names them.
+/// A function's or an initializer's parameters, as a call names them.
 pub(crate) fn params(def: Node, source: &[u8]) -> Option<Vec<Param>> {
-    if def.kind() != "function_declaration" {
+    if !matches!(def.kind(), "function_declaration" | "init_declaration") {
         return None;
     }
     let mut cursor = def.walk();
@@ -260,10 +380,22 @@ pub(crate) fn params(def: Node, source: &[u8]) -> Option<Vec<Param>> {
             .child_by_field_name("type")
             .is_some_and(|t| t.kind() == "function_type" || text(t, source).contains("->"));
         let mut inner = p.walk();
+        let many = p.children(&mut inner).any(|n| n.kind() == "...");
+        let ty = type_child(*p);
+        let item = match ty {
+            Some(t) if t.kind() == "array_type" => t
+                .child_by_field_name("element")
+                .or_else(|| t.named_child(0))
+                .and_then(|e| type_name(e, source)),
+            Some(t) if many => type_name(t, source),
+            _ => None,
+        };
         out.push(Param {
             label: text(label, source).to_owned(),
             optional: closure || children.get(at + 1).is_some_and(|n| n.kind() == "="),
-            many: p.children(&mut inner).any(|n| n.kind() == "..."),
+            many,
+            ty: ty.and_then(|t| type_name(t, source)),
+            item,
         });
     }
     Some(out)

@@ -225,7 +225,7 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy и скрипты
 | [ws](https://github.com/websockets/ws) | JavaScript | 95,9% | 94,3% |
 | [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 91,1% | 93,4% |
 | [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 100,0% | 98,2% |
-| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 99,0% | 92,0% |
+| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 99,0% | 96,6% |
 
 Точность: доля вызовов графа, которые подтверждает компилятор; полнота: доля
 вызовов компилятора, которые нашёл граф. Вызов это имя, за которым идёт `(`:
@@ -247,7 +247,12 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy и скрипты
 внешнего типа и голому имени в типе, который наследует извне, как в тесте,
 который зовёт помощников из `extension XCTest`. `@Option(…)` у свойства
 вызывает инициализатор обёртки, а `case value(String)` это метод своего
-перечисления, его вызывают как `.value("a")`. Метки аргументов входят в имя
+перечисления, его вызывают как `.value("a")`. `.f(…)` без типа перед точкой
+это член типа, которого ждёт его место: параметра, которому он передан, в
+том числе у инициализатора, типа, который объявляет свойство, или того, что
+возвращает функция; в литерале массива это одно значение этого массива или
+того, много которых берёт `init(arrayLiteral:)`, а `.init(…)` строит этот
+тип. Метки аргументов входят в имя
 в Swift: `xs.append(y)` не вызывает `append(optional:)`. CI держит каждый
 проект не ниже порогов в `accuracy/projects.toml`; меряет их и даёт точность каждого `via` `cargo run --release -p accuracy -- run`.
 
@@ -259,11 +264,14 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy и скрипты
 | --- | --- | --- | --- |
 | loomgraph | Rust | 100,0% | 91,1% |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 99,0% | 58,9% |
-| [click](https://github.com/pallets/click) | Python | 94,0% | 100,0% |
+| [ky](https://github.com/sindresorhus/ky) | TypeScript | 100,0% | 100,0% |
+| [click](https://github.com/pallets/click) | Python | 95,9% | 100,0% |
 | [ws](https://github.com/websockets/ws) | JavaScript | 100,0% | 100,0% |
 
 cobra читает свои константы Go голым именем, а его граф не ищет: такое же
-имя может носить локальная переменная.
+имя может носить локальная переменная. То, что у click есть в графе и нет в
+индексе, это код, которого индекс не видит: тела функций `@overload` после
+первой и код после проверки `sys.platform`.
 
 ## Благодарности
 
