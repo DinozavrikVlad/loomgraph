@@ -349,13 +349,23 @@ pub(crate) fn hub_limit(degree: &[usize]) -> usize {
 /// node with more edges than 99% of the graph, and at least 50) is reached
 /// but not walked through, unless it is a seed: through a hub everything is
 /// two steps from everything.
+///
+/// A model's `about` link is walked only from a seed section to its code.
+/// Walked back from code, or on from a section the walk only passed, it
+/// brought in so many sections and other code that the code asked about
+/// fell out of the answer.
 fn walk(graph: &Graph, seeds: &[usize], depth: usize) -> HashMap<usize, usize> {
     let index = graph.index();
     let mut adjacent: Vec<Vec<usize>> = vec![vec![]; graph.nodes.len()];
+    let mut about: Vec<Vec<usize>> = vec![vec![]; graph.nodes.len()];
     for e in &graph.edges {
         if let (Some(&s), Some(&t)) = (index.get(e.source.as_str()), index.get(e.target.as_str())) {
-            adjacent[s].push(t);
-            adjacent[t].push(s);
+            if e.relation == crate::about::RELATION {
+                about[s].push(t);
+            } else {
+                adjacent[s].push(t);
+                adjacent[t].push(s);
+            }
         }
     }
     for list in &mut adjacent {
@@ -371,7 +381,8 @@ fn walk(graph: &Graph, seeds: &[usize], depth: usize) -> HashMap<usize, usize> {
         if d >= depth || (d > 0 && adjacent[n].len() >= hub) {
             continue;
         }
-        for &m in &adjacent[n] {
+        let from_seed: &[usize] = if d == 0 { &about[n] } else { &[] };
+        for &m in adjacent[n].iter().chain(from_seed) {
             if let std::collections::hash_map::Entry::Vacant(v) = distance.entry(m) {
                 v.insert(d + 1);
                 queue.push_back(m);

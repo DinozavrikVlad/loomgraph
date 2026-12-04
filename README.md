@@ -69,8 +69,10 @@ tree (`src/store.rs`, `store.rs:12`) or exactly one definition
 from its heading; a plain word such as `build` or `Windows` gives none.
 
 `query` scores nodes by the words of the question found in their names, then
-walks two steps from the best ones. Name things as the code spells them:
-`SellerClient`, `company_requisites`. The answer is cut to about 2000 tokens
+walks two steps from the best ones. A model's `about` link is walked only
+from a section the question matches to its code, so the many sections about
+a file don't crowd out the code around it. Name things as the code spells
+them: `SellerClient`, `company_requisites`. The answer is cut to about 2000 tokens
 (`--budget`); `--json` gives all of it.
 
 `explain` and `path` take a node by its id, by its name as in the code
