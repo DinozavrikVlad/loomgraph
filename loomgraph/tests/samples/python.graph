@@ -1,5 +1,6 @@
 node module module:python:os
 node module module:python:typing
+node module module:python:uuid
 node file pkg/__init__.py
 node file pkg/models.py
 node type pkg/models.py::Base L1
@@ -36,9 +37,11 @@ node function pkg/typed.py::reads L70
 node function pkg/typed.py::report L77
 node function pkg/typed.py::weekly L91
 node file pkg/util.py
-node constant pkg/util.py::RETRIES L1
-node function pkg/util.py::clean L4
-node function pkg/util.py::open L8
+node constant pkg/util.py::NAMESPACE_DNS L4
+node constant pkg/util.py::RETRIES L3
+node function pkg/util.py::clean L7
+node function pkg/util.py::namespace L15
+node function pkg/util.py::open L11
 node file src/lib/__init__.py
 node file src/lib/core.py
 node type src/lib/core.py::Runner L9
@@ -115,9 +118,12 @@ edge calls pkg/typed.py::decorated -> pkg/typed.py::Report::render via type
 edge calls pkg/typed.py::decorated -> pkg/typed.py::Report::save via type
 edge calls pkg/typed.py::report -> pkg/typed.py::Report via file
 edge calls pkg/typed.py::weekly -> pkg/typed.py::bound_report via file
+edge contains pkg/util.py -> pkg/util.py::NAMESPACE_DNS
 edge contains pkg/util.py -> pkg/util.py::RETRIES
 edge contains pkg/util.py -> pkg/util.py::clean
+edge contains pkg/util.py -> pkg/util.py::namespace
 edge contains pkg/util.py -> pkg/util.py::open
+edge imports pkg/util.py -> module:python:uuid
 edge references pkg/util.py::clean -> pkg/util.py::RETRIES via file
 edge imports src/lib/__init__.py -> src/lib/core.py
 edge contains src/lib/core.py -> src/lib/core.py::Runner
