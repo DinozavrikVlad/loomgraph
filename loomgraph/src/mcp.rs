@@ -177,7 +177,11 @@ impl Server {
         let folder = args["project"]
             .as_str()
             .map_or_else(|| self.start.clone(), |p| self.start.join(p));
-        let outcome = self.graph(&folder).and_then(|(graph, shown)| match &request {
+        let (graph, note) = match self.graph(&folder) {
+            Ok((graph, shown, note)) => (Ok((graph, shown)), note),
+            Err(e) => (Err(e), None),
+        };
+        let outcome = graph.and_then(|(graph, shown)| match &request {
             Request::Query(question, options) => {
                 Ok(answer::ask(graph, question, *options, &shown, false))
             }
@@ -214,10 +218,18 @@ impl Server {
                 }
             }
         });
-        let (text, error) = match outcome {
+        let (mut text, error) = match outcome {
             Ok(text) => (text, false),
             Err(message) => (message, true),
         };
+        if let Some(note) = note {
+            if !text.ends_with('\n') {
+                text.push('\n');
+            }
+            text.push('\n');
+            text.push_str(&note);
+            text.push('\n');
+        }
         Ok(json!({
             "resultType": "complete",
             "content": [{ "type": "text", "text": text }],
@@ -225,24 +237,42 @@ impl Server {
         }))
     }
 
-    /// The graph of the project `folder` is in, brought up to date, and its
-    /// path to show.
-    fn graph(&mut self, folder: &Path) -> Result<(&Graph, String), String> {
+    /// The graph of the project `folder` is in, brought up to date, its
+    /// path to show and, when this call built it and the build left files
+    /// unread, a line that says so.
+    fn graph(&mut self, folder: &Path) -> Result<(&Graph, String, Option<String>), String> {
         let root = fresh::project(folder)?;
         let (path, built) = fresh::ensure(&root)?;
         let written = std::fs::metadata(&path)
             .and_then(|m| m.modified())
             .map_err(|e| format!("can't read {}: {e}", path.display()))?;
-        let graph = match built {
-            Some(built) => built.graph,
+        let (graph, note) = match built {
+            Some(built) => (built.graph, unread_note(built.summary.skipped.len())),
             None => match self.graphs.remove(&root) {
-                Some((at, graph)) if at == written => graph,
-                _ => Graph::load(&path)?,
+                Some((at, graph)) if at == written => (graph, None),
+                _ => (Graph::load(&path)?, None),
             },
         };
         self.graphs.insert(root.clone(), (written, graph));
-        Ok((&self.graphs[&root].1, path.display().to_string()))
+        Ok((&self.graphs[&root].1, path.display().to_string(), note))
     }
+}
+
+/// What the answer after a build adds when it left `n` files unread. The
+/// agent never sees the server's stderr, and "no node is named" would be
+/// all it hears of a file that was never parsed.
+fn unread_note(n: usize) -> Option<String> {
+    let files = if n == 1 {
+        "1 file".to_owned()
+    } else {
+        format!("{n} files")
+    };
+    (n > 0).then(|| {
+        format!(
+            "The graph was built for this call; {files} not read, over 1 MiB, not UTF-8 or \
+             can't be opened: `loomgraph status` names them."
+        )
+    })
 }
 
 enum Request {

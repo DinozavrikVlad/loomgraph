@@ -160,7 +160,8 @@ how many sections a model linked, found about nothing in the tree, or
 still has to answer, and the first few files the last build left unread:
 over 1 MiB, not UTF-8, with a path that is not UTF-8, or in a folder that
 can't be opened. `build` names them all; a command that builds the graph
-itself says how many on stderr.
+itself says how many on stderr, and the MCP server in its answer to the call
+that built it.
 
 ## Agents
 
