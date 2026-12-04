@@ -3,6 +3,12 @@ node type app/src/main/kotlin/com/example/app/Base.kt::Base L7
 node method app/src/main/kotlin/com/example/app/Base.kt::Base::validate L8
 node type app/src/main/kotlin/com/example/app/Base.kt::Named L3
 node method app/src/main/kotlin/com/example/app/Base.kt::Named::label L4
+node file app/src/main/kotlin/com/example/app/Cell.kt
+node type app/src/main/kotlin/com/example/app/Cell.kt::Cell L3
+node function app/src/main/kotlin/com/example/app/Cell.kt::Cell() L9
+node type app/src/main/kotlin/com/example/app/Cell.kt::Cell::Builder L4
+node method app/src/main/kotlin/com/example/app/Cell.kt::Cell::Builder::build L5
+node function app/src/main/kotlin/com/example/app/Cell.kt::row L11
 node file app/src/main/kotlin/com/example/app/Dsl.kt
 node type app/src/main/kotlin/com/example/app/Dsl.kt::Page L3
 node method app/src/main/kotlin/com/example/app/Dsl.kt::Page::close L5
@@ -32,6 +38,16 @@ edge contains app/src/main/kotlin/com/example/app/Base.kt -> app/src/main/kotlin
 edge contains app/src/main/kotlin/com/example/app/Base.kt -> app/src/main/kotlin/com/example/app/Base.kt::Named
 edge contains app/src/main/kotlin/com/example/app/Base.kt::Base -> app/src/main/kotlin/com/example/app/Base.kt::Base::validate
 edge contains app/src/main/kotlin/com/example/app/Base.kt::Named -> app/src/main/kotlin/com/example/app/Base.kt::Named::label
+edge contains app/src/main/kotlin/com/example/app/Cell.kt -> app/src/main/kotlin/com/example/app/Cell.kt::Cell
+edge contains app/src/main/kotlin/com/example/app/Cell.kt -> app/src/main/kotlin/com/example/app/Cell.kt::Cell()
+edge contains app/src/main/kotlin/com/example/app/Cell.kt -> app/src/main/kotlin/com/example/app/Cell.kt::row
+edge calls app/src/main/kotlin/com/example/app/Cell.kt::Cell() -> app/src/main/kotlin/com/example/app/Cell.kt::Cell::Builder via path
+edge calls app/src/main/kotlin/com/example/app/Cell.kt::Cell() -> app/src/main/kotlin/com/example/app/Cell.kt::Cell::Builder::build via type
+edge contains app/src/main/kotlin/com/example/app/Cell.kt::Cell -> app/src/main/kotlin/com/example/app/Cell.kt::Cell::Builder
+edge contains app/src/main/kotlin/com/example/app/Cell.kt::Cell::Builder -> app/src/main/kotlin/com/example/app/Cell.kt::Cell::Builder::build
+edge calls app/src/main/kotlin/com/example/app/Cell.kt::Cell::Builder::build -> app/src/main/kotlin/com/example/app/Cell.kt::Cell via file
+edge calls app/src/main/kotlin/com/example/app/Cell.kt::row -> app/src/main/kotlin/com/example/app/Cell.kt::Cell() via file
+edge calls app/src/main/kotlin/com/example/app/Cell.kt::row -> app/src/main/kotlin/com/example/app/Cell.kt::Cell::Builder::build via type
 edge contains app/src/main/kotlin/com/example/app/Dsl.kt -> app/src/main/kotlin/com/example/app/Dsl.kt::Page
 edge contains app/src/main/kotlin/com/example/app/Dsl.kt -> app/src/main/kotlin/com/example/app/Dsl.kt::Section
 edge contains app/src/main/kotlin/com/example/app/Dsl.kt -> app/src/main/kotlin/com/example/app/Dsl.kt::Store
