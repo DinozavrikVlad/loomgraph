@@ -379,7 +379,13 @@ fn enclosing_block(call: Node) -> Option<Receiver> {
                 let annotated = at.parent()?;
                 let owner = annotated.parent()?;
                 if annotated.kind() == "annotated_lambda" && owner.kind() == "call_expression" {
-                    return Some(Receiver::Block(Box::new(result(owner))));
+                    // `table(1) { … }` parses as the call `table(1)` given a
+                    // closure: the function is the inner call's.
+                    let taker = owner
+                        .named_child(0)
+                        .filter(|c| c.kind() == "call_expression")
+                        .unwrap_or(owner);
+                    return Some(Receiver::Block(Box::new(result(taker))));
                 }
                 return None;
             }
