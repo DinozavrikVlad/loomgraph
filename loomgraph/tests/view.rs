@@ -37,5 +37,9 @@ fn the_page_is_not_written_through_a_link_at_its_name() {
         fs::symlink_metadata(&page).unwrap().is_file(),
         "the page is a file of its own"
     );
-    assert!(fs::read_to_string(&page).unwrap().starts_with("<!DOCTYPE html>"));
+    assert!(
+        fs::read_to_string(&page)
+            .unwrap()
+            .starts_with("<!DOCTYPE html>")
+    );
 }

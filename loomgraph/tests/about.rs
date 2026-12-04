@@ -363,7 +363,10 @@ fn status_says_when_the_answers_cant_be_read() {
         stdout.contains("can't be read") && stdout.contains("about.json"),
         "{stdout}"
     );
-    assert!(!stdout.contains("waiting"), "a count that is wrong: {stdout}");
+    assert!(
+        !stdout.contains("waiting"),
+        "a count that is wrong: {stdout}"
+    );
 }
 
 /// The command asks Claude Code's own program, with none of the user's
