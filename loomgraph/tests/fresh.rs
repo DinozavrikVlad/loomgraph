@@ -286,3 +286,28 @@ fn nothing_is_written_through_a_link_in_the_output_folder() {
         "the graph is a file of its own"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_write_does_not_follow_a_link_at_its_partial_file() {
+    use std::os::unix::fs::symlink;
+
+    let repo = Scratch::new();
+    repo.save("src/lib.rs", "fn one() {}\n", 1);
+    let elsewhere = Scratch::new();
+    let out = repo.0.join("loomgraph-out");
+    fs::create_dir(&out).unwrap();
+    // A cloned repository can carry the names a write of this process
+    // would take for its partial file.
+    for turn in 0..2000 {
+        let name = format!(".graph.json.{}.{turn}.partial", std::process::id());
+        symlink(elsewhere.0.join(turn.to_string()), out.join(name)).unwrap();
+    }
+    rebuild(&repo.0).unwrap();
+    assert_eq!(
+        fs::read_dir(&elsewhere.0).unwrap().count(),
+        1,
+        "wrote through a link"
+    );
+    assert!(fs::symlink_metadata(out.join("graph.json")).unwrap().is_file());
+}
