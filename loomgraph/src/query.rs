@@ -507,7 +507,85 @@ pub fn render_json(graph: &Graph, answer: &Answer) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{close, words};
+    use super::{Options, close, query, words};
+    use crate::about::RELATION as ABOUT;
+    use crate::graph::{Edge, FORMAT, Graph, Node};
+
+    /// A plan whose two sections a model linked to code: `Billing` to
+    /// `invoice.rs`, `Storage` to `ledger.rs`.
+    fn linked() -> Graph {
+        let node = |id: &str, label: &str, kind: &str, file: &str| Node {
+            id: id.into(),
+            label: label.into(),
+            kind: kind.into(),
+            file: file.into(),
+            line: 0,
+        };
+        let edge = |source: &str, relation: &str, target: &str| Edge {
+            source: source.into(),
+            target: target.into(),
+            relation: relation.into(),
+            file: String::new(),
+            line: 0,
+            via: None,
+        };
+        Graph {
+            format: FORMAT,
+            nodes: vec![
+                node("docs/plan.md", "plan.md", "file", "docs/plan.md"),
+                node("docs/plan.md#billing", "Billing", "section", "docs/plan.md"),
+                node("docs/plan.md#storage", "Storage", "section", "docs/plan.md"),
+                node("src/invoice.rs", "invoice.rs", "file", "src/invoice.rs"),
+                node(
+                    "src/invoice.rs::seller",
+                    "seller",
+                    "function",
+                    "src/invoice.rs",
+                ),
+                node("src/ledger.rs", "ledger.rs", "file", "src/ledger.rs"),
+            ],
+            edges: vec![
+                edge("docs/plan.md", "contains", "docs/plan.md#billing"),
+                edge("docs/plan.md", "contains", "docs/plan.md#storage"),
+                edge("docs/plan.md#billing", ABOUT, "src/invoice.rs"),
+                edge("docs/plan.md#storage", ABOUT, "src/ledger.rs"),
+                edge("src/invoice.rs", "contains", "src/invoice.rs::seller"),
+            ],
+        }
+    }
+
+    fn found(graph: &Graph, question: &str) -> Vec<String> {
+        let answer = query(graph, question, Options::default());
+        answer
+            .found
+            .iter()
+            .map(|&i| graph.nodes[i].id.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_section_asked_about_leads_to_its_code() {
+        let found = found(&linked(), "billing");
+        assert!(
+            found.contains(&"src/invoice.rs::seller".to_owned()),
+            "{found:?}"
+        );
+    }
+
+    #[test]
+    fn code_asked_about_does_not_pull_in_the_sections_about_it() {
+        let found = found(&linked(), "invoice");
+        assert!(
+            !found.contains(&"docs/plan.md#billing".to_owned()),
+            "{found:?}"
+        );
+    }
+
+    #[test]
+    fn a_document_asked_about_does_not_pull_in_what_its_sections_are_about() {
+        let found = found(&linked(), "plan");
+        assert!(!found.contains(&"src/ledger.rs".to_owned()), "{found:?}");
+    }
 
     #[test]
     fn identifiers_split_into_words() {
