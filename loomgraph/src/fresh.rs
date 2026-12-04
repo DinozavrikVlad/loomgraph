@@ -3,6 +3,7 @@
 //! again when a file was added, removed or changed since, so an agent never
 //! has to run `build` first.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -283,7 +284,14 @@ pub(crate) fn replace(path: &Path, text: &str) -> Result<(), String> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let turn = TURN.fetch_add(1, Ordering::Relaxed);
     let partial = path.with_file_name(format!(".{name}.{}.{turn}.partial", std::process::id()));
-    std::fs::write(&partial, text)
+    // Whatever holds the name, a link a clone carried included, goes, and
+    // the file is made new: a write never follows a link out of the folder.
+    let _ = std::fs::remove_file(&partial);
+    std::fs::File::options()
+        .write(true)
+        .create_new(true)
+        .open(&partial)
+        .and_then(|mut file| file.write_all(text.as_bytes()))
         .and_then(|()| std::fs::rename(&partial, path))
         .map_err(|e| {
             let _ = std::fs::remove_file(&partial);
