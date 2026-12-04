@@ -364,7 +364,12 @@ fn a_config_behind_a_link_stays_a_link_and_keeps_its_mode() {
     std::os::unix::fs::symlink("../dotfiles/mcp.json", &link).unwrap();
 
     assert!(machine.run("install").status.success());
-    assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
     assert_eq!(
         read_json(&target)["mcpServers"]["loomgraph"]["command"],
         exe().as_str()
@@ -421,10 +426,7 @@ fn a_plugin_folder_that_cant_be_removed_is_reported() {
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(!out.status.success(), "{out:?}");
     let said = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        said.contains("Claude Code: failed: can't remove"),
-        "{said}"
-    );
+    assert!(said.contains("Claude Code: failed: can't remove"), "{said}");
 }
 
 #[test]
