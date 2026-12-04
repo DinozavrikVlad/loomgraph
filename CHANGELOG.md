@@ -10,6 +10,8 @@ Notable changes, newest first.
   their links and the files and definitions their code
   spans name.
 - `loomgraph query`: the part of the graph that answers a question.
+- `query`, `explain`, `path` and `view` build the graph of the repository
+  they run in, and build it again when its files or loomgraph change.
 - `loomgraph explain`: a node and every edge it has, grouped by kind.
 - Each call, read and inheritance says what it rests on, `via`, from the
   value's type down to the one definition by that name in the tree.

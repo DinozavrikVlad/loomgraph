@@ -1,0 +1,170 @@
+//! Keeps a project's graph in step with its files. `query`, `explain`,
+//! `path`, `view` and the MCP server build the graph when it is missing and
+//! again when a file was added, removed or changed since, so an agent never
+//! has to run `build` first.
+
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+use std::time::{Instant, UNIX_EPOCH};
+
+use rayon::prelude::*;
+
+use crate::build::{OUT_DIR, Summary, build, files};
+use crate::graph::{FORMAT, Graph};
+
+/// The graph's file under the output folder.
+pub const GRAPH: &str = "graph.json";
+/// Next to the graph: what the files and this program looked like when it
+/// was built.
+const STAMP: &str = "stamp";
+
+/// A graph built because the one on disk was missing or stale.
+#[derive(Debug)]
+pub struct Built {
+    pub graph: Graph,
+    pub summary: Summary,
+    pub seconds: f64,
+    /// Where it was written.
+    pub path: PathBuf,
+}
+
+/// The project `start` belongs to: the nearest folder at or above it that
+/// holds a graph or a `.git`. Outside both, which folder to read is the
+/// caller's choice: `loomgraph build <folder>`.
+///
+/// # Errors
+/// No such folder.
+pub fn project(start: &Path) -> Result<PathBuf, String> {
+    let start = std::path::absolute(start).map_err(|e| e.to_string())?;
+    start
+        .ancestors()
+        .find(|dir| dir.join(OUT_DIR).join(GRAPH).is_file() || dir.join(".git").exists())
+        .map(Path::to_path_buf)
+        .ok_or_else(|| {
+            format!(
+                "{} is not in a git repository and has no {OUT_DIR}/{GRAPH} above it: \
+                 run `loomgraph build <folder>`",
+                start.display()
+            )
+        })
+}
+
+/// A fingerprint of the tree as `build` reads it: every file's path, size
+/// and time of change, and this program. A file added, removed or saved
+/// changes it; so does a new loomgraph, which may read the same files
+/// differently.
+///
+/// # Errors
+/// `root` can't be walked.
+pub fn stamp(root: &Path) -> Result<String, String> {
+    let paths = files(root)?;
+    let marks: Vec<(u64, u128)> = paths
+        .par_iter()
+        .map(|path| std::fs::metadata(root.join(path)).map_or((0, 0), |m| (m.len(), changed(&m))))
+        .collect();
+    let mut hash = Fnv::default();
+    hash.write(PROGRAM.as_bytes());
+    for (path, (len, time)) in paths.iter().zip(marks) {
+        hash.write(path.as_bytes());
+        hash.write(&[0]);
+        hash.write(&len.to_le_bytes());
+        hash.write(&time.to_le_bytes());
+    }
+    Ok(format!("{:016x}\n", hash.0))
+}
+
+/// This program as the stamp knows it: its version, the graph format and
+/// the size and time of its file, so a rebuilt binary with the same
+/// version still counts as new. Read once: a server that outlives an
+/// upgrade keeps telling its graphs apart from the new binary's.
+static PROGRAM: LazyLock<String> = LazyLock::new(|| {
+    let exe = std::env::current_exe()
+        .and_then(std::fs::metadata)
+        .map_or((0, 0), |m| (m.len(), changed(&m)));
+    format!("{} {FORMAT} {} {}", env!("CARGO_PKG_VERSION"), exe.0, exe.1)
+});
+
+fn changed(meta: &std::fs::Metadata) -> u128 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos())
+}
+
+/// FNV-1a: the same bytes give the same stamp on any machine and in any
+/// version of Rust, which the standard hasher doesn't promise.
+struct Fnv(u64);
+
+impl Default for Fnv {
+    fn default() -> Self {
+        Fnv(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl Fnv {
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 ^= u64::from(b);
+            self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+}
+
+/// The graph of `root`, built first when it is missing or stale. Returns
+/// its path and, when it was built now, what the build gave.
+///
+/// # Errors
+/// `root` can't be walked, or the graph can't be written.
+pub fn ensure(root: &Path) -> Result<(PathBuf, Option<Built>), String> {
+    let out = root.join(OUT_DIR);
+    let path = out.join(GRAPH);
+    let now = stamp(root)?;
+    let kept = std::fs::read_to_string(out.join(STAMP)).unwrap_or_default();
+    if kept == now && path.is_file() {
+        return Ok((path, None));
+    }
+    let started = Instant::now();
+    let (graph, summary) = build(root)?;
+    let path = write(root, &graph, &now)?;
+    let built = Built {
+        graph,
+        summary,
+        seconds: started.elapsed().as_secs_f64(),
+        path: path.clone(),
+    };
+    Ok((path, Some(built)))
+}
+
+/// Writes `graph` and its `stamp` under `root`, and a `.gitignore` that
+/// keeps the folder out of git, as a cache that can be built again.
+///
+/// # Errors
+/// The folder or a file can't be written.
+pub fn write(root: &Path, graph: &Graph, stamp: &str) -> Result<PathBuf, String> {
+    let out = root.join(OUT_DIR);
+    std::fs::create_dir_all(&out).map_err(|e| format!("can't create {}: {e}", out.display()))?;
+    let ignore = out.join(".gitignore");
+    if !ignore.exists() {
+        replace(&ignore, "*\n")?;
+    }
+    let path = out.join(GRAPH);
+    replace(&path, &graph.to_json())?;
+    // After the graph: a stamp that outlives a failed write would vouch
+    // for the old graph.
+    replace(&out.join(STAMP), stamp)?;
+    Ok(path)
+}
+
+/// Writes next to `path` and renames over it, so a reader never sees half a
+/// file. The name is this process's own: two builds at once don't write
+/// into one file.
+fn replace(path: &Path, text: &str) -> Result<(), String> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let partial = path.with_file_name(format!(".{name}.{}.partial", std::process::id()));
+    std::fs::write(&partial, text)
+        .and_then(|()| std::fs::rename(&partial, path))
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&partial);
+            format!("can't write {}: {e}", path.display())
+        })
+}

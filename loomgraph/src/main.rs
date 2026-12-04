@@ -4,7 +4,8 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use clap::{Parser, Subcommand};
-use loomgraph::build::{OUT_DIR, build};
+use loomgraph::build::build;
+use loomgraph::fresh;
 use loomgraph::graph::Graph;
 use loomgraph::lookup::{
     Found, describe, find, path, render_explain, render_explain_json, render_path, render_path_json,
@@ -26,7 +27,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Build the graph of a folder into loomgraph-out/graph.json
+    /// Build the graph of a folder into loomgraph-out/graph.json; the other
+    /// commands build it themselves in a git repository
     Build {
         /// The folder to read
         #[arg(default_value = ".")]
@@ -36,8 +38,8 @@ enum Command {
     Query {
         /// The question, with the names it is about spelled as in the code
         question: String,
-        /// The graph to read [default: loomgraph-out/graph.json here or in a
-        /// folder above]
+        /// The graph to read [default: the graph of the project here, built
+        /// first when it is missing or older than the files]
         #[arg(long)]
         graph: Option<PathBuf>,
         /// How many steps to walk from the matching nodes
@@ -55,8 +57,8 @@ enum Command {
         /// The node: its id, its name as in the code (`Store::save`,
         /// `save`, `usn.Rate`) or a file's path
         name: String,
-        /// The graph to read [default: loomgraph-out/graph.json here or in a
-        /// folder above]
+        /// The graph to read [default: the graph of the project here, built
+        /// first when it is missing or older than the files]
         #[arg(long)]
         graph: Option<PathBuf>,
         /// About how many tokens the answer may take
@@ -69,8 +71,8 @@ enum Command {
     /// Write the graph as one HTML page that opens offline, next to the
     /// graph: loomgraph-out/graph.html
     View {
-        /// The graph to read [default: loomgraph-out/graph.json here or in a
-        /// folder above]
+        /// The graph to read [default: the graph of the project here, built
+        /// first when it is missing or older than the files]
         #[arg(long)]
         graph: Option<PathBuf>,
     },
@@ -80,8 +82,8 @@ enum Command {
         from: String,
         /// The node to reach
         to: String,
-        /// The graph to read [default: loomgraph-out/graph.json here or in a
-        /// folder above]
+        /// The graph to read [default: the graph of the project here, built
+        /// first when it is missing or older than the files]
         #[arg(long)]
         graph: Option<PathBuf>,
         /// Print the path as JSON
@@ -140,16 +142,11 @@ fn main() -> ExitCode {
 
 fn run_build(root: &Path) -> Result<(), String> {
     let started = Instant::now();
+    // Taken before the files are read: one saved during the build makes
+    // the next query build again rather than trust a graph without it.
+    let stamp = fresh::stamp(root)?;
     let (graph, summary) = build(root)?;
-    let out = root.join(OUT_DIR);
-    std::fs::create_dir_all(&out).map_err(|e| format!("can't create {}: {e}", out.display()))?;
-    let path = out.join("graph.json");
-    // Written next to the graph and renamed over it, so a reader never sees
-    // half a file.
-    let partial = out.join("graph.json.partial");
-    std::fs::write(&partial, graph.to_json())
-        .and_then(|()| std::fs::rename(&partial, &path))
-        .map_err(|e| format!("can't write {}: {e}", path.display()))?;
+    let path = fresh::write(root, &graph, &stamp)?;
     let parsed: Vec<String> = summary
         .parsed
         .iter()
@@ -178,11 +175,11 @@ fn run_build(root: &Path) -> Result<(), String> {
 }
 
 fn run_view(graph: Option<PathBuf>) -> Result<(), String> {
-    let path = match graph {
-        Some(p) => p,
-        None => find_graph()?,
+    let (path, built) = locate(graph)?;
+    let loaded = match built {
+        Some(graph) => graph,
+        None => Graph::load(&path)?,
     };
-    let loaded = Graph::load(&path)?;
     let path = std::path::absolute(&path).unwrap_or(path);
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     // The project's folder: the one that holds loomgraph-out/.
@@ -197,24 +194,38 @@ fn run_view(graph: Option<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-/// `loomgraph-out/graph.json` in the current folder or the nearest one above.
-fn find_graph() -> Result<PathBuf, String> {
+/// The graph named by `--graph`, else the one of the project here, built
+/// first when it is missing or stale; the graph itself when it was built
+/// now. A build is told on stderr, so stdout stays the answer.
+fn locate(graph: Option<PathBuf>) -> Result<(PathBuf, Option<Graph>), String> {
+    if let Some(path) = graph {
+        return Ok((path, None));
+    }
     let here = std::env::current_dir().map_err(|e| e.to_string())?;
-    here.ancestors()
-        .map(|dir| dir.join(OUT_DIR).join("graph.json"))
-        .find(|p| p.is_file())
-        .ok_or_else(|| {
-            format!("no {OUT_DIR}/graph.json here or above: run `loomgraph build` first")
-        })
+    let root = fresh::project(&here)?;
+    let (path, built) = fresh::ensure(&root)?;
+    Ok((
+        path,
+        built.map(|b| {
+            eprintln!(
+                "loomgraph: built the graph of {}: {} nodes, {} edges in {:.1}s",
+                root.display(),
+                b.graph.nodes.len(),
+                b.graph.edges.len(),
+                b.seconds
+            );
+            b.graph
+        }),
+    ))
 }
 
-/// The graph named by `--graph` or found from here, and how to show its path.
+/// The graph named by `--graph` or the project's, and how to show its path.
 fn open(graph: Option<PathBuf>) -> Result<(Graph, String), String> {
-    let path = match graph {
-        Some(p) => p,
-        None => find_graph()?,
+    let (path, built) = locate(graph)?;
+    let loaded = match built {
+        Some(graph) => graph,
+        None => Graph::load(&path)?,
     };
-    let loaded = Graph::load(&path)?;
     let here = std::env::current_dir().unwrap_or_default();
     let shown = path.strip_prefix(&here).unwrap_or(&path);
     Ok((loaded, shown.display().to_string()))
