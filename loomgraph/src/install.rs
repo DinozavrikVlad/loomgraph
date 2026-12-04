@@ -98,7 +98,8 @@ pub fn install(exe: &Path) -> Report {
     let server = exe.to_string_lossy();
     if let Some(claude) = program("claude") {
         found = true;
-        report.line("Claude Code", install_claude(&claude));
+        let done = install_claude(&claude).map(|done| done + &hooks_find(exe));
+        report.line("Claude Code", done);
     }
     if let Some(codex) = program("codex") {
         found = true;
@@ -230,6 +231,21 @@ fn install_claude(claude: &Path) -> Result<String, String> {
         ],
     )?;
     Ok(format!("plugin installed from {}", dir.display()))
+}
+
+/// What the user has to do so that the plugin's hooks, which run a bare
+/// `loomgraph`, run `exe`: nothing when `PATH` already leads there.
+fn hooks_find(exe: &Path) -> String {
+    let dir = exe.parent().unwrap_or(exe).display();
+    match program(NAME) {
+        None => format!("; its hooks run `loomgraph`, which isn't on PATH: add {dir} to PATH"),
+        Some(found) if std::fs::canonicalize(&found).ok().as_deref() != Some(exe) => format!(
+            "; its hooks run `loomgraph` from PATH, which is {}, not this program: put {dir} \
+             first on PATH",
+            found.display()
+        ),
+        Some(_) => String::new(),
+    }
 }
 
 /// Gives Antigravity the MCP server, leave to call its tools without asking
