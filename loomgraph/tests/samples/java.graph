@@ -34,7 +34,7 @@ edge inherits src/main/java/com/example/app/Plugin.java::Plugin -> src/main/java
 edge contains src/main/java/com/example/app/Runner.java -> src/main/java/com/example/app/Runner.java::Runner
 edge imports src/main/java/com/example/app/Runner.java -> module:java:org.slf4j
 edge imports src/main/java/com/example/app/Runner.java -> src/main/java/com/example/app/util/Strings.java
-edge calls src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::Helper via file
+edge calls src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::Helper via type
 edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::Helper
 edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::assist
 edge contains src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Runner.java::Runner::assistField
@@ -50,17 +50,17 @@ edge implements src/main/java/com/example/app/Runner.java::Runner -> src/main/ja
 edge inherits src/main/java/com/example/app/Runner.java::Runner -> src/main/java/com/example/app/Base.java::Base via folder
 edge contains src/main/java/com/example/app/Runner.java::Runner::Helper -> src/main/java/com/example/app/Runner.java::Runner::Helper::again
 edge contains src/main/java/com/example/app/Runner.java::Runner::Helper -> src/main/java/com/example/app/Runner.java::Runner::Helper::help
-edge calls src/main/java/com/example/app/Runner.java::Runner::assist -> src/main/java/com/example/app/Runner.java::Runner::Helper via file
+edge calls src/main/java/com/example/app/Runner.java::Runner::assist -> src/main/java/com/example/app/Runner.java::Runner::Helper via type
 edge calls src/main/java/com/example/app/Runner.java::Runner::assist -> src/main/java/com/example/app/Runner.java::Runner::Helper::help via type
 edge calls src/main/java/com/example/app/Runner.java::Runner::assistField -> src/main/java/com/example/app/Runner.java::Runner::Helper::help via type
-edge calls src/main/java/com/example/app/Runner.java::Runner::chain -> src/main/java/com/example/app/Runner.java::Runner::Helper via file
+edge calls src/main/java/com/example/app/Runner.java::Runner::chain -> src/main/java/com/example/app/Runner.java::Runner::Helper via type
 edge calls src/main/java/com/example/app/Runner.java::Runner::chain -> src/main/java/com/example/app/Runner.java::Runner::Helper::again via type
 edge calls src/main/java/com/example/app/Runner.java::Runner::chain -> src/main/java/com/example/app/Runner.java::Runner::Helper::help via type
 edge calls src/main/java/com/example/app/Runner.java::Runner::fromCall -> src/main/java/com/example/app/Runner.java::Runner::Helper::help via type
 edge calls src/main/java/com/example/app/Runner.java::Runner::fromCall -> src/main/java/com/example/app/Runner.java::Runner::make via type
-edge calls src/main/java/com/example/app/Runner.java::Runner::make -> src/main/java/com/example/app/Runner.java::Runner::Helper via file
+edge calls src/main/java/com/example/app/Runner.java::Runner::make -> src/main/java/com/example/app/Runner.java::Runner::Helper via type
 edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/Base.java::Base::log via type
-edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/Runner.java::Runner::Helper via file
+edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/Runner.java::Runner::Helper via type
 edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/Runner.java::Runner::Helper::help via type
 edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/Runner.java::Runner::start via type
 edge calls src/main/java/com/example/app/Runner.java::Runner::run -> src/main/java/com/example/app/Runner.java::Runner::stop via type

@@ -764,6 +764,9 @@ impl<'a> Resolver<'a> {
         if let Some(decided) = self.by_receiver(fi, call, &all, bindings, imported) {
             return decided;
         }
+        if let Through::Module(found) = self.delegated(fi, call, imported) {
+            return typed(found);
+        }
         let rust = self.sources[fi].lang == Some(Lang::Rust);
         if rust && let Through::Module(found) = self.rust_path_call(fi, call, bindings, &all) {
             return found.map(|c| (c, Via::Path));
@@ -794,6 +797,12 @@ impl<'a> Resolver<'a> {
             && self.sources[fi].lang.is_some_and(Lang::implicit_this)
             && let Some(own) = self.own_type(fi, call)
             && let Through::Module(found) = self.inherited(fi, &own, &all, imported)
+        {
+            return typed(found);
+        }
+        if !member
+            && call.owner.is_none()
+            && let Through::Module(found) = self.lexical(fi, call, &all, imported)
         {
             return typed(found);
         }
@@ -839,6 +848,63 @@ impl<'a> Resolver<'a> {
             }
         }
         placed(self.tiers(fi, &fits, imported))
+    }
+
+    /// Swift's `self.init(…)`, which another initializer or a static
+    /// method of the type calls: the graph counts an initializer as its
+    /// type, as it does `Foo(…)`.
+    fn delegated(&self, fi: usize, call: &Call, imported: &BTreeSet<usize>) -> Through {
+        if self.sources[fi].lang != Some(Lang::Swift)
+            || call.name != "init"
+            || !matches!(call.owner.as_deref(), Some("self" | "Self"))
+        {
+            return Through::Other;
+        }
+        let types: Vec<usize> = self
+            .own_type(fi, call)
+            .and_then(|own| self.by_name.get(own.as_str()))
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|&c| self.def(c).kind.is_type())
+            .collect();
+        Through::Module(self.tiers(fi, &types, imported))
+    }
+
+    /// A bare name defined in a type around the call, the innermost first:
+    /// in `Math.Add`, `format()` is a static method of `Math` and `A()` a
+    /// type nested in it. Ruby looks a bare name up on `self` only.
+    fn lexical(
+        &self,
+        fi: usize,
+        call: &Call,
+        all: &[usize],
+        imported: &BTreeSet<usize>,
+    ) -> Through {
+        let lang = self.sources[fi].lang;
+        let (Some(from), false) = (call.from, lang == Some(Lang::Ruby)) else {
+            return Through::Other;
+        };
+        if !lang.is_some_and(Lang::implicit_this) {
+            return Through::Other;
+        }
+        let def = &self.sources[fi].facts.defs[from];
+        let mut around = def.owners.clone();
+        if def.kind.is_type() {
+            around.push(def.name.clone());
+        }
+        (1..=around.len())
+            .rev()
+            .find_map(|depth| {
+                let scope = &around[..depth];
+                let found: Vec<usize> = all
+                    .iter()
+                    .copied()
+                    .filter(|&c| self.def(c).owners.as_slice() == scope)
+                    .collect();
+                (!found.is_empty()).then(|| self.tiers(fi, &found, imported))
+            })
+            .map_or(Through::Other, Through::Module)
     }
 
     /// Kotlin's `Cell(…)` where both `class Cell` and a factory `fun Cell(…)`
@@ -928,6 +994,13 @@ impl<'a> Resolver<'a> {
             .collect();
         if !of_type.is_empty() {
             return Through::Module(self.tiers(fi, &of_type, imported));
+        }
+        // `Tool.parse()`: a static method the type inherits, from a class
+        // or, in Swift, a protocol's extension.
+        if owner.starts_with(char::is_uppercase)
+            && let Through::Module(found) = self.inherited(fi, owner, all, imported)
+        {
+            return Through::Module(found);
         }
         // A path never names a value: `std::fs::write()` in Rust,
         // `std::move()` in C++, is outside the tree, not a method of

@@ -118,7 +118,7 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 
 | Проект | Язык | Точность | Полнота |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 99,8% | 94,8% |
+| loomgraph | Rust | 99,8% | 94,6% |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 99,8% | 84,9% |
 | [cobra](https://github.com/spf13/cobra) | Go | 99,9% | 99,5% |
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100,0% | 100,0% |
@@ -126,7 +126,7 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 | [ws](https://github.com/websockets/ws) | JavaScript | 95,9% | 94,3% |
 | [postgresql-dart](https://github.com/isoos/postgresql-dart) | Dart | 91,1% | 93,4% |
 | [picnic](https://github.com/JakeWharton/picnic) | Kotlin | 100,0% | 98,2% |
-| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 96,9% | 81,1% |
+| [swift-argument-parser](https://github.com/apple/swift-argument-parser) | Swift | 97,5% | 88,2% |
 
 Точность: доля вызовов графа, которые подтверждает компилятор; полнота: доля
 вызовов компилятора, которые нашёл граф. Вызов это имя, за которым идёт `(`:
@@ -141,7 +141,11 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, N
 ищется у `Foo`, `x.apply { … }` возвращает `x`, а фабрика `fun Cell(…)` рядом
 с `class Cell` получает свой узел: `Cell(…)` внутри класса это конструктор,
 снаружи фабрика. Вызов в инициализаторе свойства Kotlin, который индекс
-относит к геттеру свойства, считается вызовом его класса. CI держит каждый
+относит к геттеру свойства, считается вызовом его класса. В Swift голое имя
+ищется в типах вокруг вызова, от внутреннего наружу, `Tool.parse()` находит
+метод, который `Tool` даёт расширение протокола, `@Option(…)` у свойства
+вызывает инициализатор обёртки, а `case value(String)` это метод своего
+перечисления, его вызывают как `.value("a")`. CI держит каждый
 проект не ниже порогов в `accuracy/projects.toml`; меряет их и даёт точность каждого `via` `cargo run --release -p accuracy -- run`.
 
 ## Благодарности

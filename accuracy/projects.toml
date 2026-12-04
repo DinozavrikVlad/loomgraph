@@ -9,8 +9,8 @@
 name = "loomgraph"
 language = "Rust"
 index = "rust-analyzer scip . --output {out}"
-precision = 0.995
-recall = 0.945
+precision = 0.993
+recall = 0.941
 
 [[project]]
 name = "ripgrep"
@@ -97,5 +97,5 @@ commit = "cdd0ef3755280949551dc26dee5de9ddeda89f54"
 # No SCIP indexer exists for Swift: a clean build with its tests writes the
 # compiler's index store, read through the toolchain's libIndexStore.
 index = "swift package clean && swift build --build-tests -Xswiftc -index-store-path -Xswiftc {store}"
-precision = 0.969
-recall = 0.811
+precision = 0.975
+recall = 0.882

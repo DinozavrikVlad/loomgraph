@@ -67,10 +67,10 @@ edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::
 edge contains src/App/Core/Runner.cs::Runner -> src/App/Core/Runner.cs::Runner::Wait
 edge implements src/App/Core/Runner.cs::Runner -> src/App/Core/Base.cs::IPlugin via folder
 edge inherits src/App/Core/Runner.cs::Runner -> src/App/Core/Base.cs::Base via folder
-edge calls src/App/Core/Runner.cs::Runner::Assist -> src/App/Core/Runner.cs::Runner::Helper via file
+edge calls src/App/Core/Runner.cs::Runner::Assist -> src/App/Core/Runner.cs::Runner::Helper via type
 edge calls src/App/Core/Runner.cs::Runner::Assist -> src/App/Core/Runner.cs::Runner::Helper::Help via type
 edge calls src/App/Core/Runner.cs::Runner::AssistField -> src/App/Core/Runner.cs::Runner::Helper::Help via type
-edge calls src/App/Core/Runner.cs::Runner::Chain -> src/App/Core/Runner.cs::Runner::Helper via file
+edge calls src/App/Core/Runner.cs::Runner::Chain -> src/App/Core/Runner.cs::Runner::Helper via type
 edge calls src/App/Core/Runner.cs::Runner::Chain -> src/App/Core/Runner.cs::Runner::Helper::Again via type
 edge calls src/App/Core/Runner.cs::Runner::Chain -> src/App/Core/Runner.cs::Runner::Helper::Help via type
 edge contains src/App/Core/Runner.cs::Runner::Helper -> src/App/Core/Runner.cs::Runner::Helper::Again
@@ -80,7 +80,7 @@ edge calls src/App/Core/Runner.cs::Runner::Measure -> src/App/Core/Base.cs::Cloc
 edge calls src/App/Core/Runner.cs::Runner::Measure -> src/App/Core/Base.cs::Gauge via folder
 edge calls src/App/Core/Runner.cs::Runner::Measure -> src/App/Core/Base.cs::Gauge::Tick via type
 edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Base.cs::Base::Log via type
-edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Helper via file
+edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Helper via type
 edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Helper::Help via type
 edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Start via type
 edge calls src/App/Core/Runner.cs::Runner::Run -> src/App/Core/Runner.cs::Runner::Stop via type
