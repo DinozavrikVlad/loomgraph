@@ -39,8 +39,10 @@ fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
     match value.kind() {
         "identifier" => {
             let name = text(value, source);
-            if matches!(name, "this" | "super") {
-                return Receiver::Unchecked;
+            match name {
+                "this" => return Receiver::Unchecked,
+                "super" => return parent_class(value, source),
+                _ => {}
             }
             variable(value, name, source, depth).unwrap_or(
                 if name.starts_with(char::is_uppercase) {
@@ -74,6 +76,26 @@ fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
         "parenthesized_expression" => value
             .named_child(0)
             .map_or(Receiver::Unknown, |v| self::value(v, source, depth + 1)),
+        _ => Receiver::Unknown,
+    }
+}
+
+/// The one type the class around `at` extends: what `super.run()` calls.
+/// With traits mixed in, the method may come from any of them.
+fn parent_class(at: Node, source: &[u8]) -> Receiver {
+    let classes = ["class_definition", "object_definition", "trait_definition"];
+    let Some(extend) =
+        super::ancestor(at, &classes).and_then(|class| class.child_by_field_name("extend"))
+    else {
+        return Receiver::Unknown;
+    };
+    let mut cursor = extend.walk();
+    let types: Vec<Node> = extend
+        .children_by_field_name("type", &mut cursor)
+        .filter(Node::is_named)
+        .collect();
+    match types.as_slice() {
+        [one] => typed(Some(*one), source),
         _ => Receiver::Unknown,
     }
 }
