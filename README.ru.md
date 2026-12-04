@@ -10,7 +10,7 @@
 
 > Ранняя версия: `build`, `query`, `explain` и `path` работают для Rust,
 > Go, TypeScript, JavaScript, Python, Dart, C, C++ и Objective-C, Java,
-> C#, PHP, Ruby, Kotlin, Swift, скриптов оболочки и PowerShell, компонентов Astro, SQL, Nix, CSS и документов Markdown. Первый выпуск в работе, остальное по плану ниже.
+> C#, PHP, Ruby, Kotlin, Swift, Scala, скриптов оболочки и PowerShell, компонентов Astro, SQL, Nix, CSS и документов Markdown. Первый выпуск в работе, остальное по плану ниже.
 
 ## Как устроен
 
@@ -42,12 +42,12 @@
 типы и константы и связи: что где лежит, что что вызывает, импортирует,
 реализует и расширяет и какие константы читает функция. Вызов и чтение
 связываются, только когда подходит ровно одно определение, поэтому связь в
-графе никогда не догадка. В Java, C#, PHP и Ruby метод, вызванный у
+графе никогда не догадка. В Java, C#, PHP, Ruby и Scala метод, вызванный у
 переменной, ищется в типе, с которым она объявлена (`Gson gson`,
 `var gson = new Gson()`, `gson = Gson.new`), и в его предках. Вызов у
 результата метода (`new GsonBuilder().setPrettyPrinting().create()`,
 `var gson = build()`) берёт тип, который метод объявляет возвращаемым, в
-Ruby `Foo.new`, которым кончается тело метода, а метод-расширение C#
+Ruby `Foo.new`, которым кончается тело метода, а метод-расширение C# и Scala
 считается методом типа, который он расширяет. Вызов у
 литерала, у другого выражения или у переменной типа извне дерева связи не
 даёт. Документ Markdown даёт узел на каждый заголовок,
@@ -158,7 +158,7 @@ Antigravity отказывает инструменту без разрешаю�
 ## Языки
 
 Rust, Go, TypeScript и TSX, JavaScript и JSX, Python, Dart, C, C++ и
-Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, Nix (функции,
+Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Bash, PowerShell, Astro, SQL, Nix (функции,
 юниты systemd, импорты и пакеты), CSS (классы и свои свойства, а также разметка и скрипты,
 которые их называют), скрипты `package.json` и задания GitHub Actions; для
 документов Markdown. У каждого есть образец проекта и граф, который он должен дать, в `loomgraph/tests/samples/`.

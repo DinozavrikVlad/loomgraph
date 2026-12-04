@@ -27,6 +27,7 @@ pub enum Lang {
     CSharp,
     Php,
     Ruby,
+    Scala,
     /// The scripts of a `package.json`.
     Npm,
     /// A GitHub Actions workflow: its jobs and what their steps run.
@@ -34,7 +35,7 @@ pub enum Lang {
 }
 
 impl Lang {
-    pub const ALL: [Lang; 24] = [
+    pub const ALL: [Lang; 25] = [
         Lang::Rust,
         Lang::Go,
         Lang::TypeScript,
@@ -57,6 +58,7 @@ impl Lang {
         Lang::CSharp,
         Lang::Php,
         Lang::Ruby,
+        Lang::Scala,
         Lang::Npm,
         Lang::Workflow,
     ];
@@ -93,6 +95,7 @@ impl Lang {
             "cs" => Lang::CSharp,
             "php" => Lang::Php,
             "rb" | "rake" => Lang::Ruby,
+            "scala" | "sc" => Lang::Scala,
             // A header can be either; C++ reads C.
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" => Lang::Cpp,
             _ => return None,
@@ -160,6 +163,13 @@ impl Lang {
         )
     }
 
+    /// Whether a function defined inside another is local to it: a call
+    /// from elsewhere never lands on it.
+    #[must_use]
+    pub fn local_functions(self) -> bool {
+        matches!(self, Lang::Scala)
+    }
+
     /// Whether a name is visible only where it is bound, in its own file,
     /// unless an import binds it: Nix scopes are lexical.
     #[must_use]
@@ -178,6 +188,7 @@ impl Lang {
                 | Lang::Java
                 | Lang::CSharp
                 | Lang::Ruby
+                | Lang::Scala
         )
     }
 
@@ -206,6 +217,7 @@ impl Lang {
             Lang::CSharp => "csharp",
             Lang::Php => "php",
             Lang::Ruby => "ruby",
+            Lang::Scala => "scala",
             Lang::Npm => "npm",
             Lang::Workflow => "workflow",
         }
@@ -235,6 +247,7 @@ impl Lang {
             Lang::CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
             Lang::Php => tree_sitter_php::LANGUAGE_PHP.into(),
             Lang::Ruby => tree_sitter_ruby::LANGUAGE.into(),
+            Lang::Scala => tree_sitter_scala::LANGUAGE.into(),
             Lang::Npm => tree_sitter_json::LANGUAGE.into(),
             Lang::Workflow => tree_sitter_yaml::LANGUAGE.into(),
         }
@@ -267,6 +280,7 @@ impl Lang {
             Lang::CSharp => include_str!("../queries/csharp.scm").to_owned(),
             Lang::Php => include_str!("../queries/php.scm").to_owned(),
             Lang::Ruby => include_str!("../queries/ruby.scm").to_owned(),
+            Lang::Scala => include_str!("../queries/scala.scm").to_owned(),
             Lang::Npm => include_str!("../queries/npm.scm").to_owned(),
             Lang::Workflow => include_str!("../queries/workflow.scm").to_owned(),
         }

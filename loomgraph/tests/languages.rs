@@ -196,6 +196,15 @@ fn ruby() {
     check("ruby");
 }
 
+/// A method called on a value lands on the value's declared type: a
+/// parameter, a `val`, a member, a typed case, what a method returns, or
+/// the type an extension method extends. An object is a type, and an
+/// import of its member binds the member's name.
+#[test]
+fn scala() {
+    check("scala");
+}
+
 /// Each script of `package.json` and each job of a GitHub Actions workflow
 /// is a node: it runs the files it names and calls the scripts it starts.
 #[test]

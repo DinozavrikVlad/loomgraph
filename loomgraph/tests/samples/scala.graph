@@ -1,0 +1,93 @@
+node module module:scala:org.slf4j
+node file src/main/scala/com/example/app/Base.scala
+node type src/main/scala/com/example/app/Base.scala::Base L11
+node method src/main/scala/com/example/app/Base.scala::Base::log L14
+node interface src/main/scala/com/example/app/Base.scala::Named L3
+node interface src/main/scala/com/example/app/Base.scala::Plugin L7
+node file src/main/scala/com/example/app/Runner.scala
+node type src/main/scala/com/example/app/Runner.scala::Helper L70
+node method src/main/scala/com/example/app/Runner.scala::Helper::again L73
+node method src/main/scala/com/example/app/Runner.scala::Helper::help L71
+node type src/main/scala/com/example/app/Runner.scala::Point L76
+node type src/main/scala/com/example/app/Runner.scala::Runner L8
+node method src/main/scala/com/example/app/Runner.scala::Runner::assist L26
+node method src/main/scala/com/example/app/Runner.scala::Runner::assistCase L33
+node method src/main/scala/com/example/app/Runner.scala::Runner::assistExtension L38
+node method src/main/scala/com/example/app/Runner.scala::Runner::assistMember L31
+node method src/main/scala/com/example/app/Runner.scala::Runner::chain L41
+node method src/main/scala/com/example/app/Runner.scala::Runner::fromCall L43
+node method src/main/scala/com/example/app/Runner.scala::Runner::halt L50
+node method src/main/scala/com/example/app/Runner.scala::Runner::make L67
+node method src/main/scala/com/example/app/Runner.scala::Runner::name L20
+node method src/main/scala/com/example/app/Runner.scala::Runner::repeat L58
+node function src/main/scala/com/example/app/Runner.scala::Runner::repeat::step L59
+node method src/main/scala/com/example/app/Runner.scala::Runner::run L12
+node method src/main/scala/com/example/app/Runner.scala::Runner::start L22
+node method src/main/scala/com/example/app/Runner.scala::Runner::stop L63
+node type src/main/scala/com/example/app/Runner.scala::Store L78
+node method src/main/scala/com/example/app/Runner.scala::Store::save L79
+node function src/main/scala/com/example/app/Runner.scala::twice L82
+node file src/main/scala/com/example/app/util/Strings.scala
+node type src/main/scala/com/example/app/util/Strings.scala::Strings L3
+node constant src/main/scala/com/example/app/util/Strings.scala::Strings::Max L4
+node method src/main/scala/com/example/app/util/Strings.scala::Strings::trim L6
+node method src/main/scala/com/example/app/util/Strings.scala::Strings::upper L8
+edge contains src/main/scala/com/example/app/Base.scala -> src/main/scala/com/example/app/Base.scala::Base
+edge contains src/main/scala/com/example/app/Base.scala -> src/main/scala/com/example/app/Base.scala::Named
+edge contains src/main/scala/com/example/app/Base.scala -> src/main/scala/com/example/app/Base.scala::Plugin
+edge contains src/main/scala/com/example/app/Base.scala::Base -> src/main/scala/com/example/app/Base.scala::Base::log
+edge inherits src/main/scala/com/example/app/Base.scala::Plugin -> src/main/scala/com/example/app/Base.scala::Named via file
+edge contains src/main/scala/com/example/app/Runner.scala -> src/main/scala/com/example/app/Runner.scala::Helper
+edge contains src/main/scala/com/example/app/Runner.scala -> src/main/scala/com/example/app/Runner.scala::Point
+edge contains src/main/scala/com/example/app/Runner.scala -> src/main/scala/com/example/app/Runner.scala::Runner
+edge contains src/main/scala/com/example/app/Runner.scala -> src/main/scala/com/example/app/Runner.scala::Store
+edge contains src/main/scala/com/example/app/Runner.scala -> src/main/scala/com/example/app/Runner.scala::twice
+edge imports src/main/scala/com/example/app/Runner.scala -> module:scala:org.slf4j
+edge imports src/main/scala/com/example/app/Runner.scala -> src/main/scala/com/example/app/util/Strings.scala
+edge contains src/main/scala/com/example/app/Runner.scala::Helper -> src/main/scala/com/example/app/Runner.scala::Helper::again
+edge contains src/main/scala/com/example/app/Runner.scala::Helper -> src/main/scala/com/example/app/Runner.scala::Helper::help
+edge calls src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Runner.scala::Helper via file
+edge contains src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Runner.scala::Runner::assist
+edge contains src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Runner.scala::Runner::assistCase
+edge contains src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Runner.scala::Runner::assistExtension
+edge contains src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Runner.scala::Runner::assistMember
+edge contains src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Runner.scala::Runner::chain
+edge contains src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Runner.scala::Runner::fromCall
+edge contains src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Runner.scala::Runner::halt
+edge contains src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Runner.scala::Runner::make
+edge contains src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Runner.scala::Runner::name
+edge contains src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Runner.scala::Runner::repeat
+edge contains src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Runner.scala::Runner::run
+edge contains src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Runner.scala::Runner::start
+edge contains src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Runner.scala::Runner::stop
+edge implements src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Base.scala::Plugin via folder
+edge inherits src/main/scala/com/example/app/Runner.scala::Runner -> src/main/scala/com/example/app/Base.scala::Base via folder
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::assist -> src/main/scala/com/example/app/Runner.scala::Helper via file
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::assist -> src/main/scala/com/example/app/Runner.scala::Helper::help via type
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::assistCase -> src/main/scala/com/example/app/Runner.scala::Helper::help via type
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::assistExtension -> src/main/scala/com/example/app/Runner.scala::twice via type
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::assistMember -> src/main/scala/com/example/app/Runner.scala::Helper::help via type
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::chain -> src/main/scala/com/example/app/Runner.scala::Helper via file
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::chain -> src/main/scala/com/example/app/Runner.scala::Helper::again via type
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::chain -> src/main/scala/com/example/app/Runner.scala::Helper::help via type
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::fromCall -> src/main/scala/com/example/app/Runner.scala::Helper::help via type
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::fromCall -> src/main/scala/com/example/app/Runner.scala::Runner::make via path
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::make -> src/main/scala/com/example/app/Runner.scala::Helper via file
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::repeat -> src/main/scala/com/example/app/Runner.scala::Runner::repeat::step via file
+edge contains src/main/scala/com/example/app/Runner.scala::Runner::repeat -> src/main/scala/com/example/app/Runner.scala::Runner::repeat::step
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::run -> src/main/scala/com/example/app/Base.scala::Base::log via type
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::run -> src/main/scala/com/example/app/Runner.scala::Helper via file
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::run -> src/main/scala/com/example/app/Runner.scala::Helper::help via type
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::run -> src/main/scala/com/example/app/Runner.scala::Point via file
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::run -> src/main/scala/com/example/app/Runner.scala::Runner::start via type
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::run -> src/main/scala/com/example/app/Runner.scala::Runner::stop via type
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::run -> src/main/scala/com/example/app/Runner.scala::Store::save via type
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::run -> src/main/scala/com/example/app/util/Strings.scala::Strings::trim via import
+edge calls src/main/scala/com/example/app/Runner.scala::Runner::run -> src/main/scala/com/example/app/util/Strings.scala::Strings::upper via path
+edge references src/main/scala/com/example/app/Runner.scala::Runner::run -> src/main/scala/com/example/app/util/Strings.scala::Strings::Max via path
+edge contains src/main/scala/com/example/app/Runner.scala::Store -> src/main/scala/com/example/app/Runner.scala::Store::save
+edge calls src/main/scala/com/example/app/Runner.scala::twice -> src/main/scala/com/example/app/Runner.scala::Helper::help via type
+edge contains src/main/scala/com/example/app/util/Strings.scala -> src/main/scala/com/example/app/util/Strings.scala::Strings
+edge contains src/main/scala/com/example/app/util/Strings.scala::Strings -> src/main/scala/com/example/app/util/Strings.scala::Strings::Max
+edge contains src/main/scala/com/example/app/util/Strings.scala::Strings -> src/main/scala/com/example/app/util/Strings.scala::Strings::trim
+edge contains src/main/scala/com/example/app/util/Strings.scala::Strings -> src/main/scala/com/example/app/util/Strings.scala::Strings::upper

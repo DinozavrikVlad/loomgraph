@@ -10,7 +10,7 @@ module is for. The same files always give the same graph.
 
 > Early: `build`, `query`, `explain` and `path` work for Rust, Go,
 > TypeScript, JavaScript, Python, Dart, C, C++ and Objective-C, Java,
-> C#, PHP, Ruby, Kotlin, Swift, shell and PowerShell scripts, Astro components, SQL, Nix, CSS and Markdown documents. The first release is in progress; the rest of the plan is below.
+> C#, PHP, Ruby, Kotlin, Swift, Scala, shell and PowerShell scripts, Astro components, SQL, Nix, CSS and Markdown documents. The first release is in progress; the rest of the plan is below.
 
 ## How it works
 
@@ -42,12 +42,12 @@ is a node; code also gives its functions, methods, types and constants, and
 links for what contains, calls, imports, implements and extends what, and
 which constants a function reads. A call or a read is linked only when
 exactly one definition fits it, so a link in the graph is never a guess.
-In Java, C#, PHP and Ruby a method called on a variable is looked up in the
+In Java, C#, PHP, Ruby and Scala a method called on a variable is looked up in the
 type the variable is declared with (`Gson gson`, `var gson = new Gson()`,
 `gson = Gson.new`) and the types it extends. A call on what a method returns
 (`new GsonBuilder().setPrettyPrinting().create()`, `var gson = build()`)
 takes the return type the method declares, or in Ruby the `Foo.new` its
-body ends with, and a C# extension method counts as a method of the type it
+body ends with, and a C# or Scala extension method counts as a method of the type it
 extends. A call on a literal, on another
 expression or on a variable of a type from outside the tree gives no link.
 A Markdown document gives a node for each heading, nested as the headings
@@ -156,7 +156,7 @@ the program's full path, so an agent started outside a shell finds it too.
 ## Languages
 
 Rust, Go, TypeScript and TSX, JavaScript and JSX, Python, Dart, C, C++ and
-Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Bash, PowerShell, Astro, SQL, Nix (functions,
+Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Bash, PowerShell, Astro, SQL, Nix (functions,
 systemd units, imports and packages), CSS (classes and custom properties, and the markup
 and scripts that name them), the scripts of `package.json` and the jobs of
 GitHub Actions workflows; Markdown for documents. Each comes with a sample project and the graph it must give, in `loomgraph/tests/samples/`.

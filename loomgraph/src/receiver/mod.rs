@@ -1,6 +1,6 @@
 //! The type of the value a method is called on, in languages whose
 //! variables say it: Java, C#, PHP, Ruby, Rust, Python, Go, TypeScript,
-//! Kotlin, Dart and Swift.
+//! Kotlin, Dart, Swift and Scala.
 //! `writer.write()` lands on a
 //! method of `writer`'s declared type, or nowhere: a method of the same name
 //! on some other type is a guess.
@@ -14,6 +14,7 @@ mod dart;
 mod go;
 pub(crate) mod kotlin;
 mod python;
+mod scala;
 pub(crate) mod swift;
 mod typescript;
 
@@ -70,6 +71,7 @@ pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
         Lang::Kotlin if call.kind() == "call_expression" => return kotlin::of(call, source),
         Lang::Dart if call.kind() == "call_expression" => return dart::of(call, source),
         Lang::Swift if call.kind() == "call_expression" => return swift::of(call, source),
+        Lang::Scala if call.kind() == "call_expression" => return scala::of(call, source),
         _ => None,
     };
     let Some(value) = value else {
@@ -1208,6 +1210,7 @@ pub(crate) fn signature(lang: Lang, def: Node, source: &[u8]) -> (Option<String>
         (Lang::Kotlin, _) => kotlin::returns(def, source),
         (Lang::Dart, _) => dart::returns(def, source),
         (Lang::Swift, _) => swift::returns(def, source),
+        (Lang::Scala, _) => scala::returns(def, source),
         _ => None,
     };
     let extends = (lang == Lang::CSharp && def.kind() == "method_declaration")
@@ -1225,10 +1228,10 @@ pub(crate) fn signature(lang: Lang, def: Node, source: &[u8]) -> (Option<String>
             this.then(|| ty.rsplit("::").next().unwrap_or(&ty).to_owned())
         })
         .flatten()
-        .or_else(|| {
-            (lang == Lang::Kotlin)
-                .then(|| kotlin::extends(def, source))
-                .flatten()
+        .or_else(|| match lang {
+            Lang::Kotlin => kotlin::extends(def, source),
+            Lang::Scala => scala::extends(def, source),
+            _ => None,
         });
     (returns, extends)
 }

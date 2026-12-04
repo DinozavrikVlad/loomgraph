@@ -758,12 +758,7 @@ impl<'a> Resolver<'a> {
             .into_iter()
             .flatten()
             .copied()
-            .filter(|&c| self.def(c).kind.callable() && self.reaches(fi, c) && self.takes(c, call))
-            // A Rust macro and a function share no calls: `write!` is not `write()`.
-            .filter(|&c| {
-                self.sources[fi].lang != Some(Lang::Rust)
-                    || call.macro_call == (self.def(c).kind == DefKind::Macro)
-            })
+            .filter(|&c| self.may_call(fi, call, c))
             .collect();
         if let Some(decided) = self.by_receiver(fi, call, &all, bindings, imported) {
             return decided;
@@ -850,6 +845,44 @@ impl<'a> Resolver<'a> {
             }
         }
         placed(self.tiers(fi, &fits, imported))
+    }
+
+    /// Whether `call` can land on the definition at `c` at all, before its
+    /// name is weighed.
+    fn may_call(&self, fi: usize, call: &Call, c: usize) -> bool {
+        self.def(c).kind.callable()
+            && self.reaches(fi, c)
+            && self.takes(c, call)
+            && self.in_sight(fi, call, c)
+            // A Rust macro and a function share no calls: `write!` is not `write()`.
+            && (self.sources[fi].lang != Some(Lang::Rust)
+                || call.macro_call == (self.def(c).kind == DefKind::Macro))
+    }
+
+    /// Whether `call` can see the definition at `at`: a function defined
+    /// inside another function is seen only from inside that one, in the
+    /// languages that keep their local functions.
+    fn in_sight(&self, fi: usize, call: &Call, at: usize) -> bool {
+        let d = &self.defs[at];
+        if !self.sources[d.file].lang.is_some_and(Lang::local_functions) {
+            return true;
+        }
+        let owners = &self.def(at).owners;
+        let outer = (1..=owners.len())
+            .map(|k| owners[..k].join("::"))
+            .find(|scope| {
+                self.local[d.file].get(scope).is_some_and(|&o| {
+                    matches!(self.def(o).kind, DefKind::Function | DefKind::Method)
+                })
+            });
+        let Some(outer) = outer else {
+            return true;
+        };
+        d.file == fi
+            && call.from.is_some_and(|f| {
+                let from = self.sources[fi].facts.defs[f].qualified();
+                from == outer || from.starts_with(&format!("{outer}::"))
+            })
     }
 
     /// Whether some overload of `c` takes the argument labels of a Swift
@@ -1551,6 +1584,7 @@ impl<'a> Resolver<'a> {
                 vec![self.c_include(&s.path, i)]
             }
             Some(Lang::Kotlin) => vec![self.kotlin_import(i)],
+            Some(Lang::Scala) => vec![self.scala_import(i)],
             Some(Lang::Java) => vec![self.java_import(i)],
             Some(Lang::CSharp) => vec![self.csharp_import(i)],
             Some(Lang::Php) => vec![self.php_import(&s.path, i)],
@@ -1675,6 +1709,98 @@ impl<'a> Resolver<'a> {
             Target::External(format!("module:kotlin:{module}"))
         };
         Binding {
+            target,
+            ..Binding::default()
+        }
+    }
+
+    // Scala
+
+    /// `import a.b.Strings`: the file `a/b/Strings.scala` if the tree has
+    /// exactly one, as the usual layout puts it, else the one Scala file
+    /// that defines `Strings` at its top. `import a.b.Limits.check` takes
+    /// `check` from the file of `Limits`, and `import a.b.Limits._` imports
+    /// that file. A whole package, the standard library and Java's give no
+    /// edge; another library is a module.
+    fn scala_import(&self, i: &Import) -> Binding {
+        let spec = i.path.as_str();
+        let file = |dotted: &str| -> Option<String> {
+            let tails = ["scala", "sc"].map(|ext| format!("/{}.{ext}", dotted.replace('.', "/")));
+            let by_path: Vec<&&str> = self
+                .by_path
+                .keys()
+                .filter(|p| tails.iter().any(|t| p.ends_with(t.as_str())))
+                .collect();
+            if let [one] = by_path.as_slice() {
+                return Some((**one).to_owned());
+            }
+            let name = dotted.rsplit('.').next().unwrap_or(dotted);
+            let by_name: BTreeSet<String> = self
+                .by_name
+                .get(name)
+                .into_iter()
+                .flatten()
+                .filter(|&&c| {
+                    self.sources[self.defs[c].file].lang == Some(Lang::Scala)
+                        && self.def(c).kind.is_type()
+                        && self.def(c).owners.is_empty()
+                })
+                .map(|&c| self.sources[self.defs[c].file].path.clone())
+                .collect();
+            let mut by_name = by_name.into_iter();
+            match (by_name.next(), by_name.next()) {
+                (Some(one), None) => Some(one),
+                _ => None,
+            }
+        };
+        let wildcard = i.alias.as_deref() == Some("*");
+        let (head, last) = spec.rsplit_once('.').unwrap_or(("", spec));
+        let member = !wildcard && last.starts_with(char::is_lowercase);
+        let found = if member {
+            file(head)
+        } else {
+            file(spec).filter(|_| !wildcard || last.starts_with(char::is_uppercase))
+        };
+        // `import com.example.util`: a package of the tree, no file.
+        let package = |dotted: &str| {
+            let dir = dotted.replace('.', "/");
+            self.by_dir
+                .keys()
+                .any(|d| *d == dir || d.ends_with(&format!("/{dir}")))
+        };
+        let first = spec.split('.').next().unwrap_or(spec);
+        let target = match found {
+            Some(f) => Target::File(f),
+            None if matches!(first, "scala" | "java" | "javax" | "jdk")
+                || wildcard
+                || package(spec)
+                || package(head) =>
+            {
+                Target::Nowhere
+            }
+            None => {
+                let mut parts = spec.split('.');
+                let module = match (parts.next(), parts.next()) {
+                    (Some(a @ ("com" | "org" | "io" | "net" | "dev" | "me")), Some(b)) => {
+                        format!("{a}.{b}")
+                    }
+                    _ => first.to_owned(),
+                };
+                Target::External(format!("module:scala:{module}"))
+            }
+        };
+        let (alias, item) = match (member, &i.alias) {
+            (true, alias) => (
+                Some(alias.clone().unwrap_or_else(|| last.to_owned())),
+                Some(last.to_owned()),
+            ),
+            // `{Strings => S}`: `S(…)` builds a `Strings`.
+            (false, Some(alias)) if !wildcard => (Some(alias.clone()), Some(last.to_owned())),
+            _ => (None, None),
+        };
+        Binding {
+            alias,
+            item,
             target,
             ..Binding::default()
         }
