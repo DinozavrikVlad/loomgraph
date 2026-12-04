@@ -206,6 +206,27 @@ fn a_call_the_server_cant_take_is_a_protocol_error() {
 }
 
 #[test]
+fn a_line_that_is_not_utf8_is_a_parse_error_and_the_server_goes_on() {
+    let dir = repo();
+    let mut input =
+        b"{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"ping\", \"x\": \"\xff\"}\n".to_vec();
+    input.extend(request(2, "ping", json!({})).to_string().bytes());
+    input.push(b'\n');
+    let mut output = vec![];
+    loomgraph::mcp::serve(Cursor::new(input), &mut output, &dir.0).unwrap();
+    let replies: Vec<Value> = String::from_utf8(output)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(replies.len(), 2, "{replies:?}");
+    assert_eq!(replies[0]["error"]["code"], -32700);
+    assert_eq!(replies[0]["id"], Value::Null);
+    assert_eq!(replies[1]["id"], 2);
+    assert!(replies[1]["result"].is_object(), "{}", replies[1]);
+}
+
+#[test]
 fn the_command_serves_on_stdin_and_stdout() {
     let dir = repo();
     let mut child = Command::new(env!("CARGO_BIN_EXE_loomgraph"))
