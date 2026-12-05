@@ -151,12 +151,26 @@ impl Resolver<'_> {
         crate_root.then(|| root.clone())
     }
 
-    fn rust_crate_src(&self, path: &str) -> Option<String> {
+    /// The directory of the package `name` stands for in the file at
+    /// `path`: a dependency its package renames, else a package by its name.
+    fn rust_crate_dir(&self, path: &str, name: &str) -> Option<&String> {
+        let renamed = self
+            .rust_package_dir(path)
+            .and_then(|dir| self.rust_renamed.get(dir))
+            .and_then(|names| names.get(name));
+        self.rust_crates.get(renamed.map_or(name, String::as_str))
+    }
+
+    /// The directory of the package the file at `path` is in.
+    fn rust_package_dir(&self, path: &str) -> Option<&String> {
         self.rust_crates
             .values()
             .filter(|dir| dir.is_empty() || path.starts_with(&format!("{dir}/")))
             .max_by_key(|dir| dir.len())
-            .map(|dir| join(dir, "src"))
+    }
+
+    fn rust_crate_src(&self, path: &str) -> Option<String> {
+        self.rust_package_dir(path).map(|dir| join(dir, "src"))
     }
 
     pub(super) fn rust_import(&self, path: &str, i: &Import) -> Vec<Binding> {
@@ -245,7 +259,7 @@ impl Resolver<'_> {
                 rest = segments;
                 Some(self.rust_module_dir(path))
             }
-            name => match self.rust_crates.get(name) {
+            name => match self.rust_crate_dir(path, name) {
                 Some(dir) => Some(join(dir, "src")),
                 None => {
                     return Binding {

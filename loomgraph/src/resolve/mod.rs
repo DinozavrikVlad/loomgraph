@@ -127,6 +127,9 @@ struct Resolver<'a> {
     /// Per file, the definition id of each of its `defs`, in their order.
     of_def: Vec<Vec<usize>>,
     rust_crates: BTreeMap<String, String>,
+    /// By a package's directory, the dependencies its manifest renames:
+    /// the name the code uses to the package's.
+    rust_renamed: BTreeMap<String, BTreeMap<String, String>>,
     /// Per file, its Rust package and the packages whose code it can call:
     /// its own and those it depends on, by directory. `None` outside any
     /// package.
@@ -271,7 +274,7 @@ impl<'a> Resolver<'a> {
             of_def,
         } = index_defs(sources);
         let mut rust_crates = BTreeMap::new();
-        let mut rust_deps: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut rust_deps: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
         let mut go_modules = vec![];
         let mut dart_packages = BTreeMap::new();
         let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
@@ -313,6 +316,14 @@ impl<'a> Resolver<'a> {
         // The longest module path first, so a nested module wins.
         go_modules.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then(a.cmp(b)));
         let rust_reach = rust_reach(sources, &rust_crates, &rust_deps);
+        let rust_renamed = rust_deps
+            .iter()
+            .map(|(dir, deps)| {
+                let renamed = deps.iter().filter(|(key, package)| key != package);
+                (dir.clone(), renamed.cloned().collect())
+            })
+            .filter(|(_, renamed): &(String, BTreeMap<String, String>)| !renamed.is_empty())
+            .collect();
         Resolver {
             sources,
             by_path,
@@ -323,6 +334,7 @@ impl<'a> Resolver<'a> {
             local,
             of_def,
             rust_crates,
+            rust_renamed,
             rust_reach,
             rust_parent: HashMap::new(),
             go_modules,
