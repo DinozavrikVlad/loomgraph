@@ -16,7 +16,7 @@ use crate::cache::{self, Cache};
 use crate::graph::{FORMAT, Graph};
 
 /// The graph's file under the output folder.
-pub const GRAPH: &str = "graph.json";
+const GRAPH: &str = "graph.json";
 /// Next to the graph: what the files and this program looked like when it
 /// was built.
 const STAMP: &str = "stamp";

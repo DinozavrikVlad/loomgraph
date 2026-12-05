@@ -39,7 +39,7 @@ impl DefKind {
             "constant" => DefKind::Constant,
             "script" => DefKind::Script,
             "class" => DefKind::Class,
-            "resource" => DefKind::Resource,
+            // A Terraform resource is no query's: `hcl` makes it.
             _ => return None,
         })
     }

@@ -10,7 +10,7 @@ a component into TSX first. The program reads only these capture names:
 
 | Capture | On | Means |
 | --- | --- | --- |
-| `@definition.<kind>` | the defining node | A node of kind `function`, `method`, `type`, `interface`, `module`, `macro`, `constant`, `resource` (a Terraform resource, data source or provider), `class` (a CSS class) or `script` (a script of `package.json`, a job of a workflow, a systemd unit of a Nix module), named by `@name` |
+| `@definition.<kind>` | the defining node | A node of kind `function`, `method`, `type`, `interface`, `module`, `macro`, `constant`, `class` (a CSS class) or `script` (a script of `package.json`, a job of a workflow, a systemd unit of a Nix module), named by `@name` |
 | `@scope` | a block | Definitions inside belong to `@name`, which is not defined here (a Rust `impl`) |
 | `@owner` | a name | With a definition, the type it belongs to (a Go receiver). With a call, the qualifier before the name (`store` in `store.save()`) |
 | `@local` | a keyword | With a definition, it is seen only in its own file (a Lua `local function`) |
