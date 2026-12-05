@@ -326,40 +326,11 @@ impl Lang {
         }
     }
 
-    /// The compiled query, built once per process. The queries ship inside
-    /// the program and a test compiles each.
-    ///
-    /// # Panics
-    /// The query doesn't compile against the grammar: a bug in loomgraph.
-    pub fn query(self) -> &'static Query {
-        static QUERIES: [OnceLock<Query>; Lang::ALL.len()] =
-            [const { OnceLock::new() }; Lang::ALL.len()];
-        let at = Lang::ALL
-            .iter()
-            .position(|l| *l == self)
-            .unwrap_or_default();
-        QUERIES[at].get_or_init(|| {
-            Query::new(&self.grammar(), &self.source())
-                .unwrap_or_else(|e| panic!("the {} query does not compile: {e}", self.name()))
-        })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Lang;
-
-    #[test]
-    fn every_query_compiles() {
-        for lang in Lang::ALL {
-            let _ = lang.query();
-        }
-    }
-
-    /// The place of each language in `Lang::ALL`. A `match` must name every
-    /// variant, so a language added to the enum can't be left out here.
-    fn index(lang: Lang) -> usize {
-        match lang {
+    /// The place of the language in `Lang::ALL`. A `match` must name every
+    /// variant, so a language added to the enum can't be left out here; a
+    /// test checks that `Lang::ALL` lists it at this place.
+    const fn index(self) -> usize {
+        match self {
             Lang::Rust => 0,
             Lang::Go => 1,
             Lang::TypeScript => 2,
@@ -393,12 +364,44 @@ mod tests {
         }
     }
 
+    /// The compiled query, built once per process. The queries ship inside
+    /// the program and a test compiles each.
+    ///
+    /// # Panics
+    /// The query doesn't compile against the grammar, or the language is
+    /// not in `Lang::ALL`: a bug in loomgraph.
+    pub fn query(self) -> &'static Query {
+        static QUERIES: [OnceLock<Query>; Lang::ALL.len()] =
+            [const { OnceLock::new() }; Lang::ALL.len()];
+        QUERIES[self.index()].get_or_init(|| {
+            Query::new(&self.grammar(), &self.source())
+                .unwrap_or_else(|e| panic!("the {} query does not compile: {e}", self.name()))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Lang;
+
+    #[test]
+    fn every_query_compiles() {
+        for lang in Lang::ALL {
+            let _ = lang.query();
+        }
+    }
+
     /// A language left out of `Lang::ALL`, or listed twice, moves the ones
-    /// after it off their place, and `query()` finds a query by that place.
+    /// after it off their place: `query()` keeps each language's query at
+    /// the place `index` gives, in a table as long as `Lang::ALL`.
     #[test]
     fn every_language_is_in_all_at_its_place() {
         for (at, lang) in Lang::ALL.into_iter().enumerate() {
-            assert_eq!(index(lang), at, "{lang:?} is not at its place in Lang::ALL");
+            assert_eq!(
+                lang.index(),
+                at,
+                "{lang:?} is not at its place in Lang::ALL"
+            );
         }
     }
 }
