@@ -5,12 +5,8 @@
 
 use tree_sitter::Node;
 
-use super::result;
-use crate::extract::{Context, Init, Param, Receiver};
-
-fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
-    n.utf8_text(source).unwrap_or_default()
-}
+use super::{MAX_DEPTH, result};
+use crate::extract::{Context, Init, Param, Receiver, text, typed};
 
 /// What the call at `call` is made on: the value before `.`, or for
 /// `.f(…)` the type its context expects.
@@ -146,7 +142,7 @@ pub(crate) fn inits(root: Node, source: &[u8]) -> Vec<Init> {
 /// does not declare stays `Unchecked`: a property of a superclass or of an
 /// extension elsewhere.
 fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
-    if depth > 4 {
+    if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
     match value.kind() {
@@ -266,11 +262,6 @@ fn type_child(node: Node) -> Option<Node> {
     })
 }
 
-fn typed(ty: Option<Node>, source: &[u8]) -> Receiver {
-    ty.and_then(|t| type_name(t, source))
-        .map_or(Receiver::Unknown, Receiver::Typed)
-}
-
 /// The type of `name` where `at` reads it: a local `let` or `var` before
 /// it in the blocks around it, a parameter of the function, then a
 /// property of the type around or a global. A closure's or a loop's own
@@ -308,7 +299,7 @@ fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> 
                     if p.kind() == "parameter"
                         && p.child_by_field_name("name").map(|n| text(n, source)) == Some(name)
                     {
-                        return Some(typed(type_child(p), source));
+                        return Some(typed(type_child(p), source, type_name));
                     }
                 }
             }
@@ -355,7 +346,7 @@ fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
         .named_children(&mut cursor)
         .find(|c| c.kind() == "type_annotation")
     {
-        return Some(typed(type_child(annotation), source));
+        return Some(typed(type_child(annotation), source, type_name));
     }
     stmt.child_by_field_name("value")
         .map(|v| value(v, source, depth + 1))

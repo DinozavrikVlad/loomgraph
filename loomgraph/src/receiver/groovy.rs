@@ -6,12 +6,8 @@
 
 use tree_sitter::Node;
 
-use super::result;
-use crate::extract::Receiver;
-
-fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
-    n.utf8_text(source).unwrap_or_default()
-}
+use super::{MAX_DEPTH, result};
+use crate::extract::{Receiver, text, typed};
 
 /// What the call at `call` is made on: the value before `.` or `?.`. A
 /// bare `c(x)` where `c` is a local or a parameter calls a closure, which
@@ -40,7 +36,7 @@ pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
 /// the file doesn't declare is a class, read as one elsewhere; a lowercase
 /// one is a value whose type is not known here.
 fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
-    if depth > 4 {
+    if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
     match value.kind() {
@@ -78,10 +74,10 @@ fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
                 _ => Receiver::Unknown,
             }
         }
-        "object_creation_expression" => typed(value.child_by_field_name("type"), source),
+        "object_creation_expression" => typed(value.child_by_field_name("type"), source, type_name),
         "method_invocation" => result(value),
         "cast_expression" | "parenthesized_type_cast" => {
-            typed(value.child_by_field_name("type"), source)
+            typed(value.child_by_field_name("type"), source, type_name)
         }
         "parenthesized_expression" => value
             .named_child(0)
@@ -100,7 +96,7 @@ fn parent_class(at: Node, source: &[u8]) -> Receiver {
     let parent = class
         .named_children(&mut cursor)
         .find(|c| c.kind() == "superclass");
-    typed(parent.and_then(|p| p.named_child(0)), source)
+    typed(parent.and_then(|p| p.named_child(0)), source, type_name)
 }
 
 /// `a.b.C` as its names, when it is only names.
@@ -150,7 +146,7 @@ fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> 
                     .child_by_field_name("variable")
                     .is_some_and(|v| text(v, source) == name)
                 {
-                    return Some(typed(parent.child_by_field_name("type"), source));
+                    return Some(typed(parent.child_by_field_name("type"), source, type_name));
                 }
             }
             "for_statement" => {
@@ -168,6 +164,7 @@ fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> 
                     return Some(typed(
                         param.and_then(|p| p.child_by_field_name("type")),
                         source,
+                        type_name,
                     ));
                 }
             }
@@ -192,7 +189,7 @@ fn parameter(params: Node, name: &str, source: &[u8]) -> Option<Receiver> {
             p.child_by_field_name("name")
                 .is_some_and(|n| text(n, source) == name)
         })
-        .map(|p| typed(p.child_by_field_name("type"), source))
+        .map(|p| typed(p.child_by_field_name("type"), source, type_name))
 }
 
 /// The type a field of the class around `at` is declared with.
@@ -239,11 +236,6 @@ fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
             .child_by_field_name("value")
             .map_or(Receiver::Unknown, |v| value(v, source, depth + 1)),
     )
-}
-
-fn typed(ty: Option<Node>, source: &[u8]) -> Receiver {
-    ty.and_then(|t| type_name(t, source))
-        .map_or(Receiver::Unknown, Receiver::Typed)
 }
 
 /// `Foo` of `Foo`, `Foo<T>`; `Outer::Inner` of `a.b.Outer.Inner`; nothing

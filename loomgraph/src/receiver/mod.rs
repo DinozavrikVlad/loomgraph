@@ -7,7 +7,7 @@
 
 use tree_sitter::Node;
 
-use crate::extract::{Field, Receiver};
+use crate::extract::{Field, Receiver, text};
 use crate::lang::Lang;
 
 mod dart;
@@ -24,6 +24,12 @@ mod zig;
 
 pub(crate) use go::fields as go_fields;
 pub(crate) use zig::fields as zig_fields;
+
+/// How many steps reading a value's type may take before it gives up as
+/// `Unknown`; a step goes from a value to the one it rests on, a variable
+/// to what it was given or `a.b` to `a`. It keeps a long chain cheap and
+/// ends one that leads back to itself.
+const MAX_DEPTH: u8 = 4;
 
 /// What the call at `call` is made on.
 pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
@@ -103,23 +109,22 @@ pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
 
 /// The type of the value a Java or C# method is called on.
 fn java_like(lang: Lang, value: Node, source: &[u8]) -> Receiver {
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
-    let this = |n: Option<Node>| n.is_some_and(|n| text(n) == "this");
+    let this = |n: Option<Node>| n.is_some_and(|n| text(n, source) == "this");
     match value.kind() {
         "this" | "super" | "base" => Receiver::Unchecked,
-        "identifier" => match declared(lang, value, text(value), false, source) {
+        "identifier" => match declared(lang, value, text(value, source), false, source) {
             Some(found) => found,
             // `Strings.trim()`: a type, read as one elsewhere.
-            None if text(value).starts_with(char::is_uppercase) => Receiver::Unchecked,
+            None if text(value, source).starts_with(char::is_uppercase) => Receiver::Unchecked,
             None => Receiver::Unknown,
         },
         "field_access" if this(value.child_by_field_name("object")) => value
             .child_by_field_name("field")
-            .and_then(|f| declared(lang, value, text(f), true, source))
+            .and_then(|f| declared(lang, value, text(f, source), true, source))
             .unwrap_or(Receiver::Unknown),
         "member_access_expression" if this(value.child_by_field_name("expression")) => value
             .child_by_field_name("name")
-            .and_then(|f| declared(lang, value, text(f), true, source))
+            .and_then(|f| declared(lang, value, text(f, source), true, source))
             .unwrap_or(Receiver::Unknown),
         "object_creation_expression" => typed(lang, value.child_by_field_name("type"), source),
         "method_invocation" | "invocation_expression" => result(value),
@@ -203,7 +208,6 @@ fn declared(lang: Lang, at: Node, name: &str, fields: bool, source: &[u8]) -> Op
 /// The declaration of `name` that the node `scope` holds itself, among its
 /// children, or among the parameters it lists.
 fn in_scope(lang: Lang, scope: Node, name: &str, class: bool, source: &[u8]) -> Option<Receiver> {
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
     let mut nodes = vec![scope];
     let mut cursor = scope.walk();
     for child in scope.named_children(&mut cursor) {
@@ -225,7 +229,7 @@ fn in_scope(lang: Lang, scope: Node, name: &str, class: bool, source: &[u8]) -> 
         let params = scope.child_by_field_name("parameters");
         let inferred = nodes.iter().chain(params.as_ref()).any(|n| {
             n.kind() == "identifier"
-                && text(*n) == name
+                && text(*n, source) == name
                 && Some(*n) != scope.child_by_field_name("body")
         });
         if inferred {
@@ -250,8 +254,7 @@ fn in_scope(lang: Lang, scope: Node, name: &str, class: bool, source: &[u8]) -> 
 
 /// The type `node` gives `name`, if `node` declares it.
 fn declares(lang: Lang, node: Node, name: &str, source: &[u8]) -> Option<Receiver> {
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
-    let named = |n: Option<Node>| n.is_some_and(|n| text(n) == name);
+    let named = |n: Option<Node>| n.is_some_and(|n| text(n, source) == name);
     match node.kind() {
         // Java: `Foo x = …;`, `var x = new Foo();`, a field.
         "local_variable_declaration" | "field_declaration" | "constant_declaration"
@@ -355,19 +358,20 @@ fn with_value(lang: Lang, ty: Option<Node>, value: Option<Node>, source: &[u8]) 
 /// `$x->run()`: a parameter's type, or `new Foo()` assigned to `$x` in the
 /// same function. `$this->x->run()`: the declared type of property `x`.
 fn php(value: Node, source: &[u8]) -> Receiver {
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
     match value.kind() {
-        "variable_name" if text(value) == "$this" => Receiver::Unchecked,
-        "variable_name" => php_variable(value, text(value), source),
+        "variable_name" if text(value, source) == "$this" => Receiver::Unchecked,
+        "variable_name" => php_variable(value, text(value, source), source),
         "member_access_expression"
             if value
                 .child_by_field_name("object")
-                .is_some_and(|o| text(o) == "$this") =>
+                .is_some_and(|o| text(o, source) == "$this") =>
         {
             value
                 .child_by_field_name("name")
                 .filter(|n| n.kind() == "name")
-                .map_or(Receiver::Unknown, |n| php_property(value, text(n), source))
+                .map_or(Receiver::Unknown, |n| {
+                    php_property(value, text(n, source), source)
+                })
         }
         "object_creation_expression" => php_new(value, source),
         kind if PHP_CALLS.contains(&kind) => result(value),
@@ -394,7 +398,6 @@ const PHP_FUNCTIONS: [&str; 4] = [
 ];
 
 fn php_variable(at: Node, var: &str, source: &[u8]) -> Receiver {
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
     let mut scope = at.parent();
     while let Some(f) = scope {
         if !PHP_FUNCTIONS.contains(&f.kind()) {
@@ -405,13 +408,13 @@ fn php_variable(at: Node, var: &str, source: &[u8]) -> Receiver {
             let mut cursor = params.walk();
             if let Some(p) = params.named_children(&mut cursor).find(|p| {
                 p.child_by_field_name("name")
-                    .is_some_and(|n| text(n) == var)
+                    .is_some_and(|n| text(n, source) == var)
             }) {
                 return typed(Lang::Php, p.child_by_field_name("type"), source);
             }
         }
         let values = assigned(f, &PHP_FUNCTIONS, |left| {
-            left.kind() == "variable_name" && text(left) == var
+            left.kind() == "variable_name" && text(left, source) == var
         });
         if !values.is_empty() {
             return agreed(values.into_iter().map(|v| match v.kind() {
@@ -432,7 +435,6 @@ fn php_variable(at: Node, var: &str, source: &[u8]) -> Receiver {
 /// The declared type of property `name` of the class `at` sits in: a typed
 /// property or a promoted constructor parameter.
 fn php_property(at: Node, name: &str, source: &[u8]) -> Receiver {
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
     let var = format!("${name}");
     let Some(body) = ancestor(at, &["declaration_list"]) else {
         return Receiver::Unknown;
@@ -445,7 +447,7 @@ fn php_property(at: Node, name: &str, source: &[u8]) -> Receiver {
                 let declares_it = member.named_children(&mut inner).any(|e| {
                     e.kind() == "property_element"
                         && e.child_by_field_name("name")
-                            .is_some_and(|n| text(n) == var)
+                            .is_some_and(|n| text(n, source) == var)
                 });
                 if declares_it {
                     return typed(Lang::Php, member.child_by_field_name("type"), source);
@@ -454,7 +456,7 @@ fn php_property(at: Node, name: &str, source: &[u8]) -> Receiver {
             "method_declaration"
                 if member
                     .child_by_field_name("name")
-                    .is_some_and(|n| text(n) == "__construct") =>
+                    .is_some_and(|n| text(n, source) == "__construct") =>
             {
                 let Some(params) = member.child_by_field_name("parameters") else {
                     continue;
@@ -463,7 +465,7 @@ fn php_property(at: Node, name: &str, source: &[u8]) -> Receiver {
                 if let Some(p) = params.named_children(&mut inner).find(|p| {
                     p.kind() == "property_promotion_parameter"
                         && p.child_by_field_name("name")
-                            .is_some_and(|n| text(n) == var)
+                            .is_some_and(|n| text(n, source) == var)
                 }) {
                     return typed(Lang::Php, p.child_by_field_name("type"), source);
                 }
@@ -523,12 +525,11 @@ const RUST_UNWRAPS: [&str; 14] = [
 /// field of `self`, what a call returns. A closure parameter, a `for` or
 /// `match` binding or an expression is `Unknown`: no method fits.
 fn rust_value(value: Node, source: &[u8], depth: u8) -> Receiver {
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
-    if depth > 4 {
+    if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
     match value.kind() {
-        "identifier" => rust_variable(value, text(value), source, depth),
+        "identifier" => rust_variable(value, text(value, source), source, depth),
         "field_expression" => {
             let (Some(base), Some(field)) = (
                 value.child_by_field_name("value"),
@@ -537,7 +538,7 @@ fn rust_value(value: Node, source: &[u8], depth: u8) -> Receiver {
                 return Receiver::Unknown;
             };
             let base = if base.kind() == "self" {
-                match rust_field(value, text(field), source) {
+                match rust_field(value, text(field, source), source) {
                     Receiver::Unknown => {
                         rust_impl_type(value, source).map_or(Receiver::Unknown, Receiver::Typed)
                     }
@@ -548,7 +549,7 @@ fn rust_value(value: Node, source: &[u8], depth: u8) -> Receiver {
             };
             match base {
                 Receiver::Typed(_) | Receiver::Field(..) => {
-                    Receiver::Field(Box::new(base), text(field).to_owned())
+                    Receiver::Field(Box::new(base), text(field, source).to_owned())
                 }
                 _ => Receiver::Unknown,
             }
@@ -563,7 +564,7 @@ fn rust_value(value: Node, source: &[u8], depth: u8) -> Receiver {
                 .filter(|f| f.kind() == "field_expression")
                 .filter(|f| {
                     f.child_by_field_name("field")
-                        .is_some_and(|m| RUST_UNWRAPS.contains(&text(m)))
+                        .is_some_and(|m| RUST_UNWRAPS.contains(&text(m, source)))
                 });
             match unwrap.and_then(|f| f.child_by_field_name("value")) {
                 Some(inner) => rust_value(inner, source, depth + 1),
@@ -788,7 +789,6 @@ fn rust_local(at: Node, name: &str, source: &[u8]) -> bool {
 /// The declared type of field `name` of the type whose `impl` holds `at`,
 /// when the same file declares that struct.
 fn rust_field(at: Node, name: &str, source: &[u8]) -> Receiver {
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
     let Some(own) = rust_impl_type(at, source) else {
         return Receiver::Unknown;
     };
@@ -800,7 +800,7 @@ fn rust_field(at: Node, name: &str, source: &[u8]) -> Receiver {
     while let Some(n) = stack.pop() {
         if n.kind() == "struct_item"
             && n.child_by_field_name("name")
-                .is_some_and(|m| text(m) == own)
+                .is_some_and(|m| text(m, source) == own)
         {
             let Some(body) = n.child_by_field_name("body") else {
                 return Receiver::Unknown;
@@ -811,7 +811,7 @@ fn rust_field(at: Node, name: &str, source: &[u8]) -> Receiver {
                 .filter(|f| f.kind() == "field_declaration")
                 .find(|f| {
                     f.child_by_field_name("name")
-                        .is_some_and(|m| text(m) == name)
+                        .is_some_and(|m| text(m, source) == name)
                 })
                 .and_then(|f| f.child_by_field_name("type"))
                 .and_then(|t| rust_type(t, source))
@@ -915,11 +915,10 @@ const RUBY_CLASSES: [&str; 3] = ["class", "module", "singleton_class"];
 /// `x.run`: `x = Foo.new` in the same method, and nothing else assigned to
 /// it. `@x.run`: `@x = Foo.new` in the same class. `Foo.new.run`.
 fn ruby(value: Node, source: &[u8]) -> Receiver {
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
     match value.kind() {
         "self" | "constant" | "scope_resolution" => Receiver::Unchecked,
         "identifier" => {
-            let var = text(value);
+            let var = text(value, source);
             let Some(scope) = ancestor(value, &["method", "singleton_method", "program"]) else {
                 return Receiver::Unknown;
             };
@@ -929,7 +928,7 @@ fn ruby(value: Node, source: &[u8]) -> Receiver {
             let values = assigned(
                 scope,
                 &[&RUBY_METHODS[..], &RUBY_CLASSES[..]].concat(),
-                |left| left.kind() == "identifier" && text(left) == var,
+                |left| left.kind() == "identifier" && text(left, source) == var,
             );
             if values.is_empty() {
                 // Not a local: a method of the class, called without parentheses.
@@ -938,7 +937,7 @@ fn ruby(value: Node, source: &[u8]) -> Receiver {
             agreed(values.into_iter().map(|v| ruby_value(v, source)))
         }
         "instance_variable" => {
-            let var = text(value);
+            let var = text(value, source);
             let Some(scope) = ancestor(value, &RUBY_CLASSES) else {
                 return Receiver::Unknown;
             };
@@ -960,9 +959,8 @@ fn ruby_value(value: Node, source: &[u8]) -> Receiver {
 /// The type of field `@var` of the class `class`: what every assignment to
 /// it in the class makes with `Foo.new`.
 fn ruby_field(class: Node, var: &str, source: &[u8]) -> Receiver {
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
     let values = assigned(class, &RUBY_CLASSES, |left| {
-        left.kind() == "instance_variable" && text(left) == var
+        left.kind() == "instance_variable" && text(left, source) == var
     });
     agreed(values.into_iter().map(|v| ruby_new(v, source)))
 }
@@ -970,7 +968,6 @@ fn ruby_field(class: Node, var: &str, source: &[u8]) -> Receiver {
 /// `name` called bare in a class: the method of that name in the same class
 /// body, or its `attr_reader`, typed by what it returns.
 fn ruby_own_method(at: Node, name: &str, source: &[u8]) -> Receiver {
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
     let Some(class) = ancestor(at, &RUBY_CLASSES) else {
         return Receiver::Unknown;
     };
@@ -983,14 +980,14 @@ fn ruby_own_method(at: Node, name: &str, source: &[u8]) -> Receiver {
             "method"
                 if member
                     .child_by_field_name("name")
-                    .is_some_and(|n| text(n) == name) =>
+                    .is_some_and(|n| text(n, source) == name) =>
             {
                 return ruby_returns(member, source).map_or(Receiver::Unknown, Receiver::Typed);
             }
             "call"
-                if member
-                    .child_by_field_name("method")
-                    .is_some_and(|m| matches!(text(m), "attr_reader" | "attr_accessor")) =>
+                if member.child_by_field_name("method").is_some_and(|m| {
+                    matches!(text(m, source), "attr_reader" | "attr_accessor")
+                }) =>
             {
                 let Some(args) = member.child_by_field_name("arguments") else {
                     continue;
@@ -998,7 +995,7 @@ fn ruby_own_method(at: Node, name: &str, source: &[u8]) -> Receiver {
                 let mut inner = args.walk();
                 let names_it = args
                     .named_children(&mut inner)
-                    .any(|a| a.kind() == "simple_symbol" && text(a) == format!(":{name}"));
+                    .any(|a| a.kind() == "simple_symbol" && text(a, source) == format!(":{name}"));
                 if names_it {
                     return ruby_field(class, &format!("@{name}"), source);
                 }
@@ -1054,7 +1051,6 @@ fn ruby_returns(method: Node, source: &[u8]) -> Option<String> {
 /// Whether `var` is a parameter of the method `scope` or of a block that
 /// holds `at`.
 fn ruby_parameter(scope: Node, at: Node, var: &str, source: &[u8]) -> bool {
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
     let lists = |n: Node| -> bool {
         let mut cursor = n.walk();
         n.named_children(&mut cursor)
@@ -1067,7 +1063,7 @@ fn ruby_parameter(scope: Node, at: Node, var: &str, source: &[u8]) -> bool {
             .any(|params| {
                 let mut stack = vec![params];
                 while let Some(p) = stack.pop() {
-                    if p.kind() == "identifier" && text(p) == var {
+                    if p.kind() == "identifier" && text(p, source) == var {
                         return true;
                     }
                     let mut inner = p.walk();
@@ -1099,15 +1095,14 @@ fn ruby_new(node: Node, source: &[u8]) -> Receiver {
     {
         return Receiver::Unknown;
     }
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
     let class = node
         .child_by_field_name("receiver")
         .and_then(|r| match r.kind() {
-            "constant" => Some(text(r).to_owned()),
+            "constant" => Some(text(r, source).to_owned()),
             "scope_resolution" => {
-                let name = text(r.child_by_field_name("name")?);
+                let name = text(r.child_by_field_name("name")?, source);
                 Some(match r.child_by_field_name("scope") {
-                    Some(scope) => qualified(text(scope), name),
+                    Some(scope) => qualified(text(scope, source), name),
                     None => name.to_owned(),
                 })
             }
@@ -1192,7 +1187,6 @@ fn result(call: Node) -> Receiver {
 /// method the type it extends (`this Foo x`). A PHP `self` or `static` is
 /// returned as written: the caller knows the class.
 pub(crate) fn signature(lang: Lang, def: Node, source: &[u8]) -> (Option<String>, Option<String>) {
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
     let returns = match (lang, def.kind()) {
         (Lang::Java, "method_declaration") => {
             type_name(lang, def.child_by_field_name("type"), source)
@@ -1202,7 +1196,7 @@ pub(crate) fn signature(lang: Lang, def: Node, source: &[u8]) -> (Option<String>
         }
         (Lang::Php, "method_declaration" | "function_definition") => {
             let ty = def.child_by_field_name("return_type");
-            match ty.map(|t| text(t).trim_start_matches('?')) {
+            match ty.map(|t| text(t, source).trim_start_matches('?')) {
                 Some(own @ ("self" | "static")) => Some(own.to_owned()),
                 _ => type_name(lang, ty, source),
             }
@@ -1234,7 +1228,7 @@ pub(crate) fn signature(lang: Lang, def: Node, source: &[u8]) -> (Option<String>
             let mut inner = first.walk();
             let this = first
                 .named_children(&mut inner)
-                .any(|m| m.kind() == "modifier" && text(m) == "this");
+                .any(|m| m.kind() == "modifier" && text(m, source) == "this");
             let ty = type_name(lang, first.child_by_field_name("type"), source)?;
             this.then(|| ty.rsplit("::").next().unwrap_or(&ty).to_owned())
         })

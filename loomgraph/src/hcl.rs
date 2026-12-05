@@ -7,11 +7,7 @@
 
 use tree_sitter::Node;
 
-use crate::extract::{Call, Def, DefKind, FileFacts, Import, Receiver, line_of};
-
-fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
-    n.utf8_text(source).unwrap_or_default()
-}
+use crate::extract::{Call, Def, DefKind, FileFacts, Import, Receiver, line_of, text};
 
 pub(crate) fn facts(root: Node, source: &[u8], out: &mut FileFacts) {
     // A license header is a comment before the body.

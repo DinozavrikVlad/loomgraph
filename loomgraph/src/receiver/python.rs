@@ -3,8 +3,8 @@
 
 use tree_sitter::Node;
 
-use super::{agreed, ancestor, result};
-use crate::extract::Receiver;
+use super::{MAX_DEPTH, agreed, ancestor, result};
+use crate::extract::{Receiver, text, typed};
 
 /// Annotations that hold the type in their first argument.
 const WRAPPERS: [&str; 6] = [
@@ -42,13 +42,9 @@ const CONTAINERS: [&str; 22] = [
     "AsyncGenerator",
 ];
 
-fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
-    n.utf8_text(source).unwrap_or_default()
-}
-
 /// The type of the value `value` where it is written.
 pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
-    if depth > 4 {
+    if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
     match value.kind() {
@@ -173,7 +169,7 @@ fn parameter(function: Node, name: &str, source: &[u8]) -> Option<Receiver> {
             }
         };
         if own.is_some_and(|o| o.kind() == "identifier" && text(o, source) == name) {
-            return Some(ty.map_or(Receiver::Unknown, |t| typed(t, source)));
+            return Some(typed(ty, source, type_name));
         }
     }
     None
@@ -216,7 +212,7 @@ fn bound(body: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
                 if let Some(left) = n.child_by_field_name("left") {
                     if left.kind() == "identifier" && text(left, source) == name {
                         if let Some(ty) = n.child_by_field_name("type") {
-                            annotated.push(typed(ty, source));
+                            annotated.push(typed(Some(ty), source, type_name));
                         } else if let Some(right) = innermost(n) {
                             values.push(right);
                         }
@@ -248,7 +244,7 @@ fn bound(body: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
                     .filter(|p| p.parent().is_some_and(|c| c.kind() == "except_clause"))
                     .and_then(|p| p.named_child(0))
                     .filter(|c| matches!(c.kind(), "identifier" | "attribute"));
-                annotated.push(caught.map_or(Receiver::Unknown, |c| typed(c, source)));
+                annotated.push(typed(caught, source, type_name));
             }
             _ => {}
         }
@@ -356,7 +352,7 @@ fn field(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
                     .is_some_and(|l| l.kind() == "identifier" && text(l, source) == name)
                 {
                     if let Some(ty) = a.child_by_field_name("type") {
-                        annotated.push(typed(ty, source));
+                        annotated.push(typed(Some(ty), source, type_name));
                     } else if let Some(right) = innermost(a) {
                         values.push(right);
                     }
@@ -369,9 +365,7 @@ fn field(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
                         .is_some_and(|n| text(n, source) == name)
                 {
                     // A property: what it returns.
-                    return def
-                        .child_by_field_name("return_type")
-                        .map_or(Receiver::Unknown, |t| typed(t, source));
+                    return typed(def.child_by_field_name("return_type"), source, type_name);
                 }
                 let Some(inner) = def.child_by_field_name("body") else {
                     continue;
@@ -386,7 +380,7 @@ fn field(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
                             .is_some_and(|l| is_self_attribute(l, name, source))
                     {
                         if let Some(ty) = n.child_by_field_name("type") {
-                            annotated.push(typed(ty, source));
+                            annotated.push(typed(Some(ty), source, type_name));
                         } else if let Some(right) = innermost(n) {
                             values.push(right);
                         }
@@ -412,10 +406,6 @@ fn is_self_attribute(node: Node, name: &str, source: &[u8]) -> bool {
         && node
             .child_by_field_name("attribute")
             .is_some_and(|a| text(a, source) == name)
-}
-
-fn typed(ty: Node, source: &[u8]) -> Receiver {
-    type_name(ty, source).map_or(Receiver::Unknown, Receiver::Typed)
 }
 
 /// The class an annotation names: `Foo` of `Foo`, `mod.Foo`, `"Foo"`,

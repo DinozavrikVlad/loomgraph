@@ -4,12 +4,8 @@
 
 use tree_sitter::Node;
 
-use super::result;
-use crate::extract::Receiver;
-
-fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
-    n.utf8_text(source).unwrap_or_default()
-}
+use super::{MAX_DEPTH, result};
+use crate::extract::{Receiver, text, typed};
 
 /// What the call at `call` is made on: the value before `.`. A bare
 /// `f(x)` where `f` is a parameter or a `val` calls a value, which no
@@ -33,7 +29,7 @@ pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
 /// this file doesn't declare is an object or a type, read as one
 /// elsewhere; a lowercase one is a value whose type is not known here.
 fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
-    if depth > 4 {
+    if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
     match value.kind() {
@@ -71,7 +67,7 @@ fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
                 _ => Receiver::Unknown,
             }
         }
-        "instance_expression" => typed(type_of_new(value), source),
+        "instance_expression" => typed(type_of_new(value), source, type_name),
         "call_expression" => constructed(value, source).unwrap_or_else(|| result(value)),
         "parenthesized_expression" => value
             .named_child(0)
@@ -95,7 +91,7 @@ fn parent_class(at: Node, source: &[u8]) -> Receiver {
         .filter(Node::is_named)
         .collect();
     match types.as_slice() {
-        [one] => typed(Some(*one), source),
+        [one] => typed(Some(*one), source, type_name),
         _ => Receiver::Unknown,
     }
 }
@@ -203,7 +199,7 @@ fn bound(pattern: Node, name: &str, source: &[u8]) -> Option<Receiver> {
             && n.child_by_field_name("pattern")
                 .is_some_and(|p| p.kind() == "identifier" && text(p, source) == name)
         {
-            return Some(typed(n.child_by_field_name("type"), source));
+            return Some(typed(n.child_by_field_name("type"), source, type_name));
         }
         if n.kind() == "identifier" && text(n, source) == name {
             return Some(Receiver::Unknown);
@@ -234,7 +230,7 @@ fn parameter(params: Node, name: &str, source: &[u8]) -> Option<Receiver> {
                 if n.child_by_field_name("name")
                     .is_some_and(|p| text(p, source) == name) =>
             {
-                return Some(typed(n.child_by_field_name("type"), source));
+                return Some(typed(n.child_by_field_name("type"), source, type_name));
             }
             "identifier" if text(n, source) == name => return Some(Receiver::Unknown),
             "parameters" | "bindings" | "class_parameters" => {
@@ -283,17 +279,12 @@ fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
         return None;
     }
     if let Some(ty) = stmt.child_by_field_name("type") {
-        return Some(typed(Some(ty), source));
+        return Some(typed(Some(ty), source, type_name));
     }
     Some(
         stmt.child_by_field_name("value")
             .map_or(Receiver::Unknown, |v| value(v, source, depth + 1)),
     )
-}
-
-fn typed(ty: Option<Node>, source: &[u8]) -> Receiver {
-    ty.and_then(|t| type_name(t, source))
-        .map_or(Receiver::Unknown, Receiver::Typed)
 }
 
 /// `Foo` of `Foo`, `Foo[T]`, `a.b.Foo`; nothing for a function, tuple or
@@ -322,7 +313,7 @@ pub(super) fn returns(def: Node, source: &[u8]) -> Option<String> {
     }
     let body = def.child_by_field_name("body")?;
     let made = match body.kind() {
-        "instance_expression" => typed(type_of_new(body), source),
+        "instance_expression" => typed(type_of_new(body), source, type_name),
         "call_expression" => constructed(body, source)?,
         _ => return None,
     };
@@ -341,7 +332,7 @@ pub(super) fn extends(def: Node, source: &[u8]) -> Option<String> {
     let extension = super::ancestor(def, &["extension_definition"])?;
     let params = extension.child_by_field_name("parameters")?;
     let first = params.named_child(0)?;
-    match typed(first.child_by_field_name("type"), source) {
+    match typed(first.child_by_field_name("type"), source, type_name) {
         Receiver::Typed(ty) => Some(ty),
         _ => None,
     }

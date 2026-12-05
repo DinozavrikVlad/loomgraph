@@ -6,11 +6,7 @@ use std::collections::HashMap;
 
 use tree_sitter::Node;
 
-use crate::extract::{FileFacts, Import, line_of};
-
-fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
-    n.utf8_text(source).unwrap_or_default()
-}
+use crate::extract::{FileFacts, Import, line_of, text};
 
 pub(crate) fn facts(root: Node, source: &[u8], out: &mut FileFacts) {
     merge_clauses(out);

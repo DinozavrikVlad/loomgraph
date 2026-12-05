@@ -5,12 +5,8 @@
 
 use tree_sitter::Node;
 
-use super::result;
-use crate::extract::Receiver;
-
-fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
-    n.utf8_text(source).unwrap_or_default()
-}
+use super::{MAX_DEPTH, result};
+use crate::extract::{Receiver, text, typed};
 
 /// What the call at `call` is made on: the value before `.` or `?.`.
 pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
@@ -29,7 +25,7 @@ pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
 /// does not declare stays `Unchecked`: a field of a superclass, a
 /// top-level variable of another file.
 fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
-    if depth > 4 {
+    if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
     match value.kind() {
@@ -49,7 +45,7 @@ fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
         }
         "call_expression" => constructed(value, source).unwrap_or_else(|| result(value)),
         "new_expression" | "const_object_expression" => {
-            typed(value.child_by_field_name("type"), source)
+            typed(value.child_by_field_name("type"), source, type_name)
         }
         // `await f()` is read as a unary expression around the await.
         "unary_expression"
@@ -151,7 +147,7 @@ fn local(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
     }
     let init = found?;
     Some(match (ty, init) {
-        (Some(ty), _) => typed(Some(ty), source),
+        (Some(ty), _) => typed(Some(ty), source, type_name),
         (None, Some(v)) => value(v, source, depth + 1),
         (None, None) => Receiver::Unknown,
     })
@@ -185,7 +181,7 @@ fn parameter(def: Node, name: &str, source: &[u8]) -> Option<Receiver> {
     {
         return field(def, name, source, 0);
     }
-    Some(typed(type_child(p), source))
+    Some(typed(type_child(p), source, type_name))
 }
 
 /// The type a field of the class around `at` is declared with.
@@ -238,7 +234,7 @@ fn declared(decl: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
                 .is_some_and(|n| text(n, source) == name)
             {
                 return Some(match (ty, one.child_by_field_name("value")) {
-                    (Some(ty), _) => typed(Some(ty), source),
+                    (Some(ty), _) => typed(Some(ty), source, type_name),
                     (None, Some(v)) => value(v, source, depth + 1),
                     (None, None) => Receiver::Unknown,
                 });
@@ -252,11 +248,6 @@ fn type_child(node: Node) -> Option<Node> {
     let mut cursor = node.walk();
     node.named_children(&mut cursor)
         .find(|n| n.kind() == "type")
-}
-
-fn typed(ty: Option<Node>, source: &[u8]) -> Receiver {
-    ty.and_then(|t| type_name(t, source))
-        .map_or(Receiver::Unknown, Receiver::Typed)
 }
 
 /// `Foo` of `Foo`, `Foo<T>`, `Foo?`, `p.Foo`; `T` of `Future<T>` and

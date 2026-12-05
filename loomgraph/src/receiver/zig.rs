@@ -6,12 +6,8 @@
 
 use tree_sitter::Node;
 
-use super::result;
-use crate::extract::{Field, Receiver};
-
-fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
-    n.utf8_text(source).unwrap_or_default()
-}
+use super::{MAX_DEPTH, result};
+use crate::extract::{Field, Receiver, text, typed};
 
 /// What the call at `call` is made on. A bare `f(x)` where `f` is a local
 /// or a parameter calls a function pointer, which no definition fits.
@@ -51,7 +47,7 @@ fn object(node: Node, source: &[u8]) -> Receiver {
 
 /// The type of the value `value` where it is written.
 fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
-    if depth > 4 {
+    if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
     match value.kind() {
@@ -79,7 +75,7 @@ fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
             }
         }
         "call_expression" => result(value),
-        "struct_initializer" => typed(value.named_child(0), source),
+        "struct_initializer" => typed(value.named_child(0), source, type_name),
         "try_expression" | "parenthesized_expression" | "address_of_expression" => value
             .named_child(0)
             .map_or(Receiver::Unknown, |v| self::value(v, source, depth + 1)),
@@ -154,7 +150,7 @@ fn namespace(decl: Node, source: &[u8], depth: u8) -> bool {
 }
 
 fn path_to_namespace(value: Node, source: &[u8], depth: u8) -> bool {
-    if depth > 4 {
+    if depth > MAX_DEPTH {
         return false;
     }
     match value.kind() {
@@ -214,7 +210,7 @@ fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> 
                     })
                 });
                 if let Some(p) = found {
-                    return Some(typed(p.child_by_field_name("type"), source));
+                    return Some(typed(p.child_by_field_name("type"), source, type_name));
                 }
                 return None;
             }
@@ -250,17 +246,12 @@ fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
         return None;
     }
     if let Some(ty) = stmt.child_by_field_name("type") {
-        return Some(typed(Some(ty), source));
+        return Some(typed(Some(ty), source, type_name));
     }
     Some(
         stmt.named_child(1)
             .map_or(Receiver::Unknown, |v| value(v, source, depth + 1)),
     )
-}
-
-fn typed(ty: Option<Node>, source: &[u8]) -> Receiver {
-    ty.and_then(|t| type_name(t, source))
-        .map_or(Receiver::Unknown, Receiver::Typed)
 }
 
 /// The named type a type node gives: `Foo` of `Foo`, `*Foo`, `?*const

@@ -5,11 +5,7 @@
 
 use tree_sitter::Node;
 
-use crate::extract::Receiver;
-
-fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
-    n.utf8_text(source).unwrap_or_default()
-}
+use crate::extract::{Receiver, text};
 
 /// What a name is bound to where it is read.
 enum Bound {

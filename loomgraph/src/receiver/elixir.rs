@@ -5,7 +5,7 @@
 
 use tree_sitter::Node;
 
-use crate::extract::Receiver;
+use crate::extract::{Receiver, text};
 
 const DEFINES: [&str; 7] = [
     "def",
@@ -16,10 +16,6 @@ const DEFINES: [&str; 7] = [
     "defguardp",
     "defdelegate",
 ];
-
-fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
-    n.utf8_text(source).unwrap_or_default()
-}
 
 pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
     if head(call, source) || in_attribute(call) {

@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use tree_sitter::Node;
 
-use crate::extract::Hit;
+use crate::extract::{Hit, text};
 
 /// Drops the constants that are modules, `const fs = require('fs')`, and
 /// adds the reads of the file's own constants and imported names that are
@@ -121,10 +121,6 @@ fn walk<'t>(root: Node<'t>, visit: &mut impl FnMut(Node<'t>)) {
             }
         }
     }
-}
-
-fn text<'s>(node: Node, source: &'s [u8]) -> &'s str {
-    node.utf8_text(source).unwrap_or_default()
 }
 
 fn is_capitals(name: &str) -> bool {

@@ -6,12 +6,8 @@
 
 use tree_sitter::Node;
 
-use super::result;
-use crate::extract::Receiver;
-
-fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
-    n.utf8_text(source).unwrap_or_default()
-}
+use super::{MAX_DEPTH, result};
+use crate::extract::{Receiver, text, typed};
 
 /// What the call at `call` is made on: the value before `.`, or for a bare
 /// name the closures around it.
@@ -29,7 +25,7 @@ pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
 /// does not declare stays `Unchecked`: a property of a superclass or of a
 /// closure's receiver, declared elsewhere.
 pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
-    if depth > 4 {
+    if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
     match value.kind() {
@@ -152,7 +148,7 @@ fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> 
                         if p.kind() == "variable_declaration"
                             && declared_name(p, source) == Some(name)
                         {
-                            return Some(typed(type_child(p), source));
+                            return Some(typed(type_child(p), source, type_name));
                         }
                     }
                 }
@@ -166,7 +162,7 @@ fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> 
                     let mut inner = params.walk();
                     for p in params.named_children(&mut inner) {
                         if p.kind() == "parameter" && declared_name(p, source) == Some(name) {
-                            return Some(typed(type_child(p), source));
+                            return Some(typed(type_child(p), source, type_name));
                         }
                     }
                 }
@@ -207,7 +203,7 @@ fn class_property(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Rece
                     let mut each = params.walk();
                     for p in params.named_children(&mut each) {
                         if p.kind() == "class_parameter" && declared_name(p, source) == Some(name) {
-                            return Some(typed(type_child(p), source));
+                            return Some(typed(type_child(p), source, type_name));
                         }
                     }
                 }
@@ -244,7 +240,7 @@ fn declares(property: Node, name: &str, source: &[u8], depth: u8) -> Option<Rece
         return None;
     }
     if let Some(ty) = type_child(*var) {
-        return Some(typed(Some(ty), source));
+        return Some(typed(Some(ty), source, type_name));
     }
     // Delegated (`by lazy { … }`) or with a getter: no value to read here.
     if children
@@ -276,11 +272,6 @@ fn type_child(node: Node) -> Option<Node> {
             "user_type" | "nullable_type" | "parenthesized_type" | "function_type"
         )
     })
-}
-
-fn typed(ty: Option<Node>, source: &[u8]) -> Receiver {
-    ty.and_then(|t| type_name(t, source))
-        .map_or(Receiver::Unknown, Receiver::Typed)
 }
 
 /// `Foo` of `Foo`, `Foo<T>`, `Foo?`, `a.b.Foo`; nothing for a function

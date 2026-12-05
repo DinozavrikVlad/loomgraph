@@ -5,8 +5,8 @@
 
 use tree_sitter::Node;
 
-use super::{agreed, ancestor, result};
-use crate::extract::Receiver;
+use super::{MAX_DEPTH, agreed, ancestor, result};
+use crate::extract::{Receiver, text, typed};
 
 const FUNCTIONS: [&str; 6] = [
     "function_declaration",
@@ -19,13 +19,9 @@ const FUNCTIONS: [&str; 6] = [
 
 const CLASSES: [&str; 3] = ["class_declaration", "abstract_class_declaration", "class"];
 
-fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
-    n.utf8_text(source).unwrap_or_default()
-}
-
 /// The type of the value `value` where it is written.
 pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
-    if depth > 4 {
+    if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
     match value.kind() {
@@ -72,7 +68,7 @@ pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
                 .checked_sub(1)
                 .and_then(|i| u32::try_from(i).ok())
                 .and_then(|i| value.named_child(i));
-            typed(ty, source)
+            typed(ty, source, type_name)
         }
         "await_expression"
         | "parenthesized_expression"
@@ -176,7 +172,7 @@ fn parameter(function: Node, name: &str, source: &[u8]) -> Option<Receiver> {
         };
         if pattern.kind() == "identifier" && text(pattern, source) == name {
             return Some(match p.child_by_field_name("type") {
-                Some(ty) => typed(Some(ty), source),
+                Some(ty) => typed(Some(ty), source, type_name),
                 None => documented(function, &["param", "arg", "argument"], Some(name), source),
             });
         }
@@ -209,7 +205,7 @@ fn declares(node: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
                 };
                 if target.kind() == "identifier" && text(target, source) == name {
                     if let Some(ty) = d.child_by_field_name("type") {
-                        return Some(typed(Some(ty), source));
+                        return Some(typed(Some(ty), source, type_name));
                     }
                     if let Some(ty) = jsdoc(node, source).and_then(|doc| tag(doc, &["type"], None))
                     {
@@ -263,7 +259,7 @@ fn field(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
                     .is_some_and(|n| text(n, source) == name) =>
             {
                 if let Some(ty) = member.child_by_field_name("type") {
-                    return typed(Some(ty), source);
+                    return typed(Some(ty), source, type_name);
                 }
                 if let Some(ty) = jsdoc(member, source).and_then(|doc| tag(doc, &["type"], None)) {
                     return jsdoc_typed(&ty);
@@ -292,7 +288,7 @@ fn field(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
                         && p.child_by_field_name("pattern")
                             .is_some_and(|n| text(n, source) == name)
                     {
-                        return typed(p.child_by_field_name("type"), source);
+                        return typed(p.child_by_field_name("type"), source, type_name);
                     }
                 }
             }
@@ -481,11 +477,6 @@ fn split_union(ty: &str) -> Vec<&str> {
     }
     parts.push(&ty[start..]);
     parts
-}
-
-fn typed(ty: Option<Node>, source: &[u8]) -> Receiver {
-    ty.and_then(|t| type_name(t, source))
-        .map_or(Receiver::Unknown, Receiver::Typed)
 }
 
 /// The class or interface a type names: `Foo` of `Foo`, `ns.Foo`,

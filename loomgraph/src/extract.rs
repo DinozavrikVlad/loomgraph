@@ -807,7 +807,6 @@ fn scala_imports(root: Node, source: &[u8]) -> Vec<Import> {
 /// wildcard (`a.b.*`) is `a.b` with the alias `*`, and `import a.b.C as D`
 /// is `a.b.C` with the item `C` and the alias `D`.
 fn groovy_imports(root: Node, source: &[u8]) -> Vec<Import> {
-    let text = |n: Node| n.utf8_text(source).unwrap_or_default();
     let mut found = vec![];
     let mut cursor = root.walk();
     for node in root.named_children(&mut cursor) {
@@ -817,13 +816,13 @@ fn groovy_imports(root: Node, source: &[u8]) -> Vec<Import> {
         let Some(name) = node.child_by_field_name("name") else {
             continue;
         };
-        let name: String = text(name).split_whitespace().collect();
+        let name: String = text(name, source).split_whitespace().collect();
         let alias = node
             .child_by_field_name("alias")
-            .map(|a| text(a).to_owned());
-        let words: Vec<&str> = text(node).split_whitespace().collect();
+            .map(|a| text(a, source).to_owned());
+        let words: Vec<&str> = text(node, source).split_whitespace().collect();
         let fixed = words.get(1) == Some(&"static");
-        let wildcard = text(node).trim_end().ends_with('*');
+        let wildcard = text(node, source).trim_end().ends_with('*');
         let (head, last) = name.rsplit_once('.').unwrap_or(("", &name));
         let (path, alias, item) = match (wildcard, fixed) {
             (true, _) => (name.clone(), Some("*".to_owned()), None),
@@ -991,6 +990,22 @@ fn last_row(node: Node) -> usize {
 
 pub(crate) fn line_of(node: Node) -> u32 {
     u32::try_from(node.start_position().row + 1).unwrap_or(u32::MAX)
+}
+
+/// The source text of `node`; empty if it is not UTF-8.
+pub(crate) fn text<'s>(node: Node, source: &'s [u8]) -> &'s str {
+    node.utf8_text(source).unwrap_or_default()
+}
+
+/// A value of the type `type_name` reads off the type node `ty`; `Unknown`
+/// when there is no node or it names no type a method can be looked up on.
+pub(crate) fn typed(
+    ty: Option<Node>,
+    source: &[u8],
+    type_name: fn(Node, &[u8]) -> Option<String>,
+) -> Receiver {
+    ty.and_then(|t| type_name(t, source))
+        .map_or(Receiver::Unknown, Receiver::Typed)
 }
 
 /// A span that owns what sits inside it: a definition or a scope.

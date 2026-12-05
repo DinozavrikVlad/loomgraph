@@ -4,16 +4,12 @@
 
 use tree_sitter::Node;
 
-use super::result;
-use crate::extract::{Field, Receiver};
-
-fn text<'s>(n: Node, source: &'s [u8]) -> &'s str {
-    n.utf8_text(source).unwrap_or_default()
-}
+use super::{MAX_DEPTH, result};
+use crate::extract::{Field, Receiver, text, typed};
 
 /// The type of the value `value` where it is written.
 pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
-    if depth > 4 {
+    if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
     let inner = |field: &str| {
@@ -42,7 +38,7 @@ pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
         // `xs[i]`: what the slice or the map holds.
         "index_expression" => element(inner("operand")),
         "composite_literal" | "type_assertion_expression" => {
-            typed(value.child_by_field_name("type"), source)
+            typed(value.child_by_field_name("type"), source, type_name)
         }
         // `&Foo{}`, `*p`; not `<-ch`, which gives what the channel holds.
         "unary_expression"
@@ -61,7 +57,7 @@ pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
                 let arg = value
                     .child_by_field_name("arguments")
                     .and_then(|a| a.named_child(0));
-                return typed(arg, source);
+                return typed(arg, source, type_name);
             }
             result(value)
         }
@@ -214,7 +210,7 @@ fn declares(node: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
     };
     let at = names.iter().position(|n| text(*n, source) == name)?;
     if ty.is_some() {
-        return Some(typed(ty, source));
+        return Some(typed(ty, source, type_name));
     }
     Some(match values.as_slice() {
         [one] if names.len() > 1 => {
@@ -257,11 +253,6 @@ fn element(of: Receiver) -> Receiver {
         }
         _ => Receiver::Unknown,
     }
-}
-
-fn typed(ty: Option<Node>, source: &[u8]) -> Receiver {
-    ty.and_then(|t| type_name(t, source))
-        .map_or(Receiver::Unknown, Receiver::Typed)
 }
 
 /// The named type a type node gives: `Foo` of `Foo`, `*Foo`, `pkg.Foo`,
