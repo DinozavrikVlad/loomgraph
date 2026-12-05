@@ -5,7 +5,7 @@
 
 use tree_sitter::Node;
 
-use super::{MAX_DEPTH, result};
+use super::{MAX_DEPTH, MAX_NESTING, result};
 use crate::extract::{Context, Init, Param, Receiver, text, typed};
 
 /// What the call at `call` is made on: the value before `.`, or for
@@ -25,11 +25,20 @@ pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
 
 /// The type the place of the value `at` expects: an argument's parameter,
 /// a declared property, what the function around returns, a parameter's
-/// default, or one value of an array literal in one of those.
-fn expected(at: Node, source: &[u8]) -> Option<Context> {
-    let parent = at.parent()?;
-    match parent.kind() {
-        "array_literal" => Some(Context::Element(Box::new(expected(parent, source)?))),
+/// default, or one value of an array literal in one of those; nothing in
+/// arrays nested deeper than `MAX_NESTING`.
+fn expected(mut at: Node, source: &[u8]) -> Option<Context> {
+    let mut arrays = 0;
+    let mut parent = at.parent()?;
+    while parent.kind() == "array_literal" {
+        arrays += 1;
+        if arrays > MAX_NESTING {
+            return None;
+        }
+        at = parent;
+        parent = at.parent()?;
+    }
+    let mut context = match parent.kind() {
         "value_argument" => {
             let label = parent
                 .child_by_field_name("name")
@@ -70,7 +79,11 @@ fn expected(at: Node, source: &[u8]) -> Option<Context> {
             returned(at, source)
         }
         _ => None,
+    }?;
+    for _ in 0..arrays {
+        context = Context::Element(Box::new(context));
     }
+    Some(context)
 }
 
 /// The type a type node declares, with the type of one value of an array.
@@ -208,25 +221,38 @@ fn constructed(call: Node, source: &[u8]) -> Option<Receiver> {
 }
 
 /// `a.b.C` as its names, when it is only names.
-fn names(node: Node, source: &[u8]) -> Option<Vec<String>> {
-    match node.kind() {
-        "simple_identifier" => Some(vec![text(node, source).to_owned()]),
-        "navigation_expression" => {
-            let mut parts = names(node.child_by_field_name("target")?, source)?;
-            let last = node
-                .child_by_field_name("suffix")?
-                .child_by_field_name("suffix")?;
-            (last.kind() == "simple_identifier")
-                .then(|| parts.push(text(last, source).to_owned()))?;
-            Some(parts)
+fn names(mut node: Node, source: &[u8]) -> Option<Vec<String>> {
+    let mut parts = vec![];
+    loop {
+        match node.kind() {
+            "simple_identifier" => break,
+            "navigation_expression" => {
+                let last = node
+                    .child_by_field_name("suffix")?
+                    .child_by_field_name("suffix")
+                    .filter(|l| l.kind() == "simple_identifier")?;
+                parts.push(text(last, source).to_owned());
+                node = node.child_by_field_name("target")?;
+            }
+            _ => return None,
         }
-        _ => None,
     }
+    parts.push(text(node, source).to_owned());
+    parts.reverse();
+    Some(parts)
 }
 
 /// The name a type node names: `Foo` of `Foo<T>` or `Foo?`, `Outer::Inner`
 /// of `Outer.Inner`, `Array` of `[Foo]`.
-fn type_name(ty: Node, source: &[u8]) -> Option<String> {
+fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
+    loop {
+        ty = match ty.kind() {
+            "optional_type" => ty.child_by_field_name("wrapped")?,
+            // `P.Type`: a static method of `P` is called on it.
+            "metatype" => ty.named_child(0)?,
+            _ => break,
+        };
+    }
     match ty.kind() {
         "user_type" => {
             let mut cursor = ty.walk();
@@ -241,9 +267,6 @@ fn type_name(ty: Node, source: &[u8]) -> Option<String> {
                 [.., outer, inner] => Some(format!("{outer}::{inner}")),
             }
         }
-        "optional_type" => type_name(ty.child_by_field_name("wrapped")?, source),
-        // `P.Type`: a static method of `P` is called on it.
-        "metatype" => type_name(ty.named_child(0)?, source),
         "array_type" => Some("Array".to_owned()),
         "dictionary_type" => Some("Dictionary".to_owned()),
         _ => None,

@@ -97,16 +97,21 @@ fn parent_class(at: Node, source: &[u8]) -> Receiver {
 }
 
 /// `a.b.C` as its names, when it is only names.
-fn path(node: Node, source: &[u8]) -> Option<Vec<String>> {
-    match node.kind() {
-        "identifier" => Some(vec![text(node, source).to_owned()]),
-        "field_expression" => {
-            let mut parts = path(node.child_by_field_name("value")?, source)?;
-            parts.push(text(node.child_by_field_name("field")?, source).to_owned());
-            Some(parts)
+fn path(mut node: Node, source: &[u8]) -> Option<Vec<String>> {
+    let mut parts = vec![];
+    loop {
+        match node.kind() {
+            "identifier" => break,
+            "field_expression" => {
+                parts.push(text(node.child_by_field_name("field")?, source).to_owned());
+                node = node.child_by_field_name("value")?;
+            }
+            _ => return None,
         }
-        _ => None,
     }
+    parts.push(text(node, source).to_owned());
+    parts.reverse();
+    Some(parts)
 }
 
 /// `Point(1, 2)`: the companion's `apply`, by Scala's naming of types
@@ -289,10 +294,12 @@ fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
 
 /// `Foo` of `Foo`, `Foo[T]`, `a.b.Foo`; nothing for a function, tuple or
 /// compound type.
-fn type_name(ty: Node, source: &[u8]) -> Option<String> {
+fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
+    while ty.kind() == "generic_type" {
+        ty = ty.child_by_field_name("type")?;
+    }
     match ty.kind() {
         "type_identifier" => Some(text(ty, source).to_owned()),
-        "generic_type" => type_name(ty.child_by_field_name("type")?, source),
         "stable_type_identifier" => {
             let count = ty.named_child_count().checked_sub(1)?;
             let last = ty.named_child(u32::try_from(count).ok()?)?;

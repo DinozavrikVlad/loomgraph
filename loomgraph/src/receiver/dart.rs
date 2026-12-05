@@ -253,23 +253,24 @@ fn type_child(node: Node) -> Option<Node> {
 /// `Foo` of `Foo`, `Foo<T>`, `Foo?`, `p.Foo`; `T` of `Future<T>` and
 /// `FutureOr<T>`, as `await` gives it; nothing for a function or record
 /// type.
-fn type_name(ty: Node, source: &[u8]) -> Option<String> {
-    let mut cursor = ty.walk();
-    let children: Vec<Node> = ty.named_children(&mut cursor).collect();
-    let name = children
-        .iter()
-        .rev()
-        .find(|n| n.kind() == "type_identifier")?;
-    let name = text(*name, source);
-    if matches!(name, "Future" | "FutureOr") {
+fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
+    loop {
+        let mut cursor = ty.walk();
+        let children: Vec<Node> = ty.named_children(&mut cursor).collect();
+        let name = children
+            .iter()
+            .rev()
+            .find(|n| n.kind() == "type_identifier")?;
+        let name = text(*name, source);
+        if !matches!(name, "Future" | "FutureOr") {
+            return Some(name.to_owned());
+        }
         let args = children.iter().find(|n| n.kind() == "type_arguments")?;
         let mut inner = args.walk();
-        let first = args
+        ty = args
             .named_children(&mut inner)
             .find(|n| n.kind() == "type")?;
-        return type_name(first, source);
     }
-    Some(name.to_owned())
 }
 
 /// The signature of a function or method definition.

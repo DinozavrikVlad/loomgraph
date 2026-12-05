@@ -236,12 +236,18 @@ fn listed(list: Option<Node>) -> Vec<Node> {
 }
 
 fn mentions(node: Node, name: &str, source: &[u8]) -> bool {
-    if node.kind() == "identifier" {
-        return text(node, source) == name;
+    let mut stack = vec![node];
+    while let Some(n) = stack.pop() {
+        if n.kind() == "identifier" {
+            if text(n, source) == name {
+                return true;
+            }
+        } else {
+            let mut cursor = n.walk();
+            stack.extend(n.named_children(&mut cursor));
+        }
     }
-    let mut cursor = node.walk();
-    node.named_children(&mut cursor)
-        .any(|c| mentions(c, name, source))
+    false
 }
 
 /// What a slice, an array or a map holds: its field `[]`, which a named
@@ -259,22 +265,26 @@ fn element(of: Receiver) -> Receiver {
 /// `Foo[T]`; `[]Foo` for a slice, an array or a map of `Foo` values.
 /// `None` for a function, a channel, an interface or a struct written in
 /// place, and a collection of those.
-fn type_name(ty: Node, source: &[u8]) -> Option<String> {
-    match ty.kind() {
-        "slice_type" | "array_type" => Some(format!(
-            "[]{}",
-            type_name(ty.child_by_field_name("element")?, source)?
-        )),
-        "map_type" => Some(format!(
-            "[]{}",
-            type_name(ty.child_by_field_name("value")?, source)?
-        )),
-        "type_identifier" => Some(text(ty, source).to_owned()),
-        "pointer_type" | "parenthesized_type" => type_name(ty.named_child(0)?, source),
-        "generic_type" => type_name(ty.child_by_field_name("type")?, source),
-        "qualified_type" => Some(text(ty.child_by_field_name("name")?, source).to_owned()),
-        _ => None,
-    }
+fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
+    let mut held = 0;
+    let name = loop {
+        ty = match ty.kind() {
+            "slice_type" | "array_type" => {
+                held += 1;
+                ty.child_by_field_name("element")?
+            }
+            "map_type" => {
+                held += 1;
+                ty.child_by_field_name("value")?
+            }
+            "type_identifier" => break text(ty, source),
+            "pointer_type" | "parenthesized_type" => ty.named_child(0)?,
+            "generic_type" => ty.child_by_field_name("type")?,
+            "qualified_type" => break text(ty.child_by_field_name("name")?, source),
+            _ => return None,
+        };
+    };
+    Some(format!("{}{name}", "[]".repeat(held)))
 }
 
 /// What a function returns, the first of its results; a named type, its

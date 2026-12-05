@@ -3,7 +3,7 @@
 
 use tree_sitter::Node;
 
-use super::{MAX_DEPTH, agreed, ancestor, result};
+use super::{MAX_DEPTH, MAX_NESTING, agreed, ancestor, result};
 use crate::extract::{Receiver, text, typed};
 
 /// Annotations that hold the type in their first argument.
@@ -316,13 +316,18 @@ fn binds_import(statement: Node, name: &str, source: &[u8]) -> bool {
 
 /// Whether the identifiers of `pattern` include `name`.
 fn mentions(pattern: Node, name: &str, source: &[u8]) -> bool {
-    if pattern.kind() == "identifier" {
-        return text(pattern, source) == name;
+    let mut stack = vec![pattern];
+    while let Some(n) = stack.pop() {
+        if n.kind() == "identifier" {
+            if text(n, source) == name {
+                return true;
+            }
+        } else {
+            let mut cursor = n.walk();
+            stack.extend(n.named_children(&mut cursor));
+        }
     }
-    let mut cursor = pattern.walk();
-    pattern
-        .named_children(&mut cursor)
-        .any(|c| mentions(c, name, source))
+    false
 }
 
 /// The type of `self.name` in the class around `at`: a class-level
@@ -410,8 +415,17 @@ fn is_self_attribute(node: Node, name: &str, source: &[u8]) -> bool {
 
 /// The class an annotation names: `Foo` of `Foo`, `mod.Foo`, `"Foo"`,
 /// `Optional[Foo]`, `Foo | None`; `self` for `Self`. `None` for a
-/// container, a union of classes or no class.
+/// container, a union of classes or no class, and for an annotation nested
+/// deeper than `MAX_NESTING` or type variables bound to each other.
 pub(super) fn type_name(ty: Node, source: &[u8]) -> Option<String> {
+    nested_type_name(ty, source, 0)
+}
+
+fn nested_type_name(ty: Node, source: &[u8], depth: usize) -> Option<String> {
+    if depth > MAX_NESTING {
+        return None;
+    }
+    let type_name = |ty: Node, source: &[u8]| nested_type_name(ty, source, depth + 1);
     match ty.kind() {
         "type" | "parenthesized_expression" => type_name(ty.named_child(0)?, source),
         "identifier" => match text(ty, source) {
@@ -457,7 +471,7 @@ pub(super) fn type_name(ty: Node, source: &[u8]) -> Option<String> {
                 _ => base,
             };
             match text(base, source) {
-                "Union" => one_of(args, source),
+                "Union" => one_of(args, source, depth + 1),
                 // What calling it returns: `@click.group()` gives a `Group`.
                 "Callable" => type_name(*args.last()?, source),
                 w if WRAPPERS.contains(&w) => type_name(*args.first()?, source),
@@ -474,6 +488,7 @@ pub(super) fn type_name(ty: Node, source: &[u8]) -> Option<String> {
             .flatten()
             .collect(),
             source,
+            depth + 1,
         ),
         _ => None,
     }
@@ -528,7 +543,7 @@ fn type_var<'t>(at: Node<'t>, name: &str, source: &[u8]) -> Option<Option<Node<'
 
 /// The one class of a union whose other members are `None`, or that all
 /// its members name: `Group | Callable[..., Group]`.
-fn one_of(members: Vec<Node>, source: &[u8]) -> Option<String> {
+fn one_of(members: Vec<Node>, source: &[u8], depth: usize) -> Option<String> {
     let mut flat = vec![];
     let mut stack = members;
     while let Some(m) = stack.pop() {
@@ -547,7 +562,10 @@ fn one_of(members: Vec<Node>, source: &[u8]) -> Option<String> {
             _ => flat.push(m),
         }
     }
-    let names: Vec<Option<String>> = flat.into_iter().map(|m| type_name(m, source)).collect();
+    let names: Vec<Option<String>> = flat
+        .into_iter()
+        .map(|m| nested_type_name(m, source, depth))
+        .collect();
     match &names[..] {
         [first, rest @ ..] if rest.iter().all(|n| n == first) => first.clone(),
         _ => None,

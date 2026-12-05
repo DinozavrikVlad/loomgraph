@@ -257,23 +257,27 @@ fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
 /// The named type a type node gives: `Foo` of `Foo`, `*Foo`, `?*const
 /// Foo`, `!Foo`, `pkg.Foo`; the struct around for `Self` when it is
 /// `@This()`. `None` for a slice, an array, a primitive.
-fn type_name(ty: Node, source: &[u8]) -> Option<String> {
-    match ty.kind() {
-        "identifier" => {
-            let name = text(ty, source);
-            Some(this_struct(ty, name, source).unwrap_or_else(|| name.to_owned()))
-        }
-        "pointer_type" | "nullable_type" => {
-            let mut cursor = ty.walk();
-            let inner = ty
-                .named_children(&mut cursor)
-                .find(|c| c.kind() != "pointer_modifiers");
-            type_name(inner?, source)
-        }
-        "error_union_type" => type_name(ty.child_by_field_name("ok")?, source),
-        "field_expression" => Some(text(ty.child_by_field_name("member")?, source).to_owned()),
-        "builtin_function" if text(ty, source).starts_with("@This") => struct_name(ty, source),
-        _ => None,
+fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
+    loop {
+        ty = match ty.kind() {
+            "identifier" => {
+                let name = text(ty, source);
+                return Some(this_struct(ty, name, source).unwrap_or_else(|| name.to_owned()));
+            }
+            "pointer_type" | "nullable_type" => {
+                let mut cursor = ty.walk();
+                ty.named_children(&mut cursor)
+                    .find(|c| c.kind() != "pointer_modifiers")?
+            }
+            "error_union_type" => ty.child_by_field_name("ok")?,
+            "field_expression" => {
+                return Some(text(ty.child_by_field_name("member")?, source).to_owned());
+            }
+            "builtin_function" if text(ty, source).starts_with("@This") => {
+                return struct_name(ty, source);
+            }
+            _ => return None,
+        };
     }
 }
 

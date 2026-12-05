@@ -31,6 +31,11 @@ pub(crate) use zig::fields as zig_fields;
 /// ends one that leads back to itself.
 const MAX_DEPTH: u8 = 4;
 
+/// How deep a type is read where each step needs what the steps inside
+/// give: no code nests a type this deep, and a file that does is read as
+/// no type rather than overflowing the stack.
+const MAX_NESTING: usize = 64;
+
 /// What the call at `call` is made on.
 pub(crate) fn of(lang: Lang, call: Node, source: &[u8]) -> Receiver {
     // `f(x)` where `f` is a local closure or a parameter: no definition
@@ -152,36 +157,39 @@ fn typed(lang: Lang, ty: Option<Node>, source: &[u8]) -> Receiver {
 }
 
 fn type_name(lang: Lang, ty: Option<Node>, source: &[u8]) -> Option<String> {
-    let ty = ty?;
+    let mut ty = ty?;
     let text = |n: Node| n.utf8_text(source).unwrap_or_default().to_owned();
-    match (lang, ty.kind()) {
-        (Lang::Java, "type_identifier") | (Lang::CSharp, "identifier") => Some(text(ty)),
-        (Lang::Java, "generic_type") | (Lang::Php, "optional_type") => {
-            type_name(lang, ty.named_child(0), source)
-        }
-        // `Outer.Inner`: the qualifier stays, to tell `Rack::Request` from
-        // the tree's `Sinatra::Request`.
-        (Lang::Java, "scoped_type_identifier") => {
-            Some(qualified(&text(ty.named_child(0)?), &text(last(ty)?)))
-        }
-        (Lang::CSharp, "generic_name") => ty.named_child(0).map(text),
-        (Lang::CSharp, "qualified_name") => Some(qualified(
-            &text(ty.child_by_field_name("qualifier")?),
-            &type_name(lang, ty.child_by_field_name("name"), source)?,
-        )),
-        (Lang::CSharp, "alias_qualified_name") => {
-            type_name(lang, ty.child_by_field_name("name"), source)
-        }
-        (Lang::CSharp, "nullable_type") => type_name(lang, ty.child_by_field_name("type"), source),
-        (Lang::Php, "named_type") => {
-            let name = ty.named_child(0)?;
-            match name.kind() {
-                "name" => Some(text(name)),
-                "qualified_name" => Some(text(last(name)?)),
-                _ => None,
+    loop {
+        ty = match (lang, ty.kind()) {
+            (Lang::Java, "type_identifier") | (Lang::CSharp, "identifier") => {
+                return Some(text(ty));
             }
-        }
-        _ => None,
+            (Lang::Java, "generic_type") | (Lang::Php, "optional_type") => ty.named_child(0)?,
+            // `Outer.Inner`: the qualifier stays, to tell `Rack::Request` from
+            // the tree's `Sinatra::Request`.
+            (Lang::Java, "scoped_type_identifier") => {
+                return Some(qualified(&text(ty.named_child(0)?), &text(last(ty)?)));
+            }
+            (Lang::CSharp, "generic_name") => return ty.named_child(0).map(text),
+            // The name after the last `.` is a simple name: one step.
+            (Lang::CSharp, "qualified_name") => {
+                return Some(qualified(
+                    &text(ty.child_by_field_name("qualifier")?),
+                    &type_name(lang, ty.child_by_field_name("name"), source)?,
+                ));
+            }
+            (Lang::CSharp, "alias_qualified_name") => ty.child_by_field_name("name")?,
+            (Lang::CSharp, "nullable_type") => ty.child_by_field_name("type")?,
+            (Lang::Php, "named_type") => {
+                let name = ty.named_child(0)?;
+                return match name.kind() {
+                    "name" => Some(text(name)),
+                    "qualified_name" => Some(text(last(name)?)),
+                    _ => None,
+                };
+            }
+            _ => return None,
+        };
     }
 }
 
@@ -880,30 +888,31 @@ fn rust_impl_type(at: Node, source: &[u8]) -> Option<String> {
 /// call sees through: `Foo` of `&mut Foo`, `Box<Foo>`, `Result<Foo, E>`,
 /// `crate::a::Foo<T>`. `None` for a standard library type, a primitive, a
 /// tuple, a slice, a trait object or a generic parameter's bound.
-fn rust_type(ty: Node, source: &[u8]) -> Option<String> {
+fn rust_type(mut ty: Node, source: &[u8]) -> Option<String> {
     let text = |n: Node| n.utf8_text(source).unwrap_or_default().to_owned();
-    match ty.kind() {
-        "type_identifier" => Some(text(ty)),
-        "reference_type" => rust_type(ty.child_by_field_name("type")?, source),
-        "scoped_type_identifier" => {
-            let path = text(ty.child_by_field_name("path")?);
-            let root = path.split("::").next().unwrap_or_default();
-            if matches!(root, "std" | "core" | "alloc") {
-                return None;
+    loop {
+        ty = match ty.kind() {
+            "type_identifier" => return Some(text(ty)),
+            "reference_type" => ty.child_by_field_name("type")?,
+            "scoped_type_identifier" => {
+                let path = text(ty.child_by_field_name("path")?);
+                let root = path.split("::").next().unwrap_or_default();
+                if matches!(root, "std" | "core" | "alloc") {
+                    return None;
+                }
+                return Some(text(ty.child_by_field_name("name")?));
             }
-            Some(text(ty.child_by_field_name("name")?))
-        }
-        "generic_type" => {
-            let base = ty.child_by_field_name("type")?;
-            let name = rust_type(base, source)?;
-            if RUST_WRAPPERS.contains(&name.as_str()) {
-                let args = ty.child_by_field_name("type_arguments")?;
-                rust_type(args.named_child(0)?, source)
-            } else {
-                Some(name)
+            "generic_type" => {
+                // The base is a name or a path, not a type with arguments:
+                // one step.
+                let name = rust_type(ty.child_by_field_name("type")?, source)?;
+                if !RUST_WRAPPERS.contains(&name.as_str()) {
+                    return Some(name);
+                }
+                ty.child_by_field_name("type_arguments")?.named_child(0)?
             }
-        }
-        _ => None,
+            _ => return None,
+        };
     }
 }
 

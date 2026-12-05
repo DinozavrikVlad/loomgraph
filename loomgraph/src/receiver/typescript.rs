@@ -5,7 +5,7 @@
 
 use tree_sitter::Node;
 
-use super::{MAX_DEPTH, agreed, ancestor, result};
+use super::{MAX_DEPTH, MAX_NESTING, agreed, ancestor, result};
 use crate::extract::{Receiver, text, typed};
 
 const FUNCTIONS: [&str; 6] = [
@@ -232,15 +232,21 @@ fn declares(node: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
 }
 
 fn mentions(node: Node, name: &str, source: &[u8]) -> bool {
-    if matches!(
-        node.kind(),
-        "identifier" | "shorthand_property_identifier_pattern"
-    ) {
-        return text(node, source) == name;
+    let mut stack = vec![node];
+    while let Some(n) = stack.pop() {
+        if matches!(
+            n.kind(),
+            "identifier" | "shorthand_property_identifier_pattern"
+        ) {
+            if text(n, source) == name {
+                return true;
+            }
+        } else {
+            let mut cursor = n.walk();
+            stack.extend(n.named_children(&mut cursor));
+        }
     }
-    let mut cursor = node.walk();
-    node.named_children(&mut cursor)
-        .any(|c| mentions(c, name, source))
+    false
 }
 
 /// The type of `this.name` in the class around `at`: its field, or a
@@ -423,41 +429,48 @@ fn jsdoc_typed(ty: &str) -> Receiver {
 
 /// The class a `JSDoc` type names: `Foo`, `?Foo`, `Foo|null`, `Promise<Foo>`,
 /// `import('./x').Foo`, `module:x~Foo`. `None` for a built-in, a union of
-/// classes, an array or a record.
+/// classes, an array or a record; nothing either for a type nested deeper
+/// than `MAX_NESTING`, as each step reads the whole text again.
 fn jsdoc_type(ty: &str) -> Option<String> {
-    let ty = ty
-        .trim()
-        .trim_start_matches(['?', '!'])
-        .trim_end_matches('=');
-    let parts: Vec<&str> = split_union(ty)
-        .into_iter()
-        .map(str::trim)
-        .filter(|p| !matches!(*p, "null" | "undefined" | "void"))
-        .collect();
-    let [one] = parts[..] else { return None };
-    if one.len() != ty.len() {
-        return jsdoc_type(one);
+    let mut ty = ty;
+    for _ in 0..=MAX_NESTING {
+        ty = ty
+            .trim()
+            .trim_start_matches(['?', '!'])
+            .trim_end_matches('=');
+        let parts: Vec<&str> = split_union(ty)
+            .into_iter()
+            .map(str::trim)
+            .filter(|p| !matches!(*p, "null" | "undefined" | "void"))
+            .collect();
+        let [one] = parts[..] else { return None };
+        if one.len() != ty.len() {
+            ty = one;
+            continue;
+        }
+        if let Some(inner) = one
+            .strip_prefix("Promise<")
+            .and_then(|r| r.strip_suffix('>'))
+        {
+            ty = inner;
+            continue;
+        }
+        let base = one.split('<').next().unwrap_or(one);
+        if base.contains(['[', '(', '{', '*']) && !base.starts_with("import(") {
+            return None;
+        }
+        let last = base
+            .rsplit(['.', '~', '#', ':', ')'])
+            .next()
+            .unwrap_or(base)
+            .trim();
+        return (last.starts_with(char::is_uppercase)
+            && last
+                .chars()
+                .all(|c| c.is_alphanumeric() || c == '_' || c == '$'))
+        .then(|| last.to_owned());
     }
-    if let Some(inner) = one
-        .strip_prefix("Promise<")
-        .and_then(|r| r.strip_suffix('>'))
-    {
-        return jsdoc_type(inner);
-    }
-    let base = one.split('<').next().unwrap_or(one);
-    if base.contains(['[', '(', '{', '*']) && !base.starts_with("import(") {
-        return None;
-    }
-    let last = base
-        .rsplit(['.', '~', '#', ':', ')'])
-        .next()
-        .unwrap_or(base)
-        .trim();
-    (last.starts_with(char::is_uppercase)
-        && last
-            .chars()
-            .all(|c| c.is_alphanumeric() || c == '_' || c == '$'))
-    .then(|| last.to_owned())
+    None
 }
 
 /// `A|B<C|D>` → `A`, `B<C|D>`.
@@ -482,38 +495,42 @@ fn split_union(ty: &str) -> Vec<&str> {
 /// The class or interface a type names: `Foo` of `Foo`, `ns.Foo`,
 /// `Foo<T>`, `Foo | undefined`, `Promise<Foo>`; `self` for `this`. `None`
 /// for a built-in type, a literal, an array or a union of types.
-fn type_name(ty: Node, source: &[u8]) -> Option<String> {
-    match ty.kind() {
-        "type_annotation" | "parenthesized_type" => type_name(ty.named_child(0)?, source),
-        "type_identifier" => Some(text(ty, source).to_owned()),
-        "nested_type_identifier" => type_name(ty.child_by_field_name("name")?, source),
-        "this_type" => Some("self".to_owned()),
-        "generic_type" => {
-            let name = type_name(ty.child_by_field_name("name")?, source)?;
-            if name == "Promise" {
-                let args = ty.child_by_field_name("type_arguments")?;
-                return type_name(args.named_child(0)?, source);
-            }
-            Some(name)
-        }
-        "union_type" => {
-            let mut members = vec![];
-            let mut stack = vec![ty];
-            while let Some(m) = stack.pop() {
-                if m.kind() == "union_type" {
-                    let mut cursor = m.walk();
-                    stack.extend(m.named_children(&mut cursor));
-                } else if !matches!(
-                    (m.kind(), text(m, source)),
-                    ("literal_type" | "predefined_type", "undefined") | ("literal_type", "null")
-                ) {
-                    members.push(m);
+fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
+    loop {
+        ty = match ty.kind() {
+            "type_annotation" | "parenthesized_type" => ty.named_child(0)?,
+            "type_identifier" => return Some(text(ty, source).to_owned()),
+            "nested_type_identifier" => ty.child_by_field_name("name")?,
+            "this_type" => return Some("self".to_owned()),
+            "generic_type" => {
+                // The name is a name or a path, not a type with arguments:
+                // one step.
+                let name = type_name(ty.child_by_field_name("name")?, source)?;
+                if name != "Promise" {
+                    return Some(name);
                 }
+                ty.child_by_field_name("type_arguments")?.named_child(0)?
             }
-            let [one] = members[..] else { return None };
-            type_name(one, source)
-        }
-        _ => None,
+            "union_type" => {
+                let mut members = vec![];
+                let mut stack = vec![ty];
+                while let Some(m) = stack.pop() {
+                    if m.kind() == "union_type" {
+                        let mut cursor = m.walk();
+                        stack.extend(m.named_children(&mut cursor));
+                    } else if !matches!(
+                        (m.kind(), text(m, source)),
+                        ("literal_type" | "predefined_type", "undefined")
+                            | ("literal_type", "null")
+                    ) {
+                        members.push(m);
+                    }
+                }
+                let [one] = members[..] else { return None };
+                one
+            }
+            _ => return None,
+        };
     }
 }
 

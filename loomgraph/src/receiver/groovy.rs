@@ -100,16 +100,21 @@ fn parent_class(at: Node, source: &[u8]) -> Receiver {
 }
 
 /// `a.b.C` as its names, when it is only names.
-fn path(node: Node, source: &[u8]) -> Option<Vec<String>> {
-    match node.kind() {
-        "identifier" => Some(vec![text(node, source).to_owned()]),
-        "field_access" => {
-            let mut parts = path(node.child_by_field_name("object")?, source)?;
-            parts.push(text(node.child_by_field_name("field")?, source).to_owned());
-            Some(parts)
+fn path(mut node: Node, source: &[u8]) -> Option<Vec<String>> {
+    let mut parts = vec![];
+    loop {
+        match node.kind() {
+            "identifier" => break,
+            "field_access" => {
+                parts.push(text(node.child_by_field_name("field")?, source).to_owned());
+                node = node.child_by_field_name("object")?;
+            }
+            _ => return None,
         }
-        _ => None,
     }
+    parts.push(text(node, source).to_owned());
+    parts.reverse();
+    Some(parts)
 }
 
 /// The type of `name` where `at` reads it: a local before it in the blocks
@@ -240,14 +245,16 @@ fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
 
 /// `Foo` of `Foo`, `Foo<T>`; `Outer::Inner` of `a.b.Outer.Inner`; nothing
 /// for `def`, `var`, a primitive or an array.
-fn type_name(ty: Node, source: &[u8]) -> Option<String> {
+fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
+    while ty.kind() == "generic_type" {
+        ty = ty.child_by_field_name("base")?;
+    }
     match ty.kind() {
         "type_identifier" => {
             let name = text(ty, source);
             name.starts_with(char::is_uppercase)
                 .then(|| name.to_owned())
         }
-        "generic_type" => type_name(ty.child_by_field_name("base")?, source),
         "qualified_type" => {
             let mut cursor = ty.walk();
             let names: Vec<&str> = ty

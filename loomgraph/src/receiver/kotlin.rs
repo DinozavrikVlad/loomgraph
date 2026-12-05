@@ -104,17 +104,22 @@ fn constructed(call: Node, source: &[u8]) -> Option<Receiver> {
 }
 
 /// `a.b.C` as its names, when it is only names.
-fn qualified_parts(node: Node, source: &[u8]) -> Option<Vec<String>> {
-    match node.kind() {
-        "identifier" => Some(vec![text(node, source).to_owned()]),
-        "navigation_expression" => {
-            let mut parts = qualified_parts(node.named_child(0)?, source)?;
-            let last = node.named_child(1)?;
-            (last.kind() == "identifier").then(|| parts.push(text(last, source).to_owned()))?;
-            Some(parts)
+fn qualified_parts(mut node: Node, source: &[u8]) -> Option<Vec<String>> {
+    let mut parts = vec![];
+    loop {
+        match node.kind() {
+            "identifier" => break,
+            "navigation_expression" => {
+                let last = node.named_child(1).filter(|l| l.kind() == "identifier")?;
+                parts.push(text(last, source).to_owned());
+                node = node.named_child(0)?;
+            }
+            _ => return None,
         }
-        _ => None,
     }
+    parts.push(text(node, source).to_owned());
+    parts.reverse();
+    Some(parts)
 }
 
 /// The type of `name` where `at` reads it: a local `val` or `var` before it
@@ -276,7 +281,10 @@ fn type_child(node: Node) -> Option<Node> {
 
 /// `Foo` of `Foo`, `Foo<T>`, `Foo?`, `a.b.Foo`; nothing for a function
 /// type.
-fn type_name(ty: Node, source: &[u8]) -> Option<String> {
+fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
+    while matches!(ty.kind(), "nullable_type" | "parenthesized_type") {
+        ty = ty.named_child(0)?;
+    }
     match ty.kind() {
         "user_type" => {
             let mut cursor = ty.walk();
@@ -291,7 +299,6 @@ fn type_name(ty: Node, source: &[u8]) -> Option<String> {
                 _ => format!("{}::{last}", names[names.len() - 2]),
             })
         }
-        "nullable_type" | "parenthesized_type" => type_name(ty.named_child(0)?, source),
         _ => None,
     }
 }
