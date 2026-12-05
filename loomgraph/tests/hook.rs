@@ -133,12 +133,16 @@ fn a_session_of_antigravity_is_told_in_its_own_form() {
     let answer: Value =
         serde_json::from_str(&session_start(start.to_string().as_bytes()).unwrap()).unwrap();
     assert_eq!(answer.as_object().unwrap().len(), 1, "{answer}");
+    // Its MCP server runs loomgraph by its full path; a bare `loomgraph` in
+    // a shell may not be on PATH.
+    let told = answer["injectSteps"][0]["systemMessage"]["systemMessage"]
+        .as_str()
+        .unwrap();
     assert!(
-        answer["injectSteps"][0]["systemMessage"]["systemMessage"]
-            .as_str()
-            .unwrap()
-            .contains("loomgraph explain")
+        told.contains("MCP server") && told.contains("`explain`"),
+        "{told}"
     );
+    assert!(!told.contains("`loomgraph "), "{told}");
 
     let elsewhere = Scratch::new();
     std::fs::remove_dir(elsewhere.0.join(".git")).unwrap();
