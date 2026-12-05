@@ -1,8 +1,12 @@
 //! `explain` and `path` on the Rust sample, whose graph is in
 //! `tests/samples/rust.graph`.
 
-use std::path::Path;
+mod common;
 
+use std::path::Path;
+use std::process::{Command, Output};
+
+use common::Scratch;
 use loomgraph::build::build;
 use loomgraph::graph::Graph;
 use loomgraph::lookup::{Found, explain, find, path};
@@ -218,4 +222,34 @@ fn a_heading_is_found_and_explained() {
             ("Linked from".to_owned(), vec!["README.md"]),
         ]
     );
+}
+
+fn run_in(dir: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_loomgraph"))
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn an_answer_with_nothing_in_it_has_an_exit_status_of_its_own() {
+    let dir = Scratch::new();
+    dir.save("src/a.rs", "fn alpha() {}\n", 1);
+    dir.save("src/b.rs", "fn beta() {}\n", 1);
+
+    for json in [false, true] {
+        let flag: &[&str] = if json { &["--json"] } else { &[] };
+        let out = run_in(&dir.0, &[&["query", "zebra quokka"], flag].concat());
+        assert_eq!(out.status.code(), Some(4), "{out:?}");
+        assert!(!out.stdout.is_empty(), "the answer still says so: {out:?}");
+
+        let out = run_in(&dir.0, &[&["path", "alpha", "beta"], flag].concat());
+        assert_eq!(out.status.code(), Some(5), "{out:?}");
+        assert!(!out.stdout.is_empty(), "the answer still says so: {out:?}");
+    }
+
+    // An answer keeps 0.
+    let out = run_in(&dir.0, &["query", "alpha"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
 }
