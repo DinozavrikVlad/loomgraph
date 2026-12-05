@@ -63,8 +63,8 @@ pub fn project(start: &Path) -> Result<PathBuf, String> {
     {
         return Err(format!(
             "{} is the home folder or holds it, and loomgraph doesn't build its graph on its \
-             own: run `loomgraph build <folder>` for the folder you mean, and pass its graph \
-             with `--graph`",
+             own: run `loomgraph build <folder>` for the folder you mean, then run the command \
+             in that folder, or pass its graph with `--graph` where the command takes it",
             found.display()
         ));
     }
