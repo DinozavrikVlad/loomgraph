@@ -125,11 +125,19 @@ fn describe(node: &Node) -> String {
     }
 }
 
-fn node_line(node: &Node) -> String {
-    match (node.file.is_empty(), node.line) {
-        (true, _) | (false, 0) => format!("NODE {} ({})", node.id, node.kind),
-        (false, line) => format!("NODE {} ({}, L{line})", node.id, node.kind),
-    }
+/// `Graph: path (12 nodes, 30 edges)`, the first line of every answer.
+fn header(graph: &Graph, graph_name: &str) -> String {
+    format!(
+        "Graph: {graph_name} ({} nodes, {} edges)",
+        graph.nodes.len(),
+        graph.edges.len()
+    )
+}
+
+/// ` (via type)` after an edge that rests on something, else nothing.
+fn via(edge: &Edge) -> String {
+    edge.via
+        .map_or_else(String::new, |v| format!(" (via {})", v.name()))
 }
 
 /// The edges between shown nodes, those touching a seed first.
@@ -155,11 +163,7 @@ const VIA_LEGEND: &str = "A link's `via` is what it rests on, most certain first
 #[must_use]
 fn render(graph: &Graph, answer: &Answer, graph_name: &str, budget: usize) -> String {
     let chars = budget.saturating_mul(3);
-    let mut header = format!(
-        "Graph: {graph_name} ({} nodes, {} edges)",
-        graph.nodes.len(),
-        graph.edges.len()
-    );
+    let mut header = header(graph, graph_name);
     if answer.seeds.is_empty() {
         let _ = write!(
             header,
@@ -186,7 +190,7 @@ fn render(graph: &Graph, answer: &Answer, graph_name: &str, budget: usize) -> St
     // Nodes take at most two thirds, so the edges between them still show.
     let node_chars = chars / 3 * 2;
     for &i in &answer.found {
-        let line = node_line(&graph.nodes[i]);
+        let line = format!("NODE {}", describe(&graph.nodes[i]));
         if !shown.is_empty() && body.len() + line.len() + 1 > node_chars {
             break;
         }
@@ -198,9 +202,7 @@ fn render(graph: &Graph, answer: &Answer, graph_name: &str, budget: usize) -> St
     let mut via_shown = false;
     let edges = shown_edges(graph, &shown, &answer.seeds);
     for (n, e) in edges.iter().enumerate() {
-        let via = e
-            .via
-            .map_or_else(String::new, |v| format!(" (via {})", v.name()));
+        let via = via(e);
         let line = format!("EDGE {} --{}--> {}{via}\n", e.source, e.relation, e.target);
         if body.len() + line.len() > chars {
             edges_cut = edges.len() - n;
@@ -255,9 +257,7 @@ fn link_line(graph: &Graph, link: &Link) -> String {
     if link.edge.line > 0 {
         let _ = write!(text, " at {}:{}", link.edge.file, link.edge.line);
     }
-    if let Some(via) = link.edge.via {
-        let _ = write!(text, " (via {})", via.name());
-    }
+    text.push_str(&via(link.edge));
     text.push('\n');
     text
 }
@@ -295,14 +295,6 @@ fn cut_line(graph: &Graph, cut: &[Link]) -> String {
     )
 }
 
-fn header(graph: &Graph, graph_name: &str) -> String {
-    format!(
-        "Graph: {graph_name} ({} nodes, {} edges)\n",
-        graph.nodes.len(),
-        graph.edges.len()
-    )
-}
-
 /// The node and its edges as text for an agent, cut to about `budget`
 /// tokens. Each group gets a fair share of what is left, so a node called
 /// from hundreds of places still shows what it calls; what a group can't
@@ -310,7 +302,7 @@ fn header(graph: &Graph, graph_name: &str) -> String {
 #[must_use]
 fn render_explain(graph: &Graph, at: usize, graph_name: &str, budget: usize) -> String {
     let groups = lookup::explain(graph, at);
-    let mut out = header(graph, graph_name);
+    let mut out = header(graph, graph_name) + "\n";
     let _ = writeln!(out, "NODE {}", describe(&graph.nodes[at]));
     if groups.is_empty() {
         out.push_str("No edges.\n");
@@ -412,15 +404,12 @@ fn step_line(graph: &Graph, step: &Step) -> String {
     } else {
         format!("<--{}--", edge.relation)
     };
-    let mut place = if edge.line > 0 {
+    let place = if edge.line > 0 {
         format!(" at {}:{}", edge.file, edge.line)
     } else {
         String::new()
     };
-    if let Some(via) = edge.via {
-        let _ = write!(place, " (via {})", via.name());
-    }
-    format!("  {arrow} {node}{place}\n")
+    format!("  {arrow} {node}{place}{}\n", via(edge))
 }
 
 /// The path as text for an agent.
@@ -431,7 +420,7 @@ fn render_path(
     names: (&str, &str),
     graph_name: &str,
 ) -> String {
-    let mut out = header(graph, graph_name);
+    let mut out = header(graph, graph_name) + "\n";
     let Some(route) = route else {
         let _ = writeln!(
             out,
