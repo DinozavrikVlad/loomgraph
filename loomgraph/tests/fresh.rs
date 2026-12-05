@@ -352,7 +352,7 @@ fn files_a_build_left_unread_are_told_and_shown_by_status() {
     assert!(first.status.success(), "{first:?}");
     let told = String::from_utf8_lossy(&first.stderr);
     assert!(
-        told.contains("1 file not read") && told.contains("loomgraph status"),
+        told.contains("1 file not read") && told.contains("loomgraph-out/unread lists them"),
         "{told}"
     );
 

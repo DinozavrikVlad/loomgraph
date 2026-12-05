@@ -104,7 +104,7 @@ enum Command {
         dry_run: bool,
     },
     /// Show what the graph holds, how many sections wait for a model's
-    /// links and which files the last build left unread
+    /// links and the first files the last build left unread
     Status,
     /// Serve query, explain, path and the linking of documents as MCP tools
     /// on stdin and stdout, for agents that take tools that way
@@ -290,7 +290,7 @@ fn locate(graph: Option<PathBuf>) -> Result<(PathBuf, Option<Graph>), String> {
             if !b.summary.skipped.is_empty() {
                 eprintln!(
                     "loomgraph: {} not read, over 1 MiB, not UTF-8 or can't be opened: \
-                     `loomgraph status` names them",
+                     loomgraph-out/unread lists them",
                     files(b.summary.skipped.len())
                 );
             }

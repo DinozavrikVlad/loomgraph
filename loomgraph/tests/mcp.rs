@@ -356,7 +356,7 @@ fn the_call_that_built_the_graph_says_how_many_files_were_not_read() {
     );
     let text = |n: usize| replies[n]["result"]["content"][0]["text"].as_str().unwrap();
     assert!(
-        text(0).contains("1 file not read") && text(0).contains("`loomgraph status`"),
+        text(0).contains("1 file not read") && text(0).contains("loomgraph-out/unread lists them"),
         "{}",
         text(0)
     );

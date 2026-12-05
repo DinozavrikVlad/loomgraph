@@ -270,7 +270,7 @@ fn unread_note(n: usize) -> Option<String> {
     (n > 0).then(|| {
         format!(
             "The graph was built for this call; {files} not read, over 1 MiB, not UTF-8 or \
-             can't be opened: `loomgraph status` names them."
+             can't be opened: loomgraph-out/unread lists them."
         )
     })
 }
