@@ -118,10 +118,17 @@ impl Store {
     ///
     /// # Errors
     /// The file can't be read, and is left as it is, or can't be locked or
-    /// written.
+    /// written. Or the lock is a link: a clone can carry one to a file
+    /// outside the folder, and opening it would create that file.
     pub fn add(root: &Path, answers: Vec<(u64, Answer)>) -> Result<(), String> {
         let out = crate::fresh::folder(root)?;
         let lock = out.join(STORE_LOCK);
+        if std::fs::symlink_metadata(&lock).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err(format!(
+                "{} is a link, and loomgraph writes only to files of its own: remove the link",
+                lock.display()
+            ));
+        }
         let lock = std::fs::File::options()
             .create(true)
             .truncate(false)
