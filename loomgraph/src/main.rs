@@ -110,7 +110,8 @@ enum Command {
     /// on stdin and stdout, for agents that take tools that way
     Mcp,
     /// Connect loomgraph to the agents on this machine: the plugin for
-    /// Claude Code, the MCP server for Codex, Gemini CLI and Cursor
+    /// Claude Code, the MCP server and a plugin for Antigravity, the MCP
+    /// server for Codex, Gemini CLI and Cursor
     Install,
     /// Disconnect loomgraph from the agents on this machine
     Uninstall,
