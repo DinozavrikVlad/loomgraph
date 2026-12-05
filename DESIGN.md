@@ -59,7 +59,7 @@ text never takes a folder's color.
   Any move of the view by the reader stops the camera.
 - Fitting, on load and with Fit, puts the graph in the middle of the
   window; the settings card does not count, and the graph's edge may run
-  under it (the owner's choice, 03.12.2026). The details panel and a sheet
+  under it (the owner's choice, 2026-12-03). The details panel and a sheet
   from the bottom do count.
 - Highlight on the canvas: a node lights only after the pointer rests on it
   70 ms and goes out 120 ms after it leaves, so a pointer passing over the
