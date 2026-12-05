@@ -25,6 +25,9 @@ use crate::lookup::{self, Found};
 pub const STORE: &str = "about.json";
 /// Next to the answers: the file an [`Store::add`] holds locked.
 const STORE_LOCK: &str = "about.lock";
+
+/// The largest file of answers read: 200 times the largest measured.
+const MAX_STORE: u64 = 64 << 20;
 /// The relation of the edges a model made, from a section to what it is about.
 pub const RELATION: &str = "about";
 /// Bumped when the question changes, so every section is asked again.
@@ -77,7 +80,7 @@ impl Store {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Store::default()),
             Err(e) => return Err(cant(&e)),
         }
-        let text = std::fs::read_to_string(&path).map_err(|e| cant(&e))?;
+        let text = crate::graph::read_capped(&path, MAX_STORE).map_err(|e| cant(&e))?;
         let broken = |e: serde_json::Error| format!("can't read {}: {e}", path.display());
         if serde_json::from_str::<Version>(&text)
             .map_err(broken)?

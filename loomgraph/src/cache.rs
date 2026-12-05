@@ -66,7 +66,7 @@ impl Cache {
     /// The parses in `path`, none if another program made them: a new
     /// loomgraph may read the same text differently.
     pub(crate) fn load(path: &Path, program: &str) -> Cache {
-        let Ok(text) = std::fs::read_to_string(path) else {
+        let Ok(text) = crate::graph::read_capped(path, crate::graph::MAX_GRAPH) else {
             return Cache::default();
         };
         let mut lines = text.lines();

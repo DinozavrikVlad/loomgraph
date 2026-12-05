@@ -159,7 +159,7 @@ impl Graph {
     /// The file can't be read, isn't a graph, or has a format this version
     /// doesn't know.
     pub fn load(path: &Path) -> Result<Graph, String> {
-        let text = std::fs::read_to_string(path)
+        let text = read_capped(path, MAX_GRAPH)
             .map_err(|e| format!("can't read {}: {e}", path.display()))?;
         let graph: Graph = serde_json::from_str(&text)
             .map_err(|e| format!("{} is not a loomgraph graph: {e}", path.display()))?;
@@ -182,6 +182,29 @@ impl Graph {
             .map(|(i, n)| (n.id.as_str(), i))
             .collect()
     }
+}
+
+/// The largest graph or parse cache read: 30 times the largest measured.
+pub(crate) const MAX_GRAPH: u64 = 512 << 20;
+
+/// The text of the file at `path`, refused past `max` bytes: a clone can
+/// carry a file of any size in the output folder.
+///
+/// # Errors
+/// The file can't be read, isn't UTF-8, or is longer than `max`.
+pub(crate) fn read_capped(path: &Path, max: u64) -> std::io::Result<String> {
+    use std::io::Read as _;
+    let file = std::fs::File::open(path)?;
+    if file.metadata()?.len() > max {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("it is over {} MiB", max >> 20),
+        ));
+    }
+    let mut text = String::new();
+    // Read no further than `max` should the file grow meanwhile.
+    file.take(max).read_to_string(&mut text)?;
+    Ok(text)
 }
 
 #[cfg(test)]

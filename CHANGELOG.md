@@ -19,7 +19,9 @@ Notable changes, newest first.
   that can't be opened are left out of the build rather than failing it:
   `build` names them; `query`, `explain`, `path` and `view`, when they
   build the graph, the MCP answer and the plugin's hooks say how many. `build <folder>` fails on a folder that does not exist.
-- Nothing is read or written through a link in `loomgraph-out/`.
+- Nothing is read or written through a link in `loomgraph-out/`, and a
+  file there past its limit, 512 MiB for the graph and the parse cache,
+  64 MiB for the model's answers, is refused unread.
 - `loomgraph explain`: a node and every edge it has, grouped by kind.
 - Each call, read and inheritance says what it rests on, `via`, from the
   value's type down to the one definition by that name in the tree.

@@ -206,7 +206,8 @@ pub fn unread(root: &Path) -> Vec<String> {
     if !regular(&path) {
         return vec![];
     }
-    std::fs::read_to_string(path)
+    // A path to a line: 16 MiB is some 100 000 paths.
+    crate::graph::read_capped(&path, 16 << 20)
         .map_or_else(|_| vec![], |text| text.lines().map(str::to_owned).collect())
 }
 
