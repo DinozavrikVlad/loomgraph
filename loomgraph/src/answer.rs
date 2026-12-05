@@ -230,7 +230,7 @@ fn render(graph: &Graph, answer: &Answer, graph_name: &str, budget: usize) -> St
     if cut > 0 || edges_cut > 0 {
         let _ = write!(
             header,
-            "\nShowing {} nodes; {cut} nodes and {edges_cut} edges cut by the budget of ~{budget} tokens (--budget).",
+            "\nShowing {} nodes; {cut} nodes and {edges_cut} edges cut by the budget of ~{budget} tokens; a larger budget shows more.",
             shown.len()
         );
     }
