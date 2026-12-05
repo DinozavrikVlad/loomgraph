@@ -618,6 +618,80 @@ impl<'a> Resolver<'a> {
         })
     }
 
+    /// Of `found`, the constant a bare read in Rust file `fi` lands on: one
+    /// declared around it, else at the top of the file, else at the top of
+    /// a file it imports.
+    fn rust_bare_read(
+        &self,
+        fi: usize,
+        read: &Call,
+        found: &[usize],
+        imported: &BTreeSet<usize>,
+    ) -> Option<(usize, Via)> {
+        if let Some(c) = self.rust_scoped_constant(fi, read, found) {
+            return Some((c, Via::File));
+        }
+        let top: Vec<usize> = found
+            .iter()
+            .copied()
+            .filter(|&c| self.def(c).owners.is_empty())
+            .collect();
+        let in_file: Vec<usize> = top
+            .iter()
+            .copied()
+            .filter(|&c| self.defs[c].file == fi)
+            .collect();
+        if !in_file.is_empty() {
+            return one(&in_file).map(|c| (c, Via::File));
+        }
+        let in_imports: Vec<usize> = top
+            .into_iter()
+            .filter(|&c| imported.contains(&self.defs[c].file))
+            .collect();
+        one(&in_imports).map(|c| (c, Via::ImportedFile))
+    }
+
+    /// Of `found`, the constant a bare read in Rust file `fi` sees declared
+    /// in a function or module around it, the innermost first. A module
+    /// between the two hides it; a constant of a type or trait is read
+    /// through `Self::` only.
+    fn rust_scoped_constant(&self, fi: usize, read: &Call, found: &[usize]) -> Option<usize> {
+        let defs = &self.sources[fi].facts.defs;
+        let from = &defs[read.from?];
+        let mut scopes = from.owners.clone();
+        scopes.push(from.name.clone());
+        // The kind of the definition at `path` in this file.
+        let kind = |path: &[String]| {
+            let (name, owners) = path.split_last()?;
+            defs.iter()
+                .find(|d| d.name == *name && d.owners == owners)
+                .map(|d| d.kind)
+        };
+        let mut best: Option<(usize, Vec<usize>)> = None;
+        for &c in found {
+            let owners = &self.def(c).owners;
+            let depth = owners.len();
+            let seen = self.defs[c].file == fi
+                && depth > 0
+                && scopes.starts_with(owners)
+                && matches!(
+                    kind(owners),
+                    Some(DefKind::Function | DefKind::Method | DefKind::Module)
+                )
+                && (depth + 1..scopes.len())
+                    .all(|end| kind(&scopes[..end]) != Some(DefKind::Module));
+            if !seen {
+                continue;
+            }
+            match &mut best {
+                Some((d, all)) if *d == depth => all.push(c),
+                Some((d, _)) if *d > depth => {}
+                _ => best = Some((depth, vec![c])),
+            }
+        }
+        one(&best?.1)
+    }
+
     /// The constant a read lands on. Like a call, but a bare name is never
     /// looked up across the tree: in Go a local can carry the same name.
     fn read(
@@ -680,23 +754,7 @@ impl<'a> Resolver<'a> {
             if lang != Some(Lang::Rust) {
                 return None;
             }
-            let top: Vec<usize> = named(&read.name)
-                .into_iter()
-                .filter(|&c| self.def(c).owners.is_empty())
-                .collect();
-            let in_file: Vec<usize> = top
-                .iter()
-                .copied()
-                .filter(|&c| self.defs[c].file == fi)
-                .collect();
-            if !in_file.is_empty() {
-                return one(&in_file).map(|c| (c, Via::File));
-            }
-            let in_imports: Vec<usize> = top
-                .into_iter()
-                .filter(|&c| imported.contains(&self.defs[c].file))
-                .collect();
-            return one(&in_imports).map(|c| (c, Via::ImportedFile));
+            return self.rust_bare_read(fi, read, &named(&read.name), imported);
         };
         let all = named(&read.name);
         if all.is_empty() {
