@@ -406,3 +406,24 @@ fn files_of_the_output_folder_that_are_links_are_not_read() {
     assert_eq!(built.summary.kept, 0, "parses were taken through a link");
     assert!(regular("parsed.jsonl"));
 }
+
+/// A clone can carry files of any size in `loomgraph-out`: past its limit
+/// a file is refused unread, not read whole. The files here are sparse.
+#[test]
+fn files_of_the_output_folder_past_their_limit_are_refused_unread() {
+    let repo = Scratch::new();
+    let out = repo.0.join("loomgraph-out");
+    fs::create_dir_all(&out).unwrap();
+    let huge = |name: &str| {
+        let file = fs::File::create(out.join(name)).unwrap();
+        file.set_len(1 << 30).unwrap();
+    };
+
+    huge("graph.json");
+    let error = Graph::load(&out.join("graph.json")).unwrap_err();
+    assert!(error.contains("over 512 MiB"), "{error}");
+
+    huge("about.json");
+    let error = loomgraph::about::Store::read(&repo.0).unwrap_err();
+    assert!(error.contains("over 64 MiB"), "{error}");
+}
