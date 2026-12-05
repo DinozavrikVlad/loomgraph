@@ -208,8 +208,8 @@ impl Server {
                 let given = reply["sections"].as_array().map_or(0, Vec::len);
                 if given > 0 && checked.answers.is_empty() && checked.rejected == 0 {
                     text.push_str(
-                        " In the answer, no id is a waiting section's: copy the ids from \
-                         `sections_to_link`.",
+                        " None of the ids in the answer belongs to a waiting section: copy \
+                         the ids from `sections_to_link`.",
                     );
                 }
                 if checked.answers.is_empty() && waiting > 0 {

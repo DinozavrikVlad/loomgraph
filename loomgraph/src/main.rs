@@ -386,7 +386,7 @@ fn run_link_docs(model: &str, calls: Option<usize>, dry_run: bool) -> Result<(),
         (Err(e), Err(build)) => return Err(format!("{e}\nloomgraph: {build}")),
     };
     println!(
-        "Asked {} calls: {} sections linked, {} about nothing, {} to ask again. Tokens: {} in \
+        "Made {} calls: {} sections linked, {} about nothing, {} to ask again. Tokens: {} in \
          ({} of them from the cache), {} out. {} nodes, {} edges: {}",
         report.calls,
         report.linked,
@@ -503,7 +503,8 @@ fn run_install(install: bool) -> Result<(), Failure> {
     };
     print!("{}", report.text);
     if report.failed {
-        return Err(Failure::Error("not every agent was done".into()));
+        let done = if install { "connected" } else { "disconnected" };
+        return Err(Failure::Error(format!("not every agent was {done}")));
     }
     Ok(())
 }

@@ -334,7 +334,7 @@ fn an_answer_that_keeps_nothing_says_what_still_waits() {
         assert!(text(n).contains("2 sections still wait"), "{}", text(n));
     }
     assert!(
-        text(0).contains("no id is a waiting section's"),
+        text(0).contains("None of the ids in the answer belongs to a waiting section"),
         "{}",
         text(0)
     );

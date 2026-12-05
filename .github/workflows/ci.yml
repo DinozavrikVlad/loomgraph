@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 jobs:
-  # Lints change between releases, so clippy and rustfmt run on one system
-  # only
+  # Formatting and lints barely depend on the system, so rustfmt and clippy
+  # run on one
   rust:
     strategy:
       fail-fast: false
