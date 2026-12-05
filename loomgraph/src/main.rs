@@ -135,41 +135,41 @@ enum HookEvent {
 }
 
 /// Why a command gave no answer; each has its exit status.
-enum Failure {
+enum Exit {
     Error(String),
     Lookup(answer::Failure),
 }
 
-impl From<String> for Failure {
+impl From<String> for Exit {
     fn from(message: String) -> Self {
-        Failure::Error(message)
+        Exit::Error(message)
     }
 }
 
-impl From<answer::Failure> for Failure {
+impl From<answer::Failure> for Exit {
     fn from(failure: answer::Failure) -> Self {
-        Failure::Lookup(failure)
+        Exit::Lookup(failure)
     }
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
-        Command::Build { root } => run_build(&root).map_err(Failure::from),
+        Command::Build { root } => run_build(&root).map_err(Exit::from),
         Command::Query {
             question,
             graph,
             depth,
             budget,
             json,
-        } => run_query(&question, graph, Options { depth, budget }, json).map_err(Failure::from),
+        } => run_query(&question, graph, Options { depth, budget }, json).map_err(Exit::from),
         Command::Explain {
             name,
             graph,
             budget,
             json,
         } => run_explain(&name, graph, budget, json),
-        Command::View { graph } => run_view(graph).map_err(Failure::from),
+        Command::View { graph } => run_view(graph).map_err(Exit::from),
         Command::Path {
             from,
             to,
@@ -180,9 +180,9 @@ fn main() -> ExitCode {
             model,
             calls,
             dry_run,
-        } => run_link_docs(&model, calls, dry_run).map_err(Failure::from),
-        Command::Status => run_status().map_err(Failure::from),
-        Command::Mcp => run_mcp().map_err(Failure::from),
+        } => run_link_docs(&model, calls, dry_run).map_err(Exit::from),
+        Command::Status => run_status().map_err(Exit::from),
+        Command::Mcp => run_mcp().map_err(Exit::from),
         Command::Install => run_install(true),
         Command::Uninstall => run_install(false),
         Command::Hook { event } => {
@@ -192,9 +192,9 @@ fn main() -> ExitCode {
     };
     let (message, code) = match result {
         Ok(()) => return ExitCode::SUCCESS,
-        Err(Failure::Error(m)) => (m, 1),
-        Err(Failure::Lookup(answer::Failure::Ambiguous(m))) => (m, 3),
-        Err(Failure::Lookup(answer::Failure::Missing(m))) => (m, 4),
+        Err(Exit::Error(m)) => (m, 1),
+        Err(Exit::Lookup(answer::Failure::Ambiguous(m))) => (m, 3),
+        Err(Exit::Lookup(answer::Failure::Missing(m))) => (m, 4),
     };
     eprintln!("loomgraph: {message}");
     ExitCode::from(code)
@@ -249,11 +249,7 @@ fn files(n: usize) -> String {
 }
 
 fn run_view(graph: Option<PathBuf>) -> Result<(), String> {
-    let (path, built) = locate(graph)?;
-    let loaded = match built {
-        Some(graph) => graph,
-        None => Graph::load(&path)?,
-    };
+    let (path, loaded) = locate(graph)?;
     let path = std::path::absolute(&path).unwrap_or(path);
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     // The project's folder: the one that holds loomgraph-out/.
@@ -268,49 +264,47 @@ fn run_view(graph: Option<PathBuf>) -> Result<(), String> {
 }
 
 /// The graph named by `--graph`, else the one of the project here, built
-/// first when it is missing or stale; the graph itself when it was built
-/// now. A build is told on stderr, so stdout stays the answer.
-fn locate(graph: Option<PathBuf>) -> Result<(PathBuf, Option<Graph>), String> {
+/// first when it is missing or stale, and its path. A build is told on
+/// stderr, so stdout stays the answer.
+fn locate(graph: Option<PathBuf>) -> Result<(PathBuf, Graph), String> {
     if let Some(path) = graph {
-        return Ok((path, None));
+        let loaded = Graph::load(&path)?;
+        return Ok((path, loaded));
     }
-    let here = std::env::current_dir().map_err(|e| e.to_string())?;
-    let root = fresh::project(&here)?;
-    let (path, built) = fresh::ensure(&root)?;
-    Ok((
-        path,
-        built.map(|b| {
+    let (_, path, graph) = project_graph(|root, b| {
+        eprintln!(
+            "loomgraph: built the graph of {}: {} nodes, {} edges in {:.1}s",
+            root.display(),
+            b.graph.nodes.len(),
+            b.graph.edges.len(),
+            b.seconds
+        );
+        // Else the answer's "no node is named" would be all they hear of a
+        // file that was never parsed.
+        if !b.summary.skipped.is_empty() {
             eprintln!(
-                "loomgraph: built the graph of {}: {} nodes, {} edges in {:.1}s",
-                root.display(),
-                b.graph.nodes.len(),
-                b.graph.edges.len(),
-                b.seconds
+                "loomgraph: {} not read, over 1 MiB, not UTF-8 or can't be opened: \
+                 loomgraph-out/unread lists them",
+                files(b.summary.skipped.len())
             );
-            // Else the answer's "no node is named" would be all they hear
-            // of a file that was never parsed.
-            if !b.summary.skipped.is_empty() {
-                eprintln!(
-                    "loomgraph: {} not read, over 1 MiB, not UTF-8 or can't be opened: \
-                     loomgraph-out/unread lists them",
-                    files(b.summary.skipped.len())
-                );
-            }
-            b.graph
-        }),
-    ))
+        }
+    })?;
+    Ok((path, graph))
+}
+
+/// `path` as an answer names it: from the folder here, when it is inside.
+fn shown(path: &Path) -> String {
+    let here = std::env::current_dir().unwrap_or_default();
+    path.strip_prefix(&here)
+        .unwrap_or(path)
+        .display()
+        .to_string()
 }
 
 /// The graph named by `--graph` or the project's, and how to show its path.
 fn open(graph: Option<PathBuf>) -> Result<(Graph, String), String> {
-    let (path, built) = locate(graph)?;
-    let loaded = match built {
-        Some(graph) => graph,
-        None => Graph::load(&path)?,
-    };
-    let here = std::env::current_dir().unwrap_or_default();
-    let shown = path.strip_prefix(&here).unwrap_or(&path);
-    Ok((loaded, shown.display().to_string()))
+    let (path, loaded) = locate(graph)?;
+    Ok((loaded, shown(&path)))
 }
 
 fn run_query(
@@ -324,37 +318,38 @@ fn run_query(
     Ok(())
 }
 
-fn run_explain(
-    name: &str,
-    graph: Option<PathBuf>,
-    budget: usize,
-    json: bool,
-) -> Result<(), Failure> {
+fn run_explain(name: &str, graph: Option<PathBuf>, budget: usize, json: bool) -> Result<(), Exit> {
     let (graph, shown) = open(graph)?;
     print!("{}", answer::explain(&graph, name, budget, &shown, json)?);
     Ok(())
 }
 
-fn run_path(from: &str, to: &str, graph: Option<PathBuf>, json: bool) -> Result<(), Failure> {
+fn run_path(from: &str, to: &str, graph: Option<PathBuf>, json: bool) -> Result<(), Exit> {
     let (graph, shown) = open(graph)?;
     print!("{}", answer::route(&graph, from, to, &shown, json)?);
     Ok(())
 }
 
-/// The project here and its graph, built first when missing or stale.
-fn project_graph() -> Result<(PathBuf, PathBuf, Graph), String> {
+/// The project here, the path of its graph and the graph, built first when
+/// it is missing or stale; `told` hears of a build.
+fn project_graph(
+    told: impl FnOnce(&Path, &fresh::Built),
+) -> Result<(PathBuf, PathBuf, Graph), String> {
     let here = std::env::current_dir().map_err(|e| e.to_string())?;
     let root = fresh::project(&here)?;
     let (path, built) = fresh::ensure(&root)?;
     let graph = match built {
-        Some(b) => b.graph,
+        Some(b) => {
+            told(&root, &b);
+            b.graph
+        }
         None => Graph::load(&path)?,
     };
     Ok((root, path, graph))
 }
 
 fn run_link_docs(model: &str, calls: Option<usize>, dry_run: bool) -> Result<(), String> {
-    let (root, _, graph) = project_graph()?;
+    let (root, _, graph) = project_graph(|_, _| {})?;
     if dry_run {
         let plan = about::plan(&root, &graph);
         let files = about::files(&graph);
@@ -418,9 +413,7 @@ fn too_long(sections: &[about::Section]) -> String {
 }
 
 fn run_status() -> Result<(), String> {
-    let (root, path, graph) = project_graph()?;
-    let here = std::env::current_dir().unwrap_or_default();
-    let shown = path.strip_prefix(&here).unwrap_or(&path);
+    let (root, path, graph) = project_graph(|_, _| {})?;
     let by_model = graph
         .edges
         .iter()
@@ -428,7 +421,7 @@ fn run_status() -> Result<(), String> {
         .count();
     println!(
         "Graph: {} ({} nodes, {} edges, {by_model} of them from a model)",
-        shown.display(),
+        shown(&path),
         graph.nodes.len(),
         graph.edges.len()
     );
@@ -492,7 +485,7 @@ fn run_hook(event: &HookEvent) {
     }
 }
 
-fn run_install(install: bool) -> Result<(), Failure> {
+fn run_install(install: bool) -> Result<(), Exit> {
     let report = if install {
         let exe = std::env::current_exe()
             .and_then(std::fs::canonicalize)
@@ -504,7 +497,7 @@ fn run_install(install: bool) -> Result<(), Failure> {
     print!("{}", report.text);
     if report.failed {
         let done = if install { "connected" } else { "disconnected" };
-        return Err(Failure::Error(format!("not every agent was {done}")));
+        return Err(Exit::Error(format!("not every agent was {done}")));
     }
     Ok(())
 }
