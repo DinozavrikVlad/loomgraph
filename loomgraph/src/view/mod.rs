@@ -97,7 +97,7 @@ fn body(title: &str) -> String {
 </header>
 <main class="lg-main" id="lg-main">
   <canvas class="lg-canvas" id="lg-canvas" tabindex="0"
-    aria-label="The graph. Arrow keys move it, plus and minus zoom, 0 fits it; find a node by name in Settings."></canvas>
+    aria-label="The graph. Arrow keys move it, plus and minus zoom, 0 fits it; find a node by name in the Find field."></canvas>
   <div class="lg-left" id="lg-left">
     <h1 class="lg-title" id="lg-title"><span class="lg-name">{title}</span> <span class="lg-count" id="lg-count"></span></h1>
     <aside class="lg-details" id="lg-details" aria-labelledby="lg-node" hidden>
