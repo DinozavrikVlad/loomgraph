@@ -1076,12 +1076,21 @@ fn uses(lang: Lang, hits: &[Hit], spans: &[Span], root: Node, out: &mut FileFact
     reason = "no link, a call, or a call through a value"
 )]
 fn in_tokens(node: Node, has_owner: bool, source: &[u8]) -> Option<Option<Receiver>> {
-    if node.parent().is_some_and(|p| p.kind() == "token_tree")
-        && node
-            .prev_sibling()
-            .is_some_and(|p| (p.kind() == "." && !has_owner) || p.kind() == "fn")
-    {
+    if node.parent().is_none_or(|p| p.kind() != "token_tree") {
+        return Some(None);
+    }
+    let prev = node.prev_sibling();
+    if prev.is_some_and(|p| (p.kind() == "." && !has_owner) || p.kind() == "fn") {
         return crate::receiver::rust_token_value(node, source).map(Some);
+    }
+    // `Vec::<u8>::new(`: a path the tokens don't spell as names is no bare
+    // call, or it would land on whatever free `new` the tree defines.
+    let unnamed = prev.filter(|p| p.kind() == "::").is_some_and(|sep| {
+        sep.prev_sibling()
+            .is_none_or(|n| !matches!(n.kind(), "identifier" | "self" | "super" | "crate"))
+    });
+    if unnamed {
+        return None;
     }
     Some(None)
 }
