@@ -32,7 +32,8 @@ graph's answers, to the agent that calls its tools.
 These count as vulnerabilities:
 
 - a file outside the given folder read or written other than as said
-  above, including through a link or a path in a document;
+  above, including through a link or a path in a document; for
+  `loomgraph mcp`, the given folder is the one it started in;
 - text from the folder sent anywhere other than to that program or to the
   agent that calls `loomgraph mcp`, or sent by a command other than
   `link-docs` and `mcp`;

@@ -25,7 +25,8 @@ Notable changes, newest first.
   value's type down to the one definition by that name in the tree.
 - `loomgraph path`: the shortest chain of edges between two nodes.
 - `loomgraph mcp`: `query`, `explain` and `path` as tools of an MCP server
-  on stdin and stdout.
+  on stdin and stdout. A call's `project` is the folder the server started
+  in or a folder inside it.
 - A Claude Code plugin: a skill for when to ask the graph, hooks that tell
   Claude about it and bring it up to date when a session starts, and one
   that reminds Claude of it the first time a session or a subagent searches

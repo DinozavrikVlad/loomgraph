@@ -135,8 +135,8 @@ as it is.
 
 `mcp` serves `query`, `explain` and `path` as tools of a Model Context
 Protocol server on stdin and stdout. A call reads the graph of the folder the
-agent runs in, or of the `project` it names, and builds it first as the
-commands do. The server speaks the 2026-07-28 protocol and the handshake of
+agent runs in, or of the `project` it names inside that folder, and builds
+it first as the commands do. The server speaks the 2026-07-28 protocol and the handshake of
 the versions before it. Two more tools let an agent without Claude Code do
 what `link-docs` does in its own session: `sections_to_link` gives the next
 sections that wait, with the list of the tree's files, and `link_sections`

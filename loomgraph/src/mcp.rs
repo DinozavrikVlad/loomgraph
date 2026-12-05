@@ -175,9 +175,10 @@ impl Server {
             "link_sections" => Request::LinkSections(json!({ "sections": args["sections"] })),
             _ => return Err((-32602, format!("no tool `{name}`"), None)),
         };
-        let folder = args["project"]
-            .as_str()
-            .map_or_else(|| self.start.clone(), |p| self.start.join(p));
+        let folder = match args["project"].as_str() {
+            None => self.start.clone(),
+            Some(project) => self.inside_start(project).map_err(|e| (-32602, e, None))?,
+        };
         let (graph, unread) = match self.graph(&folder) {
             Ok((graph, shown, unread)) => (Ok((graph, shown)), unread),
             Err(e) => (Err(e), None),
@@ -236,6 +237,29 @@ impl Server {
             "content": [{ "type": "text", "text": text }],
             "isError": error,
         }))
+    }
+
+    /// The folder a call's `project` names, if it is the start folder or a
+    /// folder inside it, links resolved. A call builds the graph of that
+    /// folder and writes `loomgraph-out/` there, so it must not reach the
+    /// rest of the machine.
+    fn inside_start(&self, project: &str) -> Result<PathBuf, String> {
+        let start = self
+            .start
+            .canonicalize()
+            .map_err(|e| format!("can't open {}: {e}", self.start.display()))?;
+        let named = self.start.join(project);
+        let folder = named
+            .canonicalize()
+            .map_err(|e| format!("can't open {}: {e}", named.display()))?;
+        if folder.starts_with(&start) {
+            Ok(folder)
+        } else {
+            Err(format!(
+                "`project` must be the folder the server started in, {}, or a folder inside it",
+                start.display()
+            ))
+        }
     }
 
     /// The graph of the project `folder` is in, brought up to date, its
@@ -314,7 +338,7 @@ fn server_info() -> Value {
 fn tools() -> Value {
     let project = json!({
         "type": "string",
-        "description": "The project's folder, or any folder in it. Default: the folder the agent runs in."
+        "description": "The project's folder, or any folder in it, inside the folder the agent runs in. Default: the folder the agent runs in."
     });
     let budget = json!({
         "type": "integer",
