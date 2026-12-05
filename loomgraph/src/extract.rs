@@ -676,7 +676,7 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
     ) {
         crate::ecma::value_reads(tree.root_node(), bytes, lang == Lang::Astro, &mut hits);
     }
-    let mut out = facts(lang, &hits, bytes);
+    let mut out = facts(lang, &hits, tree.root_node(), bytes);
     if lang != Lang::Sql {
         embedded_tables(tree.root_node(), bytes, &mut out);
     }
@@ -1003,10 +1003,10 @@ struct Span {
     owns_methods: bool,
 }
 
-fn facts(lang: Lang, hits: &[Hit], source: &[u8]) -> FileFacts {
+fn facts(lang: Lang, hits: &[Hit], root: Node, source: &[u8]) -> FileFacts {
     let mut out = FileFacts::default();
     let spans = definitions(lang, hits, &mut out, source);
-    uses(lang, hits, &spans, &mut out, source);
+    uses(lang, hits, &spans, root, &mut out, source);
     out.calls.sort_by_key(|c| c.line);
     out.reads.sort_by_key(|c| c.line);
     out.relations.sort_by_key(|r| r.line);
@@ -1103,7 +1103,7 @@ fn definitions(lang: Lang, hits: &[Hit], out: &mut FileFacts, source: &[u8]) -> 
 }
 
 /// Reads the calls, the relations and the imports into `out`.
-fn uses(lang: Lang, hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &[u8]) {
+fn uses(lang: Lang, hits: &[Hit], spans: &[Span], root: Node, out: &mut FileFacts, source: &[u8]) {
     // The bytes of each call, in the order of `out.calls`.
     let mut call_bytes: Vec<(usize, usize)> = vec![];
     for hit in hits {
@@ -1113,7 +1113,7 @@ fn uses(lang: Lang, hits: &[Hit], spans: &[Span], out: &mut FileFacts, source: &
             "reference.call" | "reference.read" => {
                 let Some(name) = c.get("name") else { continue };
                 let read = hit.category == "reference.read";
-                if read && !is_read(hit.node, c.contains_key("qualifier")) {
+                if read && !is_read(hit.node, root, c.contains_key("qualifier")) {
                     continue;
                 }
                 let Some(token_value) = in_tokens(hit.node, c.contains_key("owner"), source) else {
@@ -1276,8 +1276,9 @@ fn token_path(node: Node, source: &[u8]) -> Option<String> {
 }
 
 /// Whether the name at `node` is read where it stands: not imported, not
-/// the name a definition gives, not a segment of a longer path.
-fn is_read(node: Node, qualified: bool) -> bool {
+/// the name a definition gives, not a segment of a longer path. `root` is
+/// the root of `node`'s tree.
+fn is_read(node: Node, root: Node, qualified: bool) -> bool {
     if let Some(parent) = node.parent() {
         if parent.child_by_field_name("name") == Some(node) && !qualified {
             return false;
@@ -1299,15 +1300,17 @@ fn is_read(node: Node, qualified: bool) -> bool {
             return false;
         }
     }
-    let mut at = node.parent();
-    while let Some(n) = at {
+    // Down from the root: each `parent()` walks down from the root itself,
+    // so climbing would take the square of the depth.
+    let mut at = Some(root);
+    while let Some(n) = at.filter(|&n| n != node) {
         if matches!(
             n.kind(),
             "use_declaration" | "import_declaration" | "import_statement" | "import_from_statement"
         ) {
             return false;
         }
-        at = n.parent();
+        at = n.child_with_descendant(node);
     }
     true
 }
