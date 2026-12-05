@@ -56,6 +56,8 @@ the full history.
   if needed, a module of its own.
 - `loomgraph/src/extract.rs`: for what a query can't say, a reader of its
   own, called where the other languages' are.
+- `loomgraph/src/resolve/imports.rs`: an arm in `import` that says which
+  file or files an import of this language names.
 - `loomgraph/tests/samples/<lang>/`, `loomgraph/tests/samples/<lang>.graph`
   and a test in `loomgraph/tests/languages.rs`: a sample project and the
   graph it must give, written with `LOOMGRAPH_BLESS=1`; read the diff of the
