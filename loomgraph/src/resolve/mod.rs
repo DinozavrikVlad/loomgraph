@@ -3393,7 +3393,7 @@ fn unquoted(value: &str) -> &str {
 /// The paths a Rust `use` tree names, each with its `as` alias:
 /// `a::{b, c::{d as e}}` → `a::b`, `a::c::d as e`. `self` inside braces
 /// names the module before them.
-pub(crate) fn expand_use(text: &str) -> Vec<(Vec<String>, Option<String>)> {
+fn expand_use(text: &str) -> Vec<(Vec<String>, Option<String>)> {
     let text: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut out = vec![];
     expand(&text, &[], &mut out);
