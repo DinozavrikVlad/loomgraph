@@ -25,8 +25,8 @@ first so we can agree on the approach before you write it.
 
 ## Checks
 
-Run these before you push. CI runs the same ones, the tests on Linux, macOS
-and Windows, and measures this repository against its floors in
+Run these before you push. CI runs the same ones, the tests on Linux and
+macOS, and measures this repository against its floors in
 `accuracy/projects.toml`.
 
 ```
