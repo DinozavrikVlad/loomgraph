@@ -162,7 +162,7 @@ impl Graph {
             .map_err(|e| format!("{} is not a loomgraph graph: {e}", path.display()))?;
         if graph.format != FORMAT {
             return Err(format!(
-                "{} has format {}, this loomgraph reads {FORMAT}: run `loomgraph build` again",
+                "{} has format {}, this loomgraph reads {FORMAT}: build it again with `loomgraph build <folder>`",
                 path.display(),
                 graph.format
             ));
