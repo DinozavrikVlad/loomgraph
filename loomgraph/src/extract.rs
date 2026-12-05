@@ -264,7 +264,7 @@ pub struct Import {
 pub struct FileFacts {
     pub defs: Vec<Def>,
     pub calls: Vec<Call>,
-    /// Reads of a constant, shaped like calls: `usn.Rate`, `crate::LIMIT`.
+    /// Reads of a constant, shaped like calls: `tax.Rate`, `crate::LIMIT`.
     pub reads: Vec<Call>,
     pub relations: Vec<Relation>,
     pub imports: Vec<Import>,

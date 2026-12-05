@@ -2695,7 +2695,7 @@ impl<'a> Resolver<'a> {
         let mut found = top(&files);
         if found.is_empty() {
             // Not defined in the module, so in compiling code it is
-            // re-exported there: `pub use usn::*` or `pub use usn::rate`.
+            // re-exported there: `pub use tax::*` or `pub use tax::rate`.
             let from: Vec<usize> = files
                 .iter()
                 .flat_map(|&f| &self.bindings[f])
@@ -3641,7 +3641,7 @@ impl Names {
     }
 
     /// The definition a code span names, when it is shaped like code
-    /// (`Store::save`, `usn.Rate`, `send_scan`, `run()`, `SellerClient`) and
+    /// (`Store::save`, `tax.Rate`, `send_report`, `run()`, `OrderClient`) and
     /// exactly one definition fits: by its name or the end of its id first,
     /// else by a name qualified with its owner, file or folder. A plain word
     /// (`build`, `Windows`, `INFO`) is too often a command, a product or a
