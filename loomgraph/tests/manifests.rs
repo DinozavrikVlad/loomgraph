@@ -33,11 +33,7 @@ fn rust_tree(name_line: &str, dependency_line: &str) -> Scratch {
         "fn main() {\n    util_lib::helper();\n}\n",
         0,
     );
-    tree.save(
-        "util/Cargo.toml",
-        &format!("[package]\n{name_line}\n"),
-        0,
-    );
+    tree.save("util/Cargo.toml", &format!("[package]\n{name_line}\n"), 0);
     tree.save("util/src/lib.rs", "pub fn helper() {}\n", 0);
     tree.save("other/Cargo.toml", "[package]\nname = \"other\"\n", 0);
     tree.save("other/src/lib.rs", "pub fn helper() {}\n", 0);
@@ -64,7 +60,11 @@ fn a_crate_name_with_a_comment_or_single_quotes_is_read() {
 #[test]
 fn a_go_module_with_a_comment_is_read() {
     let tree = Scratch::new();
-    tree.save("go.mod", "module example.com/m // the module\n\ngo 1.24\n", 0);
+    tree.save(
+        "go.mod",
+        "module example.com/m // the module\n\ngo 1.24\n",
+        0,
+    );
     tree.save(
         "main.go",
         "package main\n\nimport \"example.com/m/util\"\n\nfunc main() {\n\tutil.Helper()\n}\n",
@@ -86,5 +86,9 @@ fn a_dart_package_name_with_a_comment_is_read() {
     );
     tree.save("app/lib/a.dart", "void hello() {}\n", 0);
     tree.save("app/lib/b.dart", "void hello() {}\n", 0);
-    assert!(calls(&tree, "app/lib/main.dart::main", "app/lib/a.dart::hello"));
+    assert!(calls(
+        &tree,
+        "app/lib/main.dart::main",
+        "app/lib/a.dart::hello"
+    ));
 }
