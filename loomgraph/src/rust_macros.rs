@@ -30,24 +30,23 @@ pub struct MacroItem {
 }
 
 /// The macros `root` defines that write a function named by an argument,
-/// and the macros it invokes as items.
+/// and the macros it invokes as items. Inline modules are entered with a
+/// stack, not recursion: a file can nest deeper than the stack goes.
 pub(crate) fn scan(root: Node, source: &[u8]) -> (Vec<FnMacro>, Vec<MacroItem>) {
     let mut defined = vec![];
     let mut items = vec![];
-    walk(root, source, &mut vec![], &mut defined, &mut items);
-    (defined, items)
-}
-
-fn walk(
-    node: Node,
-    source: &[u8],
-    owners: &mut Vec<String>,
-    defined: &mut Vec<FnMacro>,
-    items: &mut Vec<MacroItem>,
-) {
     let text = |n: Node| n.utf8_text(source).unwrap_or_default().to_owned();
-    let mut cursor = node.walk();
-    for child in node.named_children(&mut cursor) {
+    // A level for each module entered, below the file's own.
+    let mut owners: Vec<String> = vec![];
+    let mut levels = vec![children(root)];
+    while let Some(level) = levels.last_mut() {
+        let Some(child) = level.next() else {
+            levels.pop();
+            if !levels.is_empty() {
+                owners.pop();
+            }
+            continue;
+        };
         // At the top of a file the grammar reads `name!(…);` as a
         // statement.
         let child = match child.named_child(0) {
@@ -97,13 +96,20 @@ fn walk(
                     child.child_by_field_name("body"),
                 ) {
                     owners.push(text(name));
-                    walk(body, source, owners, defined, items);
-                    owners.pop();
+                    levels.push(children(body));
                 }
             }
             _ => {}
         }
     }
+    (defined, items)
+}
+
+fn children(node: Node<'_>) -> std::vec::IntoIter<Node<'_>> {
+    let mut cursor = node.walk();
+    node.named_children(&mut cursor)
+        .collect::<Vec<_>>()
+        .into_iter()
 }
 
 /// The argument of a `macro_rule` that names a function its expansion
@@ -133,15 +139,20 @@ fn fn_argument(rule: Node, source: &[u8]) -> Option<usize> {
 
 /// Whether `fn $var` appears in the token tree `tree`, at any depth.
 fn writes_fn(tree: Node, var: &str, source: &[u8]) -> bool {
-    let mut cursor = tree.walk();
-    let children: Vec<Node> = tree.children(&mut cursor).collect();
-    children.windows(2).any(|pair| {
-        pair[0].kind() == "fn"
-            && pair[1].kind() == "metavariable"
-            && pair[1].utf8_text(source).is_ok_and(|t| t == var)
-    }) || children
-        .iter()
-        .any(|c| c.kind() == "token_tree" && writes_fn(*c, var, source))
+    let mut trees = vec![tree];
+    while let Some(tree) = trees.pop() {
+        let mut cursor = tree.walk();
+        let children: Vec<Node> = tree.children(&mut cursor).collect();
+        if children.windows(2).any(|pair| {
+            pair[0].kind() == "fn"
+                && pair[1].kind() == "metavariable"
+                && pair[1].utf8_text(source).is_ok_and(|t| t == var)
+        }) {
+            return true;
+        }
+        trees.extend(children.into_iter().filter(|c| c.kind() == "token_tree"));
+    }
+    false
 }
 
 /// The facts of the function that invocation `item` of a macro that names

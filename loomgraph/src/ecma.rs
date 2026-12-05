@@ -106,11 +106,20 @@ fn read<'t>(node: Node<'t>, owner: Option<&str>, name: &str) -> Hit<'t> {
     }
 }
 
-fn walk<'t>(node: Node<'t>, visit: &mut impl FnMut(Node<'t>)) {
-    visit(node);
-    let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
-        walk(child, visit);
+/// Visits `root` and every node under it, each before its children. With
+/// a cursor, not recursion: a file can nest deeper than the stack goes.
+fn walk<'t>(root: Node<'t>, visit: &mut impl FnMut(Node<'t>)) {
+    let mut cursor = root.walk();
+    loop {
+        visit(cursor.node());
+        if cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return;
+            }
+        }
     }
 }
 
