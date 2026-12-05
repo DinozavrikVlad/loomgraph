@@ -24,8 +24,9 @@ const ICON: &str = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
 %3Cpath d='M4 4L12 6L6 12Z' stroke='%23888' fill='none'/%3E%3Ccircle cx='4' cy='4' r='2.5' fill='%23257de0'/%3E\
 %3Ccircle cx='12' cy='6' r='2.5' fill='%23f47230'/%3E%3Ccircle cx='6' cy='12' r='2.5' fill='%2300b894'/%3E%3C/svg%3E";
 
-/// Folders past this many share one color, "Other": the palette has eight
-/// hues that stay apart for color-blind readers.
+/// Up to this many folders each keep a color, the last the gray; past it,
+/// the seven largest keep theirs and the rest share the gray, "Other". The
+/// palette has seven hues that stay apart for color-blind readers.
 const HUES: usize = 8;
 
 #[derive(Serialize)]

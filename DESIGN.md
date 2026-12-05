@@ -17,22 +17,33 @@ this file names their roles and the rules around them.
 | `--text-2` | `#5c5c5c` | `#a8a8a8` | Counts, places, labels of fields |
 | `--focus` | `#1757ac` | `#84b9f3` | The focus ring |
 | `--selected` | `#1757ac` | `#84b9f3` | Checked boxes, selected text |
+| `--on-selected` | `#ffffff` | `#0b0b0b` | Selected text on `--selected` |
 | `--edge`, `--edge-strong` | text at 16% and 62% | text at 14% and 60% | Links, and the links of the node in focus |
 | `--halo` | surface at 85% | surface at 85% | The ring behind a label on the canvas |
+| `--shadow` | two of black at 8% | two of black at 40% | Under the parts that float: the cards, the details, the search's list, Fit |
 | `--g1` to `--g7` | the palette below | the palette below | Folders, by size |
-| `--g8` | `#8c8c8c` | `#8c8c8c` | "Other": folders past the seventh |
+| `--g8` | `#8c8c8c` | `#8c8c8c` | The eighth folder, or "Other" |
+
+The palette, `--g1` to `--g7`:
+
+| | `--g1` | `--g2` | `--g3` | `--g4` | `--g5` | `--g6` | `--g7` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Light | `#257de0` | `#f47230` | `#00b894` | `#f2a600` | `#ee7fac` | `#008a17` | `#6a4ce2` |
+| Dark | `#338ced` | `#e76624` | `#00a888` | `#d28e05` | `#e24d8b` | `#0aac23` | `#9887ef` |
 
 Folders take hues in a fixed order, largest folder first, and never cycle:
-past seven they fold into "Other". The hues come from a palette checked for
-color-blind readers in both themes; text never takes a folder's color.
+up to eight folders each keep their own, the eighth the gray `--g8`; past
+eight, the seven largest keep theirs and the rest fold into "Other", gray.
+The hues come from a palette checked for color-blind readers in both themes;
+text never takes a folder's color.
 
 ## Scales
 
 - Space, on a 4 px step: `--space-1` 4, `--space-2` 8, `--space-3` 12,
   `--space-4` 16, `--space-6` 24.
 - Type: `--text-s` 12, `--text-m` 14 (body), `--text-l` 16 (fields, the
-  node's name), `--text-xl` 18 (the title). The system font; places in the
-  system monospace.
+  node's name), `--text-xl` 18 (the title). The system font (`--font`);
+  places in the system monospace (`--mono`).
 - Radius: `--radius-1` 6 (controls), `--radius-2` 10 (sheets and panels).
 - Controls: `--control` 32 high, 44 under a coarse pointer. A row in a
   list (a check box, a folder): `--row` 28, 44 under a coarse pointer.
@@ -91,7 +102,8 @@ color-blind readers in both themes; text never takes a folder's color.
 ## Do not
 
 - No color outside the token blocks, except the folder dots, which the
-  script paints from the tokens.
+  script paints from the tokens, and the page's icon in `mod.rs`, which
+  carries its own.
 - No left stripe, no `·` separator, no arrows or chevrons to mean "click".
 - No `outline: none`; focus is a 2 px outline, inside the edge of a control
   that has one.
