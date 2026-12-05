@@ -359,8 +359,8 @@ fn run_link_docs(model: &str, calls: Option<usize>, dry_run: bool) -> Result<(),
         let plan = about::plan(&root, &graph);
         let files = about::files(&graph);
         println!(
-            "{} sections wait for links: {} calls, {} characters to send with the list of {} \
-             files in each (a token is about 3 to 4 characters).",
+            "{} sections wait for links: {} calls, {} bytes to send with the list of {} files \
+             in each.",
             plan.sections(),
             plan.calls.len(),
             plan.chars(&files),

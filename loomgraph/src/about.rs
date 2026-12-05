@@ -300,7 +300,7 @@ impl Plan {
         self.calls.iter().map(Vec::len).sum()
     }
 
-    /// The characters all calls send, the list of files in each included.
+    /// The bytes of text all calls send, the list of files in each included.
     #[must_use]
     pub fn chars(&self, files: &[&str]) -> usize {
         let list: usize = files.iter().map(|f| f.len() + 1).sum();
