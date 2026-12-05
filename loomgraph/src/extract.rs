@@ -661,10 +661,8 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
             (out.fn_macros, out.macro_items) = crate::rust_macros::scan(tree.root_node(), bytes);
         }
         Lang::Go => out.fields = crate::receiver::go_fields(tree.root_node(), bytes),
-        Lang::Scala => {
-            out.imports = scala_imports(tree.root_node(), bytes);
-        }
-        Lang::Groovy => out.imports = groovy_imports(tree.root_node(), bytes),
+        Lang::Scala => out.imports = crate::scala::imports(tree.root_node(), bytes),
+        Lang::Groovy => out.imports = crate::groovy::imports(tree.root_node(), bytes),
         Lang::Lua => crate::lua::facts(tree.root_node(), bytes, &mut out),
         Lang::Elixir => crate::elixir::facts(tree.root_node(), bytes, &mut out),
         Lang::Zig => crate::zig::facts(tree.root_node(), bytes, &mut out),
@@ -713,128 +711,6 @@ fn embedded_tables(root: Node, source: &[u8], out: &mut FileFacts) {
             }
         }
     }
-}
-
-/// Each name a Scala `import` brings in: `import a.b.C` is `a.b.C`,
-/// `import a.b.{C => D, E}` is `a.b.C` as `D` and `a.b.E`, and a wildcard
-/// (`a.b._`, `a.b.*`) is `a.b` with the alias `*`. A selector that hides a
-/// name (`C => _`) or takes givens brings in nothing to link.
-fn scala_imports(root: Node, source: &[u8]) -> Vec<Import> {
-    let mut found = vec![];
-    let mut stack = vec![root];
-    while let Some(node) = stack.pop() {
-        if node.kind() != "import_declaration" {
-            let mut cursor = node.walk();
-            stack.extend(node.named_children(&mut cursor));
-            continue;
-        }
-        let text = node.utf8_text(source).unwrap_or_default();
-        let text = text.trim_start().strip_prefix("import").unwrap_or(text);
-        for clause in top_level(text, ',') {
-            let clause: String = clause.split_whitespace().collect::<Vec<_>>().join(" ");
-            let (prefix, selectors) = match clause.split_once('{') {
-                Some((head, rest)) => (
-                    head.trim().trim_end_matches('.').to_owned(),
-                    rest.trim_end_matches('}')
-                        .split(',')
-                        .map(|s| s.trim().to_owned())
-                        .collect(),
-                ),
-                None => match clause.rsplit_once('.') {
-                    Some((head, last)) => (head.trim().to_owned(), vec![last.trim().to_owned()]),
-                    None => continue,
-                },
-            };
-            let prefix = prefix.strip_prefix("_root_.").unwrap_or(&prefix);
-            for selector in selectors {
-                let (name, alias) = match selector
-                    .split_once("=>")
-                    .or_else(|| selector.split_once(" as "))
-                {
-                    Some((name, alias)) => (name.trim(), Some(alias.trim())),
-                    None => (selector.as_str(), None),
-                };
-                let (path, alias) = match (name, alias) {
-                    ("_" | "*", _) => (prefix.to_owned(), Some("*".to_owned())),
-                    (_, Some("_")) => continue,
-                    (n, _) if n.is_empty() || n.starts_with("given") => continue,
-                    (n, alias) => (format!("{prefix}.{n}"), alias.map(str::to_owned)),
-                };
-                found.push(Import {
-                    path,
-                    alias,
-                    line: line_of(node),
-                    ..Import::default()
-                });
-            }
-        }
-    }
-    found.sort_by_key(|i| i.line);
-    found
-}
-
-/// Each Groovy `import`, in the form a Java import takes: `import static
-/// a.b.Strings.trim` is `a.b.Strings` with the item and alias `trim`, a
-/// wildcard (`a.b.*`) is `a.b` with the alias `*`, and `import a.b.C as D`
-/// is `a.b.C` with the item `C` and the alias `D`.
-fn groovy_imports(root: Node, source: &[u8]) -> Vec<Import> {
-    let mut found = vec![];
-    let mut cursor = root.walk();
-    for node in root.named_children(&mut cursor) {
-        if node.kind() != "import_declaration" {
-            continue;
-        }
-        let Some(name) = node.child_by_field_name("name") else {
-            continue;
-        };
-        let name: String = text(name, source).split_whitespace().collect();
-        let alias = node
-            .child_by_field_name("alias")
-            .map(|a| text(a, source).to_owned());
-        let words: Vec<&str> = text(node, source).split_whitespace().collect();
-        let fixed = words.get(1) == Some(&"static");
-        let wildcard = text(node, source).trim_end().ends_with('*');
-        let (head, last) = name.rsplit_once('.').unwrap_or(("", &name));
-        let (path, alias, item) = match (wildcard, fixed) {
-            (true, _) => (name.clone(), Some("*".to_owned()), None),
-            (false, true) => (
-                head.to_owned(),
-                Some(alias.unwrap_or_else(|| last.to_owned())),
-                Some(last.to_owned()),
-            ),
-            (false, false) => {
-                let item = alias.is_some().then(|| last.to_owned());
-                (name.clone(), alias, item)
-            }
-        };
-        found.push(Import {
-            path,
-            alias,
-            item,
-            line: line_of(node),
-            ..Import::default()
-        });
-    }
-    found
-}
-
-/// The parts of `text` between each `sep` outside braces.
-fn top_level(text: &str, sep: char) -> Vec<&str> {
-    let mut parts = vec![];
-    let (mut depth, mut start) = (0_i32, 0);
-    for (at, c) in text.char_indices() {
-        match c {
-            '{' => depth += 1,
-            '}' => depth -= 1,
-            c if c == sep && depth == 0 => {
-                parts.push(&text[start..at]);
-                start = at + c.len_utf8();
-            }
-            _ => {}
-        }
-    }
-    parts.push(&text[start..]);
-    parts
 }
 
 /// Keeps one hit per node and category: the one with more captures, then
