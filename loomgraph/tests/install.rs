@@ -415,6 +415,38 @@ fn claude_without_the_plugin_is_left_quietly() {
 }
 
 #[test]
+fn agents_without_the_server_are_left_quietly_and_the_rest_still_goes() {
+    // As each agent words it when the server isn't there: Codex and Gemini
+    // CLI exit with 0, Antigravity with 1.
+    let machine = Machine::new(&[]);
+    machine.stand_in("codex", r#"echo "No MCP server named 'loomgraph' found.""#);
+    machine.stand_in(
+        "gemini",
+        r#"echo 'Server "loomgraph" not found in user settings.'"#,
+    );
+    machine.stand_in(
+        "agy",
+        r#"case "$1" in mcp) echo 'Error: MCP server "loomgraph" not found' >&2; exit 1;; esac"#,
+    );
+    let out = machine.run("uninstall");
+    assert!(out.status.success(), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    for agent in ["Codex", "Gemini CLI"] {
+        let line = said
+            .lines()
+            .find(|l| l.starts_with(agent))
+            .unwrap_or_default();
+        assert!(line.contains("was not added"), "{said}");
+    }
+    assert!(!said.contains("failed"), "{said}");
+    let calls = machine.calls();
+    assert!(
+        calls.contains(&"agy plugin uninstall loomgraph".to_owned()),
+        "{calls:#?}"
+    );
+}
+
+#[test]
 fn a_plugin_folder_that_cant_be_removed_is_reported() {
     let machine = Machine::new(&[]);
     machine.stand_in("claude", CLAUDE_WITHOUT_THE_PLUGIN);
