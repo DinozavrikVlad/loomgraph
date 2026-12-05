@@ -11,86 +11,38 @@ permissions:
   contents: read
 
 jobs:
-  # Formatting and lints barely depend on the system, so clippy and rustfmt
-  # run on Linux only; the tests run on Linux and macOS
-  linux:
-    # The repository's own runner
-    runs-on: [self-hosted, nixos]
-    timeout-minutes: 60
+  # Formatting and lints barely depend on the system, so rustfmt and clippy
+  # run on one
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       # nosemgrep: github-actions-mutable-action-tag
       - uses: actions/checkout@v7
         with:
           # the repository check reads every commit message
           fetch-depth: 0
-          # the runner lives on: the token must not stay in its work tree
           persist-credentials: false
-      # The runner has Nix and little else: rustup, a C compiler for the
-      # grammars and git for the repository check come from nixpkgs. The
-      # toolchain and the build stay between runs.
-      - name: Tools
-        run: |
-          nix build --no-link --print-out-paths \
-            'nixpkgs#rustup^out' 'nixpkgs#gcc^out' 'nixpkgs#git^out' \
-            | sed 's|$|/bin|' >> "$GITHUB_PATH"
-          {
-            echo "RUSTUP_HOME=$RUNNER_TOOL_CACHE/rustup"
-            echo "CARGO_HOME=$RUNNER_TOOL_CACHE/cargo"
-            echo "CARGO_TARGET_DIR=$RUNNER_TOOL_CACHE/target"
-          } >> "$GITHUB_ENV"
-      # with no argument rustup installs the release in rust-toolchain.toml
+      # rustup is on the runner image, so no third-party action is needed;
+      # with no argument it installs the release in rust-toolchain.toml
       - run: rustup toolchain install
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
-
-  macos:
-    # The repository's own runner on a Mac: code for macOS compiles, and
-    # its tests run, only there
-    runs-on: [self-hosted, macOS]
-    timeout-minutes: 60
-    steps:
-      # nosemgrep: github-actions-mutable-action-tag
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Toolchain
-        run: |
-          {
-            echo "RUSTUP_HOME=$RUNNER_TOOL_CACHE/rustup"
-            echo "CARGO_HOME=$RUNNER_TOOL_CACHE/cargo"
-            echo "CARGO_TARGET_DIR=$RUNNER_TOOL_CACHE/target"
-          } >> "$GITHUB_ENV"
-          echo "$RUNNER_TOOL_CACHE/cargo/bin" >> "$GITHUB_PATH"
-      - name: Rust
-        run: |
-          # the runner has only rustup-init, which installs rustup in CARGO_HOME
-          if [ ! -x "$CARGO_HOME/bin/rustup" ]; then
-            rustup-init -y --no-modify-path --default-toolchain none
-          fi
-          rustup toolchain install
+      - if: matrix.os == 'ubuntu-latest'
+        run: cargo fmt --all --check
+      - if: matrix.os == 'ubuntu-latest'
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
 
   # The graph's calls and reads of constants against rust-analyzer's index
   # of this repository; the floors are in accuracy/projects.toml
   accuracy:
-    runs-on: [self-hosted, nixos]
-    timeout-minutes: 60
+    runs-on: ubuntu-latest
     steps:
       # nosemgrep: github-actions-mutable-action-tag
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Tools
-        run: |
-          nix build --no-link --print-out-paths \
-            'nixpkgs#rustup^out' 'nixpkgs#gcc^out' 'nixpkgs#git^out' \
-            | sed 's|$|/bin|' >> "$GITHUB_PATH"
-          {
-            echo "RUSTUP_HOME=$RUNNER_TOOL_CACHE/rustup"
-            echo "CARGO_HOME=$RUNNER_TOOL_CACHE/cargo"
-            echo "CARGO_TARGET_DIR=$RUNNER_TOOL_CACHE/target"
-          } >> "$GITHUB_ENV"
       - run: rustup toolchain install
       - run: cargo run --release --locked -p accuracy -- run --check loomgraph
