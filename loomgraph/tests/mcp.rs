@@ -169,6 +169,22 @@ fn the_tools_answer_as_the_commands_do_and_build_the_graph_first() {
 }
 
 #[test]
+fn a_cut_answer_names_no_flag_of_the_command_line() {
+    let dir = repo();
+    let replies = serve(
+        &dir.0,
+        &[call(
+            1,
+            "query",
+            json!({ "question": "what does save call", "budget": 1 }),
+        )],
+    );
+    let text = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("cut by the budget"), "{text}");
+    assert!(!text.contains("--budget"), "{text}");
+}
+
+#[test]
 fn a_call_names_a_project_inside_the_start_folder() {
     let start = Scratch::new();
     start.save(
