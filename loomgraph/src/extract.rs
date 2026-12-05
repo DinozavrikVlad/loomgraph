@@ -1327,6 +1327,22 @@ mod tests {
     use std::path::Path;
 
     use super::DefKind;
+    use crate::lang::Lang;
+
+    /// `Vec::<u8>::new(` in a macro is a call on a type the tokens can't
+    /// name: taken bare, it lands on whatever free `new` the tree defines.
+    #[test]
+    fn a_call_after_generic_arguments_in_a_macro_is_no_bare_call() {
+        let code = "fn f() { assert!(Vec::<u8>::new().is_empty()); g!(crate::util::h()); }";
+        let facts = super::extract(Lang::Rust, code);
+        let calls: Vec<(&str, Option<&str>)> = facts
+            .calls
+            .iter()
+            .filter(|c| !c.macro_call && !c.member)
+            .map(|c| (c.name.as_str(), c.qualifier.as_deref()))
+            .collect();
+        assert_eq!(calls, [("h", Some("crate::util"))]);
+    }
 
     /// Every capture name this module and `ecma` read: the categories a hit
     /// is sorted by, then the parts a hit carries. Any other name in a
