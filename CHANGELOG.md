@@ -18,7 +18,7 @@ Notable changes, newest first.
 - A file over 1 MiB, not in UTF-8 or with a path that is not, and a folder
   that can't be opened are left out of the build rather than failing it:
   `build` names them; `query`, `explain`, `path` and `view`, when they
-  build the graph, and the MCP answer say how many. `build <folder>` fails on a folder that does not exist.
+  build the graph, the MCP answer and the plugin's hooks say how many. `build <folder>` fails on a folder that does not exist.
 - Nothing is read or written through a link in `loomgraph-out/`.
 - `loomgraph explain`: a node and every edge it has, grouped by kind.
 - Each call, read and inheritance says what it rests on, `via`, from the

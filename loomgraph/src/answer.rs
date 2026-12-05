@@ -28,6 +28,24 @@ impl Failure {
     }
 }
 
+/// What the agent is told of a build that left `n` files unread, to follow
+/// a subject: it never sees a build's stderr, and "no node is named" would
+/// be all it hears of a file that was never parsed.
+#[must_use]
+pub fn left_unread(n: usize) -> Option<String> {
+    let files = if n == 1 {
+        "1 file".to_owned()
+    } else {
+        format!("{n} files")
+    };
+    (n > 0).then(|| {
+        format!(
+            "left {files} unread (over 1 MiB, not UTF-8 or can't be opened): \
+             loomgraph-out/unread lists them."
+        )
+    })
+}
+
 /// An answer, which may say that nothing was found.
 pub struct Reply {
     pub text: String,

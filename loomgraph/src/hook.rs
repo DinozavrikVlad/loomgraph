@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
 
+use crate::answer;
 use crate::fresh;
 use crate::lang::Lang;
 
@@ -47,12 +48,13 @@ a session, and once to each subagent.";
 #[must_use]
 pub fn session_start(input: impl Read) -> Option<String> {
     let event = read(input);
-    fresh::project(&folder(&event)).ok()?;
+    let root = fresh::project(&folder(&event)).ok()?;
     if event.get("conversationId").is_some() {
-        let step = json!({ "systemMessage": { "systemMessage": AGY_START } });
+        let told = with_unread(AGY_START, &root);
+        let step = json!({ "systemMessage": { "systemMessage": told } });
         return Some(json!({ "injectSteps": [step] }).to_string());
     }
-    Some(context("SessionStart", START))
+    Some(context("SessionStart", &with_unread(START, &root)))
 }
 
 /// `refresh`: brings the graph of the session's project up to date, so the
@@ -65,6 +67,14 @@ pub fn refresh(input: impl Read) {
     };
     if let Err(e) = fresh::ensure(&root) {
         eprintln!("loomgraph: {e}");
+    }
+}
+
+/// `text`, and what the last build of `root` left unread, if anything.
+fn with_unread(text: &str, root: &Path) -> String {
+    match answer::left_unread(fresh::unread(root).len()) {
+        Some(note) => format!("{text} The graph's last build {note}"),
+        None => text.to_owned(),
     }
 }
 
@@ -85,9 +95,10 @@ fn context(event: &str, text: &str) -> String {
 #[must_use]
 pub fn pre_tool_use(input: impl Read, marks: &Path) -> Option<String> {
     let event = read(input);
-    if !searches(&event) || fresh::project(&folder(&event)).is_err() {
+    if !searches(&event) {
         return None;
     }
+    let root = fresh::project(&folder(&event)).ok()?;
     // A subagent has its own context: it is told once too.
     let who: String = [&event["session_id"], &event["agent_id"]]
         .iter()
@@ -107,7 +118,7 @@ pub fn pre_tool_use(input: impl Read, marks: &Path) -> Option<String> {
         .open(&mark)
         .ok()?;
     prune(marks);
-    Some(context("PreToolUse", NUDGE))
+    Some(context("PreToolUse", &with_unread(NUDGE, &root)))
 }
 
 /// Where the marks of `pre-tool-use` live: the user's cache folder.

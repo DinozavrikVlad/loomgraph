@@ -274,7 +274,11 @@ impl Server {
             .and_then(|m| m.modified())
             .map_err(|e| format!("can't read {}: {e}", path.display()))?;
         let (graph, note) = match built {
-            Some(built) => (built.graph, unread_note(built.summary.skipped.len())),
+            Some(built) => (
+                built.graph,
+                answer::left_unread(built.summary.skipped.len())
+                    .map(|note| format!("The graph was built for this call and {note}")),
+            ),
             None => match self.graphs.remove(&root) {
                 Some((at, graph)) if at == written => (graph, None),
                 _ => (Graph::load(&path)?, None),
@@ -283,23 +287,6 @@ impl Server {
         self.graphs.insert(root.clone(), (written, graph));
         Ok((&self.graphs[&root].1, path.display().to_string(), note))
     }
-}
-
-/// What the answer after a build adds when it left `n` files unread. The
-/// agent never sees the server's stderr, and "no node is named" would be
-/// all it hears of a file that was never parsed.
-fn unread_note(n: usize) -> Option<String> {
-    let files = if n == 1 {
-        "1 file".to_owned()
-    } else {
-        format!("{n} files")
-    };
-    (n > 0).then(|| {
-        format!(
-            "The graph was built for this call; {files} not read, over 1 MiB, not UTF-8 or \
-             can't be opened: loomgraph-out/unread lists them."
-        )
-    })
 }
 
 enum Request {

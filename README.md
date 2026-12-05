@@ -169,8 +169,9 @@ how many sections a model linked, found about nothing in the tree, or
 still has to answer, and the first few files the last build left unread:
 over 1 MiB, not UTF-8, with a path that is not UTF-8, or in a folder that
 can't be opened. `build` names them all; `query`, `explain`, `path` and
-`view`, when they build the graph, say how many on stderr, and the MCP server in its answer to the call
-that built it.
+`view`, when they build the graph, say how many on stderr, the MCP server in its answer to the call
+that built it, and the plugin's hooks when a session starts and at the
+first search.
 
 ## Agents
 
