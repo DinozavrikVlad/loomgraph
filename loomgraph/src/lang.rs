@@ -166,8 +166,6 @@ impl Lang {
         matches!(self, Lang::Bash | Lang::PowerShell)
     }
 
-    /// Whether a bare call inside a method can name another method of the
-    /// same type, without `this.`.
     /// Whether a bare name reads only a constant of its own file, or one the
     /// file imports by name.
     #[must_use]
@@ -196,6 +194,10 @@ impl Lang {
         self == Lang::Nix
     }
 
+    /// Whether a bare name inside a type can name a member without `this.`:
+    /// a bare call lands on a method of the caller's type, of what it
+    /// inherits or of a type around it, and a bare type name on a type
+    /// nested in one around the code.
     #[must_use]
     pub fn implicit_this(self) -> bool {
         matches!(

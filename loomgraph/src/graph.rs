@@ -39,8 +39,11 @@ pub struct Node {
 pub struct Edge {
     pub source: String,
     pub target: String,
-    /// `contains`, `calls`, `imports`, `implements`, `inherits`,
-    /// `references` (a read of a constant) or `links` (a document's link).
+    /// `contains`, `calls`, `imports`, `runs` (a script a file runs),
+    /// `implements`, `inherits`, `references` (a read of a constant),
+    /// `links` (a document's link), `mentions` (a code span of a document
+    /// that names a file or a definition) or `about` (a model's link from a
+    /// section to what it describes).
     pub relation: String,
     /// Where the edge was read; empty for a package's `contains`.
     #[serde(default, skip_serializing_if = "String::is_empty")]

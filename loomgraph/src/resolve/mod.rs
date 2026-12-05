@@ -1635,12 +1635,13 @@ impl<'a> Resolver<'a> {
     }
 }
 
-/// What the path before a Rust call names.
+/// What one rule of a call's lookup says, in any language: it decides the
+/// link, or it leaves the call to the rules after it.
 enum Through {
-    /// A module, in the tree or outside it: it alone decides the link.
+    /// The rule decides: the definition the call lands on, or `None` for no
+    /// link, as for a module outside the tree or several that fit.
     Module(Option<usize>),
-    /// Something the other rules read: a name this file imports, or a type
-    /// (`Store::new()`).
+    /// The rule doesn't apply: the rules after it read the call.
     Other,
 }
 
