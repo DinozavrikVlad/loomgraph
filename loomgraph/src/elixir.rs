@@ -90,11 +90,8 @@ fn directive(call: Node, source: &[u8]) -> Vec<Import> {
         path: path.clone(),
         alias,
         item,
-        module_decl: false,
-        run: false,
-        from: None,
-        nesting: 0,
         line: line_of(call),
+        ..Import::default()
     };
     let last = |p: &str| p.rsplit('.').next().unwrap_or(p).to_owned();
     match kind {

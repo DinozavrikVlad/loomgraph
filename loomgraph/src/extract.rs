@@ -153,7 +153,7 @@ impl Def {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Call {
     pub name: String,
     /// The qualifier written before the name, last segment only.
@@ -243,7 +243,7 @@ pub struct Relation {
     pub line: u32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Import {
     /// As written: `crate::store::{Store, open}`, `./util`, `..models`.
     pub path: String,
@@ -302,27 +302,15 @@ pub fn extract(lang: Lang, source: &str) -> FileFacts {
         facts.reads.extend(classes.into_iter().map(|t| Call {
             name: t.name,
             owner: Some("class".to_owned()),
-            qualifier: None,
-            member: false,
-            receiver: Receiver::Unchecked,
-            macro_call: false,
-            from: None,
-            nesting: 0,
             line: t.line,
-            labels: None,
+            ..Call::default()
         }));
         class_reads(&mut facts);
         facts.calls.extend(tags.into_iter().map(|t| Call {
             name: t.name,
             owner: t.owner,
-            qualifier: None,
-            member: false,
-            receiver: Receiver::Unchecked,
-            macro_call: false,
-            from: None,
-            nesting: 0,
             line: t.line,
-            labels: None,
+            ..Call::default()
         }));
         facts.calls.sort_by_key(|c| c.line);
         return facts;
@@ -413,14 +401,9 @@ fn command_uses(command: &str, from: Option<usize>, line: u32, facts: &mut FileF
             facts.calls.push(Call {
                 name: name.to_owned(),
                 owner: Some("scripts".to_owned()),
-                qualifier: None,
-                member: false,
-                receiver: Receiver::Unchecked,
-                macro_call: false,
                 from,
-                nesting: 0,
                 line,
-                labels: None,
+                ..Call::default()
             });
         }
         let file = word.rsplit_once('.').is_some_and(|(stem, ext)| {
@@ -429,13 +412,10 @@ fn command_uses(command: &str, from: Option<usize>, line: u32, facts: &mut FileF
         if file && !word.contains(['$', '*']) {
             facts.imports.push(Import {
                 path: (*word).to_owned(),
-                alias: None,
-                item: None,
-                module_decl: false,
                 run: true,
                 from,
-                nesting: 0,
                 line,
+                ..Import::default()
             });
         }
     }
@@ -589,13 +569,8 @@ fn nix_packages(source: &str, facts: &mut FileFacts) {
     for (name, line) in found {
         facts.imports.push(Import {
             path: format!("pkgs.{name}"),
-            alias: None,
-            item: None,
-            module_decl: false,
-            run: false,
-            from: None,
-            nesting: 0,
             line,
+            ..Import::default()
         });
     }
     facts.imports.sort_by_key(|i| i.line);
@@ -788,12 +763,8 @@ fn scala_imports(root: Node, source: &[u8]) -> Vec<Import> {
                 found.push(Import {
                     path,
                     alias,
-                    item: None,
-                    module_decl: false,
-                    run: false,
-                    from: None,
-                    nesting: 0,
                     line: line_of(node),
+                    ..Import::default()
                 });
             }
         }
@@ -840,11 +811,8 @@ fn groovy_imports(root: Node, source: &[u8]) -> Vec<Import> {
             path,
             alias,
             item,
-            module_decl: false,
-            run: false,
-            from: None,
-            nesting: 0,
             line: line_of(node),
+            ..Import::default()
         });
     }
     found

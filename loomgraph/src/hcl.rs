@@ -7,7 +7,7 @@
 
 use tree_sitter::Node;
 
-use crate::extract::{Call, Def, DefKind, FileFacts, Import, Receiver, line_of, text};
+use crate::extract::{Call, Def, DefKind, FileFacts, Import, line_of, text};
 
 pub(crate) fn facts(root: Node, source: &[u8], out: &mut FileFacts) {
     // A license header is a comment before the body.
@@ -66,12 +66,8 @@ pub(crate) fn facts(root: Node, source: &[u8], out: &mut FileFacts) {
             out.imports.push(Import {
                 path,
                 alias: Some(format!("module.{name}")),
-                item: None,
-                module_decl: false,
-                run: false,
-                from: None,
-                nesting: 0,
                 line: line_of(block),
+                ..Import::default()
             });
         }
         if let Some(inner) = block_body(block) {
@@ -141,15 +137,9 @@ fn references(node: Node, source: &[u8], from: Option<usize>, out: &mut FileFact
             for name in names {
                 out.reads.push(Call {
                     name,
-                    owner: None,
-                    qualifier: None,
-                    member: false,
-                    receiver: Receiver::Unchecked,
-                    macro_call: false,
                     from,
-                    nesting: 0,
                     line: line_of(n),
-                    labels: None,
+                    ..Call::default()
                 });
             }
         }

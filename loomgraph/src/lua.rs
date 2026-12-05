@@ -52,12 +52,8 @@ fn require(call: Node, source: &[u8]) -> Option<Import> {
     Some(Import {
         path: path.to_owned(),
         alias: bound_to(call, source),
-        item: None,
-        module_decl: false,
-        run: false,
-        from: None,
-        nesting: 0,
         line: line_of(call),
+        ..Import::default()
     })
 }
 

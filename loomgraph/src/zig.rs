@@ -70,11 +70,8 @@ fn new(path: String, alias: Option<String>, item: Option<String>, at: Node) -> I
         path,
         alias,
         item,
-        module_decl: false,
-        run: false,
-        from: None,
-        nesting: 0,
         line: line_of(at),
+        ..Import::default()
     }
 }
 
