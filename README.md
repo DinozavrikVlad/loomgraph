@@ -6,18 +6,19 @@
 
 A graph of a codebase and its documents that an agent can ask instead of
 reading files: what calls this, how these two parts connect, what this
-module is for. The same files always give the same graph.
+module is for. The same files always give the same graph, apart from the
+links a model adds when asked.
 
 > Early: `build`, `query`, `explain` and `path` work for Rust, Go,
 > TypeScript, JavaScript, Python, Dart, C, C++ and Objective-C, Java,
-> C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy, Lua, Elixir, Zig, shell and PowerShell scripts, Astro components, SQL, Nix, Terraform, CSS and Markdown documents. The first release is in progress; the rest of the plan is below.
+> C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy, Lua, Elixir, Zig, shell and PowerShell scripts, Astro components, SQL, Nix, Terraform, CSS and Markdown documents. The first release is in progress.
 
 ## How it works
 
 - **Nodes come from parsing only.** Code is read with tree-sitter grammars;
-  documents give nodes from their headings, links and the code names they
-  mention. No model decides which nodes exist, so the graph changes only
-  when the files do, and it shrinks only when a file is deleted.
+  documents give nodes from their headings, and edges from their links and
+  the code names they mention. No model decides which nodes exist: they
+  come from the files alone.
 - **A model adds meaning on top.** `loomgraph link-docs` asks a model which
   files and definitions each section of the documents is about and adds an
   `about` edge for each. The model only picks among nodes that already
@@ -40,18 +41,21 @@ module is for. The same files always give the same graph.
 | `loomgraph link-docs` | Asks a model what each section of the documents is about, and adds those links | Works |
 | `loomgraph status` | What the graph holds, how many sections wait for a model's links and which files were not read | Works |
 
-`build` reads the files git would track, so `.gitignore` applies. Every file
+`build` reads the files that `.gitignore`, `.ignore` and your global git
+ignore file don't exclude. Every file
 is a node; code also gives its functions, methods, types and constants, and
 links for what contains, calls, imports, implements and extends what, and
 which constants a function reads. A call or a read is linked only when
 exactly one definition fits it, so a link in the graph is never a guess.
-A constant in TypeScript and JavaScript is a top-level `const` that is not a
-function; one whose name is not in capitals (`stop`, `cardClass`) is read
+A constant in TypeScript and JavaScript is a top-level `const`, or a `let`
+named in capitals, that is not a function or a module bound by `require` or
+`import()`; a `const` whose name is not in capitals (`stop`, `cardClass`) is read
 only in a file that declares that name once, so a parameter or a local of
 the same name never takes its links. In Python a name in capitals in a class
 body is a constant of the class, read as `Kind.ADMIN`, `self.ADMIN` or
 `cls.ADMIN`.
-In Java, C#, PHP, Ruby, Scala, Groovy and Zig a method called on a variable is looked up in the
+In Java, C#, PHP, Ruby, Rust, Python, Go, TypeScript, JavaScript, Kotlin,
+Dart, Swift, Scala, Groovy and Zig a method called on a variable is looked up in the
 type the variable is declared with (`Gson gson`, `var gson = new Gson()`,
 `gson = Gson.new`) and the types it extends. A call on what a method returns
 (`new GsonBuilder().setPrettyPrinting().create()`, `var gson = build()`)
@@ -75,8 +79,8 @@ tree (`src/store.rs`, `store.rs:12`) or exactly one definition
 from its heading; a plain word such as `build` or `Windows` gives none.
 
 `query` scores nodes by the words of the question found in their names and,
-for less, in the comment just above a definition, then walks two steps from
-the best ones. A model's `about` link is walked only
+for less, in the comment just above a definition, then walks two steps
+(`--depth`) from the best ones. A model's `about` link is walked only
 from a section the question matches to its code, so the many sections about
 a file don't crowd out the code around it. Name things as the code spells
 them: `OrderClient`, `shipping_address`. The answer is cut to about 2000 tokens
@@ -96,8 +100,9 @@ the `folder` or the whole `tree`, which is where the graph errs most.
 `query` and `path` show it too, and `graph.json` keeps it. `path` follows the
 edges' direction, as a call or an import goes, and may step from a
 definition up to the file that holds it; when no such path exists, it says
-so and gives the shortest path in any direction. It never passes through a
-library from outside the tree.
+so and gives the shortest path in any direction that does not pass through
+a hub, a node with more links than 99% of the graph and at least 50. It
+never passes through a library from outside the tree.
 
 `view` writes the graph next to `graph.json` as one HTML file that opens
 offline, with no server and nothing loaded from the network. Nodes are
@@ -107,8 +112,8 @@ select it to list its links, or keep only it and its neighbors; the filters
 hide kinds of links and nodes. The page follows the system's light or dark
 theme, or keeps the one you pick.
 
-The graph is built the same way on every run: the same files give the same
-bytes in `graph.json`.
+The graph is built the same way on every run: the same files, with the same
+answers kept from a model, give the same bytes in `graph.json`.
 
 `query`, `explain`, `path` and `view` don't need `build` first. They use the
 graph of the nearest folder, the current one or one above it, that has a
@@ -133,13 +138,13 @@ commands do. The server speaks the 2026-07-28 protocol and the handshake of
 the versions before it. Two more tools let an agent without Claude Code do
 what `link-docs` does in its own session: `sections_to_link` gives the next
 sections that wait, with the list of the tree's files, and `link_sections`
-takes the agent's answer and checks it the same way. `install` lets an agent
-call only the first three without asking.
+takes the agent's answer and checks it the same way. For Antigravity,
+`install` allows only the first three without asking.
 
 `link-docs` asks through Claude Code's own program, `claude`, signed in as
 you are: with your Claude subscription, or with your API key when
 `ANTHROPIC_API_KEY` is set. It needs no key of its own. Each call runs in a
-new empty folder that only you can open, with no tools, settings, hooks or MCP servers, so none of your
+new folder of its own, which on Linux and macOS only you can open, with no tools, settings, hooks or MCP servers, so none of your
 setup goes along, and nothing a document says can make the model act. Only
 sections with no answer are asked, up to 30 in a call. The list of the
 tree's files goes in the system prompt, which the model keeps in its cache
@@ -160,8 +165,8 @@ instead of counting the sections. `LOOMGRAPH_CLAUDE` names the program when it i
 how many sections a model linked, found about nothing in the tree, or
 still has to answer, and the first few files the last build left unread:
 over 1 MiB, not UTF-8, with a path that is not UTF-8, or in a folder that
-can't be opened. `build` names them all; a command that builds the graph
-itself says how many on stderr, and the MCP server in its answer to the call
+can't be opened. `build` names them all; `query`, `explain`, `path` and
+`view`, when they build the graph, say how many on stderr, and the MCP server in its answer to the call
 that built it.
 
 ## Agents
