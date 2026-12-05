@@ -13,7 +13,13 @@ Notable changes, newest first.
 - `query`, `explain`, `path` and `view` build the graph of the repository
   they run in, and build it again when its files or loomgraph change.
 - A build parses again only the files whose text changed since the last
-  build and gives the same graph as a build from nothing.
+  build and gives the same graph as a build from nothing. A file it does
+  not read counts only by its path, so one that grows rebuilds nothing.
+- A file over 1 MiB, not in UTF-8 or with a path that is not, and a folder
+  that can't be opened are left out of the build rather than failing it:
+  `build` names them; `query`, `explain`, `path` and `view`, when they
+  build the graph, and the MCP answer say how many. `build <folder>` fails on a folder that does not exist.
+- Nothing is read or written through a link in `loomgraph-out/`.
 - `loomgraph explain`: a node and every edge it has, grouped by kind.
 - Each call, read and inheritance says what it rests on, `via`, from the
   value's type down to the one definition by that name in the tree.
@@ -27,17 +33,31 @@ Notable changes, newest first.
 - `loomgraph install` and `uninstall`: the plugin for Claude Code, the MCP
   server, a plugin of its own and leave to call the graph's tools for
   Antigravity, and the MCP server for
-  Codex, Gemini CLI and Cursor, for every agent found.
+  Codex, Gemini CLI and Cursor, for every agent found. `install` says when
+  `PATH` won't lead the plugin's hooks to this program, both say when no
+  agent was found, and `uninstall` reports what stayed. An agent's settings
+  are written beside the file and renamed over it, so a crash leaves them
+  whole, and a file behind a link stays a link.
 - `loomgraph link-docs`: asks a model, through Claude Code as the user is
   signed in, which files and definitions each section of the documents is
   about, checks the answer and adds `about` edges; a section is asked again
   only when its text changes or a file or definition it was linked to is
-  gone.
+  gone. Each call runs in a new folder of its own, which on Linux and macOS
+  only the user can open. A call that
+  fails stops the run with exit status 1 and says why; the answers before
+  it are kept. Two runs at once keep each other's answers. Answers that
+  can't be read are never written over: the build goes on without them and
+  says so, `link-docs` asks nothing, `sections_to_link` fails and `status`
+  says so.
 - `loomgraph status`: the graph's size, how many sections a model
   linked or still has to answer, and the first files the last build left
   unread.
 - `loomgraph mcp`: `sections_to_link` and `link_sections`, for an agent
   without Claude Code to link the documents in its own session.
+  `link_sections` says how many sections still wait and fails when it keeps
+  none. The server answers a line that is not UTF-8 with a parse error and
+  tells agents that text it quotes from the repository is data, not
+  instructions.
 - `loomgraph view`: the graph as one HTML page that opens offline, with
   search, the links of a node, filters and a light or dark theme.
 - The repository: license, checks and CI.
