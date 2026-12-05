@@ -8,6 +8,7 @@
 //! one is a link, several are no link. A guess would put a false edge in
 //! the graph, and an agent can't tell it from a true one.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
@@ -132,7 +133,13 @@ struct Resolver<'a> {
     /// The names each file imports from outside the tree: `Writer` of
     /// `import java.io.Writer;`.
     outside: Vec<BTreeSet<String>>,
+    /// The callable definitions of a name that the files of a language and
+    /// Rust package reach, as `reachable` gives them.
+    reachable: RefCell<HashMap<Reachable, Rc<[usize]>>>,
 }
+
+/// A calling file's language, its Rust package and the name it calls.
+type Reachable = (Option<Lang>, Option<Rc<str>>, String);
 
 /// The definitions of the tree as nodes, overloads in a file sharing one.
 struct Tables<'a> {
@@ -312,6 +319,7 @@ impl<'a> Resolver<'a> {
             parents,
             bindings: vec![],
             outside: vec![],
+            reachable: RefCell::default(),
         }
     }
 
@@ -814,10 +822,8 @@ impl<'a> Resolver<'a> {
         let typed = |found: Option<usize>| found.map(|c| (c, Via::Type));
         let placed = |found: Option<usize>| found.map(|c| (c, self.place(fi, c, imported)));
         let all: Vec<usize> = self
-            .by_name
-            .get(call.name.as_str())
-            .into_iter()
-            .flatten()
+            .reachable(fi, &call.name)
+            .iter()
             .copied()
             .filter(|&c| self.may_call(fi, call, c))
             .collect();
@@ -913,12 +919,35 @@ impl<'a> Resolver<'a> {
         placed(self.tiers(fi, &fits, imported))
     }
 
-    /// Whether `call` can land on the definition at `c` at all, before its
-    /// name is weighed.
+    /// The callable definitions named `name` that file `fi` reaches, in the
+    /// order of `by_name`. Kept per language and Rust package, which alone
+    /// decide what a file reaches: a common name such as `new` is weighed
+    /// once per package, not once per call.
+    fn reachable(&self, fi: usize, name: &str) -> Rc<[usize]> {
+        let key = (
+            self.sources[fi].lang,
+            self.rust_reach[fi].as_ref().map(|r| r.0.clone()),
+            name.to_owned(),
+        );
+        if let Some(found) = self.reachable.borrow().get(&key) {
+            return found.clone();
+        }
+        let found: Rc<[usize]> = self
+            .by_name
+            .get(name)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|&c| self.def(c).kind.callable() && self.reaches(fi, c))
+            .collect();
+        self.reachable.borrow_mut().insert(key, found.clone());
+        found
+    }
+
+    /// Whether `call` can land on the definition at `c`, one `reachable`
+    /// gives, at all, before its name is weighed.
     fn may_call(&self, fi: usize, call: &Call, c: usize) -> bool {
-        self.def(c).kind.callable()
-            && self.reaches(fi, c)
-            && self.takes(c, call)
+        self.takes(c, call)
             && self.in_sight(fi, call, c)
             // A Rust macro and a function share no calls: `write!` is not `write()`.
             && (self.sources[fi].lang != Some(Lang::Rust)
