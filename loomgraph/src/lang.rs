@@ -355,4 +355,50 @@ mod tests {
             let _ = lang.query();
         }
     }
+
+    /// The place of each language in `Lang::ALL`. A `match` must name every
+    /// variant, so a language added to the enum can't be left out here.
+    fn index(lang: Lang) -> usize {
+        match lang {
+            Lang::Rust => 0,
+            Lang::Go => 1,
+            Lang::TypeScript => 2,
+            Lang::Tsx => 3,
+            Lang::JavaScript => 4,
+            Lang::Python => 5,
+            Lang::Bash => 6,
+            Lang::Astro => 7,
+            Lang::Sql => 8,
+            Lang::Dart => 9,
+            Lang::C => 10,
+            Lang::Cpp => 11,
+            Lang::Kotlin => 12,
+            Lang::Swift => 13,
+            Lang::PowerShell => 14,
+            Lang::Nix => 15,
+            Lang::Css => 16,
+            Lang::ObjC => 17,
+            Lang::Java => 18,
+            Lang::CSharp => 19,
+            Lang::Php => 20,
+            Lang::Ruby => 21,
+            Lang::Scala => 22,
+            Lang::Groovy => 23,
+            Lang::Lua => 24,
+            Lang::Elixir => 25,
+            Lang::Zig => 26,
+            Lang::Hcl => 27,
+            Lang::Npm => 28,
+            Lang::Workflow => 29,
+        }
+    }
+
+    /// A language left out of `Lang::ALL`, or listed twice, moves the ones
+    /// after it off their place, and `query()` finds a query by that place.
+    #[test]
+    fn every_language_is_in_all_at_its_place() {
+        for (at, lang) in Lang::ALL.into_iter().enumerate() {
+            assert_eq!(index(lang), at, "{lang:?} is not at its place in Lang::ALL");
+        }
+    }
 }
