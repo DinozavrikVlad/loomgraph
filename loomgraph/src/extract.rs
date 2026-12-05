@@ -1320,3 +1320,154 @@ fn innermost(receiver: &mut Receiver) -> &mut Receiver {
         other => other,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    use super::DefKind;
+
+    /// Every capture name this module and `ecma` read: the categories a hit
+    /// is sorted by, then the parts a hit carries. Any other name in a
+    /// query, a misspelled one included, is dropped without a word.
+    const CAPTURES: &[&str] = &[
+        "definition.<kind>",
+        "scope",
+        "reference.call",
+        "reference.read",
+        "relation.implements",
+        "relation.inherits",
+        "import",
+        "import.mod",
+        "import.run",
+        "namespace",
+        "name",
+        "owner",
+        "local",
+        "qualifier",
+        "receiver",
+        "path",
+        "alias",
+        "item",
+    ];
+
+    /// The capture names in a query, outside its strings and comments,
+    /// with those for predicates only (`@_x`) left out.
+    fn captures(query: &str) -> Vec<String> {
+        let mut found = vec![];
+        let mut chars = query.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                ';' => while chars.next_if(|&c| c != '\n').is_some() {},
+                '"' => {
+                    while let Some(c) = chars.next() {
+                        match c {
+                            '\\' => {
+                                chars.next();
+                            }
+                            '"' => break,
+                            _ => {}
+                        }
+                    }
+                }
+                '@' => {
+                    let mut name = String::new();
+                    while let Some(c) =
+                        chars.next_if(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+                    {
+                        name.push(c);
+                    }
+                    if !name.starts_with('_') {
+                        found.push(name);
+                    }
+                }
+                _ => {}
+            }
+        }
+        found
+    }
+
+    /// `definition.function` as `definition.<kind>`, the way `CAPTURES`
+    /// and the README name it, when `DefKind` takes the kind.
+    fn general(name: &str) -> Option<String> {
+        match name.strip_prefix("definition.") {
+            Some(kind) => DefKind::parse(kind).map(|_| "definition.<kind>".to_owned()),
+            None => Some(name.to_owned()),
+        }
+    }
+
+    #[test]
+    fn every_capture_in_the_queries_is_one_the_program_reads() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("queries");
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "scm"))
+            .collect();
+        files.sort();
+        assert!(
+            files.len() > 20,
+            "{} queries in {}",
+            files.len(),
+            dir.display()
+        );
+        let mut used = BTreeSet::new();
+        let mut unknown = vec![];
+        for file in &files {
+            let query = std::fs::read_to_string(file).unwrap();
+            for name in captures(&query) {
+                match general(&name).filter(|n| CAPTURES.contains(&n.as_str())) {
+                    Some(known) => {
+                        used.insert(known);
+                    }
+                    None => unknown.push(format!(
+                        "@{name} in {}",
+                        file.file_name().unwrap().to_string_lossy()
+                    )),
+                }
+            }
+        }
+        assert!(
+            unknown.is_empty(),
+            "captures the program doesn't read: {unknown:?}"
+        );
+        let unused: Vec<&str> = CAPTURES
+            .iter()
+            .copied()
+            .filter(|c| !used.contains(*c))
+            .collect();
+        assert!(unused.is_empty(), "read, but in no query: {unused:?}");
+    }
+
+    /// The list above is the code's: each name is written in it.
+    #[test]
+    fn every_capture_the_list_names_is_matched_in_the_code() {
+        let extract = include_str!("extract.rs");
+        let code = [
+            extract.split("#[cfg(test)]").next().unwrap(),
+            include_str!("ecma.rs"),
+        ]
+        .concat();
+        for name in CAPTURES {
+            let written = match name.strip_suffix("<kind>") {
+                Some(prefix) => format!("\"{prefix}"),
+                None => format!("\"{name}\""),
+            };
+            assert!(code.contains(&written), "{written} is not in the code");
+        }
+    }
+
+    #[test]
+    fn the_readme_of_the_queries_lists_the_captures_the_program_reads() {
+        let readme = include_str!("../queries/README.md");
+        let listed: BTreeSet<&str> = readme
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .filter_map(|quoted| quoted.strip_prefix('@'))
+            .collect();
+        let known: BTreeSet<&str> = CAPTURES.iter().copied().collect();
+        assert_eq!(listed, known);
+    }
+}
