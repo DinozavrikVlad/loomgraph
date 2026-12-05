@@ -6,12 +6,11 @@
 //! above it and its path count for less. The best nodes are the seeds, the graph is walked a few
 //! steps from them, and what was found is listed best first.
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
-use std::fmt::Write as _;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use serde::Serialize;
 
-use crate::graph::{Edge, Graph, Node};
+use crate::graph::{Graph, Node};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Options {
@@ -434,130 +433,6 @@ fn walk(
         }
     }
     (distance, reach)
-}
-
-fn node_line(node: &Node) -> String {
-    match (node.file.is_empty(), node.line) {
-        (true, _) | (false, 0) => format!("NODE {} ({})", node.id, node.kind),
-        (false, line) => format!("NODE {} ({}, L{line})", node.id, node.kind),
-    }
-}
-
-/// The edges between shown nodes, those touching a seed first.
-fn shown_edges<'g>(graph: &'g Graph, shown: &[usize], seeds: &[usize]) -> Vec<&'g Edge> {
-    let ids: HashSet<&str> = shown.iter().map(|&i| graph.nodes[i].id.as_str()).collect();
-    let seed_ids: BTreeSet<&str> = seeds.iter().map(|&i| graph.nodes[i].id.as_str()).collect();
-    let mut edges: Vec<&Edge> = graph
-        .edges
-        .iter()
-        .filter(|e| ids.contains(e.source.as_str()) && ids.contains(e.target.as_str()))
-        .collect();
-    edges.sort_by_key(|e| {
-        !(seed_ids.contains(e.source.as_str()) || seed_ids.contains(e.target.as_str()))
-    });
-    edges
-}
-
-/// Says what `via` means, for an answer that shows one.
-pub(crate) const VIA_LEGEND: &str = "A link's `via` is what it rests on, most certain first: type (of the value), path (a written qualifier), import, file, imported-file, folder, tree (the one definition by that name there).\n";
-
-/// The answer as text for an agent, cut to about `budget` tokens. Nodes come
-/// first, best first, then the edges between them.
-#[must_use]
-pub fn render(graph: &Graph, answer: &Answer, graph_name: &str, budget: usize) -> String {
-    let chars = budget.saturating_mul(3);
-    let mut header = format!(
-        "Graph: {graph_name} ({} nodes, {} edges)",
-        graph.nodes.len(),
-        graph.edges.len()
-    );
-    if answer.seeds.is_empty() {
-        let _ = write!(
-            header,
-            "\nNo node matches the question. Name a function, type or file as it is spelled in the code."
-        );
-        return header + "\n";
-    }
-    let mut seeds: Vec<&str> = vec![];
-    for &i in &answer.seeds {
-        let label = graph.nodes[i].label.as_str();
-        if !seeds.contains(&label) {
-            seeds.push(label);
-        }
-    }
-    let _ = write!(
-        header,
-        " | Matched: {} | Seeds: {} | {} nodes found",
-        answer.terms.join(", "),
-        seeds.join(", "),
-        answer.found.len()
-    );
-    let mut body = String::new();
-    let mut shown = vec![];
-    // Nodes take at most two thirds, so the edges between them still show.
-    let node_chars = chars / 3 * 2;
-    for &i in &answer.found {
-        let line = node_line(&graph.nodes[i]);
-        if !shown.is_empty() && body.len() + line.len() + 1 > node_chars {
-            break;
-        }
-        body.push_str(&line);
-        body.push('\n');
-        shown.push(i);
-    }
-    let mut edges_cut = 0;
-    let mut via_shown = false;
-    let edges = shown_edges(graph, &shown, &answer.seeds);
-    for (n, e) in edges.iter().enumerate() {
-        let via = e
-            .via
-            .map_or_else(String::new, |v| format!(" (via {})", v.name()));
-        let line = format!("EDGE {} --{}--> {}{via}\n", e.source, e.relation, e.target);
-        if body.len() + line.len() > chars {
-            edges_cut = edges.len() - n;
-            break;
-        }
-        via_shown |= e.via.is_some();
-        body.push_str(&line);
-    }
-    let cut = answer.found.len() - shown.len();
-    if cut > 0 || edges_cut > 0 {
-        let _ = write!(
-            header,
-            "\nShowing {} nodes; {cut} nodes and {edges_cut} edges cut by the budget of ~{budget} tokens (--budget).",
-            shown.len()
-        );
-    }
-    if via_shown {
-        header.push('\n');
-        header.push_str(VIA_LEGEND.trim_end());
-    }
-    format!("{header}\n\n{body}")
-}
-
-#[derive(Serialize)]
-struct JsonAnswer<'g> {
-    terms: &'g [String],
-    seeds: Vec<&'g str>,
-    nodes: Vec<&'g Node>,
-    edges: Vec<&'g Edge>,
-}
-
-/// The whole answer as JSON, with no budget.
-#[must_use]
-pub fn render_json(graph: &Graph, answer: &Answer) -> String {
-    let nodes: Vec<&Node> = answer.found.iter().map(|&i| &graph.nodes[i]).collect();
-    let json = JsonAnswer {
-        terms: &answer.terms,
-        seeds: answer
-            .seeds
-            .iter()
-            .map(|&i| graph.nodes[i].id.as_str())
-            .collect(),
-        edges: shown_edges(graph, &answer.found, &answer.seeds),
-        nodes,
-    };
-    serde_json::to_string_pretty(&json).unwrap_or_default() + "\n"
 }
 
 #[cfg(test)]

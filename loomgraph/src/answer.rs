@@ -1,13 +1,14 @@
 //! The answers of `query`, `explain` and `path`, worded the same on the
 //! command line and through the MCP server.
 
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
-use crate::graph::Graph;
-use crate::lookup::{
-    Found, describe, find, path, render_explain, render_explain_json, render_path, render_path_json,
-};
-use crate::query::{Options, query, render, render_json};
+use serde::Serialize;
+
+use crate::graph::{Edge, Graph, Node, Via};
+use crate::lookup::{self, Found, Link, Route, Step, find, path};
+use crate::query::{Answer, Options, query};
 
 /// Why a name gave no answer. The message lists the nodes to choose from.
 #[derive(Debug, PartialEq, Eq)]
@@ -113,4 +114,367 @@ fn one(graph: &Graph, name: &str) -> Result<usize, Failure> {
             listing(&close)
         ))),
     }
+}
+
+/// `id (kind, L12)`.
+#[must_use]
+fn describe(node: &Node) -> String {
+    match (node.file.is_empty(), node.line) {
+        (true, _) | (false, 0) => format!("{} ({})", node.id, node.kind),
+        (false, line) => format!("{} ({}, L{line})", node.id, node.kind),
+    }
+}
+
+fn node_line(node: &Node) -> String {
+    match (node.file.is_empty(), node.line) {
+        (true, _) | (false, 0) => format!("NODE {} ({})", node.id, node.kind),
+        (false, line) => format!("NODE {} ({}, L{line})", node.id, node.kind),
+    }
+}
+
+/// The edges between shown nodes, those touching a seed first.
+fn shown_edges<'g>(graph: &'g Graph, shown: &[usize], seeds: &[usize]) -> Vec<&'g Edge> {
+    let ids: HashSet<&str> = shown.iter().map(|&i| graph.nodes[i].id.as_str()).collect();
+    let seed_ids: BTreeSet<&str> = seeds.iter().map(|&i| graph.nodes[i].id.as_str()).collect();
+    let mut edges: Vec<&Edge> = graph
+        .edges
+        .iter()
+        .filter(|e| ids.contains(e.source.as_str()) && ids.contains(e.target.as_str()))
+        .collect();
+    edges.sort_by_key(|e| {
+        !(seed_ids.contains(e.source.as_str()) || seed_ids.contains(e.target.as_str()))
+    });
+    edges
+}
+
+/// Says what `via` means, for an answer that shows one.
+const VIA_LEGEND: &str = "A link's `via` is what it rests on, most certain first: type (of the value), path (a written qualifier), import, file, imported-file, folder, tree (the one definition by that name there).\n";
+
+/// The answer as text for an agent, cut to about `budget` tokens. Nodes come
+/// first, best first, then the edges between them.
+#[must_use]
+fn render(graph: &Graph, answer: &Answer, graph_name: &str, budget: usize) -> String {
+    let chars = budget.saturating_mul(3);
+    let mut header = format!(
+        "Graph: {graph_name} ({} nodes, {} edges)",
+        graph.nodes.len(),
+        graph.edges.len()
+    );
+    if answer.seeds.is_empty() {
+        let _ = write!(
+            header,
+            "\nNo node matches the question. Name a function, type or file as it is spelled in the code."
+        );
+        return header + "\n";
+    }
+    let mut seeds: Vec<&str> = vec![];
+    for &i in &answer.seeds {
+        let label = graph.nodes[i].label.as_str();
+        if !seeds.contains(&label) {
+            seeds.push(label);
+        }
+    }
+    let _ = write!(
+        header,
+        " | Matched: {} | Seeds: {} | {} nodes found",
+        answer.terms.join(", "),
+        seeds.join(", "),
+        answer.found.len()
+    );
+    let mut body = String::new();
+    let mut shown = vec![];
+    // Nodes take at most two thirds, so the edges between them still show.
+    let node_chars = chars / 3 * 2;
+    for &i in &answer.found {
+        let line = node_line(&graph.nodes[i]);
+        if !shown.is_empty() && body.len() + line.len() + 1 > node_chars {
+            break;
+        }
+        body.push_str(&line);
+        body.push('\n');
+        shown.push(i);
+    }
+    let mut edges_cut = 0;
+    let mut via_shown = false;
+    let edges = shown_edges(graph, &shown, &answer.seeds);
+    for (n, e) in edges.iter().enumerate() {
+        let via = e
+            .via
+            .map_or_else(String::new, |v| format!(" (via {})", v.name()));
+        let line = format!("EDGE {} --{}--> {}{via}\n", e.source, e.relation, e.target);
+        if body.len() + line.len() > chars {
+            edges_cut = edges.len() - n;
+            break;
+        }
+        via_shown |= e.via.is_some();
+        body.push_str(&line);
+    }
+    let cut = answer.found.len() - shown.len();
+    if cut > 0 || edges_cut > 0 {
+        let _ = write!(
+            header,
+            "\nShowing {} nodes; {cut} nodes and {edges_cut} edges cut by the budget of ~{budget} tokens (--budget).",
+            shown.len()
+        );
+    }
+    if via_shown {
+        header.push('\n');
+        header.push_str(VIA_LEGEND.trim_end());
+    }
+    format!("{header}\n\n{body}")
+}
+
+#[derive(Serialize)]
+struct JsonAnswer<'g> {
+    terms: &'g [String],
+    seeds: Vec<&'g str>,
+    nodes: Vec<&'g Node>,
+    edges: Vec<&'g Edge>,
+}
+
+/// The whole answer as JSON, with no budget.
+#[must_use]
+fn render_json(graph: &Graph, answer: &Answer) -> String {
+    let nodes: Vec<&Node> = answer.found.iter().map(|&i| &graph.nodes[i]).collect();
+    let json = JsonAnswer {
+        terms: &answer.terms,
+        seeds: answer
+            .seeds
+            .iter()
+            .map(|&i| graph.nodes[i].id.as_str())
+            .collect(),
+        edges: shown_edges(graph, &answer.found, &answer.seeds),
+        nodes,
+    };
+    serde_json::to_string_pretty(&json).unwrap_or_default() + "\n"
+}
+
+fn link_line(graph: &Graph, link: &Link) -> String {
+    let arrow = if link.out { "-->" } else { "<--" };
+    let mut text = format!("  {arrow} {}", describe(&graph.nodes[link.other]));
+    if link.edge.line > 0 {
+        let _ = write!(text, " at {}:{}", link.edge.file, link.edge.line);
+    }
+    if let Some(via) = link.edge.via {
+        let _ = write!(text, " (via {})", via.name());
+    }
+    text.push('\n');
+    text
+}
+
+/// `... 40 more in 3 files: a.rs (30), b.rs (8), c.rs (2)`
+fn cut_line(graph: &Graph, cut: &[Link]) -> String {
+    let mut per_file: HashMap<&str, usize> = HashMap::new();
+    for link in cut {
+        let node = &graph.nodes[link.other];
+        let file = if node.file.is_empty() {
+            &node.id
+        } else {
+            &node.file
+        };
+        *per_file.entry(file).or_default() += 1;
+    }
+    let mut files: Vec<(&str, usize)> = per_file.into_iter().collect();
+    files.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+    let named: Vec<String> = files
+        .iter()
+        .take(5)
+        .map(|(f, n)| format!("{f} ({n})"))
+        .collect();
+    let rest = files.len().saturating_sub(5);
+    format!(
+        "  ... {} more in {} files: {}{}\n",
+        cut.len(),
+        files.len(),
+        named.join(", "),
+        if rest > 0 {
+            format!(", and {rest} more files")
+        } else {
+            String::new()
+        }
+    )
+}
+
+fn header(graph: &Graph, graph_name: &str) -> String {
+    format!(
+        "Graph: {graph_name} ({} nodes, {} edges)\n",
+        graph.nodes.len(),
+        graph.edges.len()
+    )
+}
+
+/// The node and its edges as text for an agent, cut to about `budget`
+/// tokens. Each group gets a fair share of what is left, so a node called
+/// from hundreds of places still shows what it calls; what a group can't
+/// show is counted by file.
+#[must_use]
+fn render_explain(graph: &Graph, at: usize, graph_name: &str, budget: usize) -> String {
+    let groups = lookup::explain(graph, at);
+    let mut out = header(graph, graph_name);
+    let _ = writeln!(out, "NODE {}", describe(&graph.nodes[at]));
+    if groups.is_empty() {
+        out.push_str("No edges.\n");
+        return out;
+    }
+    let counts: Vec<String> = groups
+        .iter()
+        .map(|(title, links)| format!("{} {}", title.to_lowercase(), links.len()))
+        .collect();
+    let _ = writeln!(out, "Edges: {}", counts.join(", "));
+    if groups
+        .iter()
+        .flat_map(|(_, l)| l)
+        .any(|l| l.edge.via.is_some())
+    {
+        out.push_str(VIA_LEGEND);
+    }
+    let mut left = budget.saturating_mul(3).saturating_sub(out.len());
+    for (n, (title, links)) in groups.iter().enumerate() {
+        let share = left / (groups.len() - n);
+        let mut text = format!("\n{title} ({}):\n", links.len());
+        let mut shown = 0;
+        for link in links {
+            let line = link_line(graph, link);
+            if shown >= 3 && text.len() + line.len() > share {
+                break;
+            }
+            text.push_str(&line);
+            shown += 1;
+        }
+        if shown < links.len() {
+            text.push_str(&cut_line(graph, &links[shown..]));
+        }
+        left = left.saturating_sub(text.len());
+        out.push_str(&text);
+    }
+    out
+}
+
+#[derive(Serialize)]
+struct JsonLink<'g> {
+    relation: &'g str,
+    direction: &'static str,
+    node: &'g Node,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    file: &'g str,
+    #[serde(skip_serializing_if = "is_zero")]
+    line: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    via: Option<Via>,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+fn json_link<'g>(graph: &'g Graph, edge: &'g Edge, node: usize, out: bool) -> JsonLink<'g> {
+    JsonLink {
+        relation: &edge.relation,
+        direction: if out { "out" } else { "in" },
+        node: &graph.nodes[node],
+        file: &edge.file,
+        line: edge.line,
+        via: edge.via,
+    }
+}
+
+/// The node and all its edges as JSON, with no budget.
+#[must_use]
+fn render_explain_json(graph: &Graph, at: usize) -> String {
+    #[derive(Serialize)]
+    struct Json<'g> {
+        node: &'g Node,
+        edges: Vec<JsonLink<'g>>,
+    }
+    let edges = lookup::explain(graph, at)
+        .into_iter()
+        .flat_map(|(_, links)| links)
+        .map(|l| json_link(graph, l.edge, l.other, l.out))
+        .collect();
+    let json = Json {
+        node: &graph.nodes[at],
+        edges,
+    };
+    serde_json::to_string_pretty(&json).unwrap_or_default() + "\n"
+}
+
+fn step_line(graph: &Graph, step: &Step) -> String {
+    let node = describe(&graph.nodes[step.node]);
+    let Some(edge) = step.edge else {
+        return format!("  {node}\n");
+    };
+    let arrow = if step.forward {
+        format!("--{}-->", edge.relation)
+    } else {
+        format!("<--{}--", edge.relation)
+    };
+    let mut place = if edge.line > 0 {
+        format!(" at {}:{}", edge.file, edge.line)
+    } else {
+        String::new()
+    };
+    if let Some(via) = edge.via {
+        let _ = write!(place, " (via {})", via.name());
+    }
+    format!("  {arrow} {node}{place}\n")
+}
+
+/// The path as text for an agent.
+#[must_use]
+fn render_path(
+    graph: &Graph,
+    route: Option<&Route>,
+    names: (&str, &str),
+    graph_name: &str,
+) -> String {
+    let mut out = header(graph, graph_name);
+    let Some(route) = route else {
+        let _ = writeln!(
+            out,
+            "No path from `{}` to `{}`, even ignoring the edges' direction.",
+            names.0, names.1
+        );
+        return out;
+    };
+    let steps = route.steps.len() - 1;
+    if route.follows_direction {
+        let _ = writeln!(out, "Path, {steps} steps:");
+    } else {
+        let _ = writeln!(
+            out,
+            "No path follows the edges' direction; ignoring it, {steps} steps:"
+        );
+    }
+    for step in &route.steps {
+        out.push_str(&step_line(graph, step));
+    }
+    out
+}
+
+/// The path as JSON.
+#[must_use]
+fn render_path_json(graph: &Graph, route: Option<&Route>) -> String {
+    #[derive(Serialize)]
+    struct Json<'g> {
+        found: bool,
+        follows_direction: bool,
+        start: Option<&'g Node>,
+        steps: Vec<JsonLink<'g>>,
+    }
+    let json = Json {
+        found: route.is_some(),
+        follows_direction: route.is_some_and(|r| r.follows_direction),
+        start: route.map(|r| &graph.nodes[r.steps[0].node]),
+        steps: route.map_or_default(|r| {
+            r.steps
+                .iter()
+                .filter_map(|s| Some(json_link(graph, s.edge?, s.node, s.forward)))
+                .collect()
+        }),
+    };
+    serde_json::to_string_pretty(&json).unwrap_or_default() + "\n"
 }
