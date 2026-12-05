@@ -3,11 +3,13 @@
 //! purpose, run with `LOOMGRAPH_BLESS=1`, then read the diff of the
 //! `.graph` file line by line before committing it.
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use loomgraph::build::build;
 use loomgraph::graph::Graph;
+use loomgraph::lang::Lang;
 use loomgraph::query::{Options, query};
 
 fn samples() -> PathBuf {
@@ -64,6 +66,45 @@ fn check(lang: &str) {
         missing.is_empty() && extra.is_empty(),
         "{lang}: missing {missing:#?}\nnot expected {extra:#?}"
     );
+}
+
+/// The languages of the files under `dir`, a sample whose root is `root`,
+/// as a build reads them.
+fn languages_in(root: &Path, dir: &Path, found: &mut BTreeSet<Lang>) {
+    for entry in std::fs::read_dir(dir).expect("the sample's folder is listed") {
+        let path = entry.expect("the sample's folder is listed").path();
+        if path.is_dir() {
+            languages_in(root, &path, found);
+            continue;
+        }
+        let rel = path
+            .strip_prefix(root)
+            .expect("the file is in the sample")
+            .to_string_lossy()
+            .replace('\\', "/");
+        if let Some(lang) = Lang::of(&rel) {
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            found.insert(lang.refined(&rel, &text));
+        }
+    }
+}
+
+/// Every language has a file in a sample that has an expected graph, so
+/// some test reads it.
+#[test]
+fn every_language_has_a_sample() {
+    let mut found = BTreeSet::new();
+    for entry in std::fs::read_dir(samples()).expect("the samples are listed") {
+        let dir = entry.expect("the samples are listed").path();
+        if dir.is_dir() && dir.with_extension("graph").is_file() {
+            languages_in(&dir, &dir, &mut found);
+        }
+    }
+    let missing: Vec<Lang> = Lang::ALL
+        .into_iter()
+        .filter(|l| !found.contains(l))
+        .collect();
+    assert!(missing.is_empty(), "no sample for {missing:?}");
 }
 
 #[test]
