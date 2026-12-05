@@ -90,7 +90,8 @@ enum Command {
     },
     /// Ask a model which files and definitions each section of the
     /// documents is about, and add those links to the graph. Only sections
-    /// with no answer yet are asked; Claude Code asks, signed in as you are
+    /// with no answer yet, or whose answer names something that is gone, are
+    /// asked; Claude Code asks, signed in as you are
     LinkDocs {
         /// The model Claude Code asks
         #[arg(long, default_value = "haiku")]

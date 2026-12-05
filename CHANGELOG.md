@@ -30,7 +30,8 @@ Notable changes, newest first.
 - `loomgraph link-docs`: asks a model, through Claude Code as the user is
   signed in, which files and definitions each section of the documents is
   about, checks the answer and adds `about` edges; a section is asked again
-  only when its text changes or a file it named is gone.
+  only when its text changes or a file or definition it was linked to is
+  gone.
 - `loomgraph status`: the graph's size, how many sections a model
   linked or still has to answer, and the files the last build left unread.
 - `loomgraph mcp`: `sections_to_link` and `link_sections`, for an agent

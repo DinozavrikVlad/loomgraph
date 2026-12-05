@@ -24,8 +24,8 @@ links a model adds when asked.
   `about` edge for each. The model only picks among nodes that already
   exist. Each answer is checked (every file is in the tree, a name fits
   exactly one node) and stored under the hash of the section's own text: an
-  unchanged section keeps its links and is not asked again, and a wrong
-  answer is dropped and asked again on the next run. `loomgraph status`
+  unchanged section keeps its links and is not asked again while every node
+  it is linked to exists, and a wrong answer is dropped and asked again on the next run. `loomgraph status`
   shows how many sections still wait.
 
 ## Commands
@@ -146,7 +146,8 @@ you are: with your Claude subscription, or with your API key when
 `ANTHROPIC_API_KEY` is set. It needs no key of its own. Each call runs in a
 new folder of its own, which on Linux and macOS only you can open, with no tools, settings, hooks or MCP servers, so none of your
 setup goes along, and nothing a document says can make the model act. Only
-sections with no answer are asked, up to 30 in a call. The list of the
+sections with no answer, or whose answer names a node that is gone, are
+asked, up to 30 in a call. The list of the
 tree's files goes in the system prompt, which the model keeps in its cache
 from one call to the next. `--model` picks the model (`haiku` by default),
 `--calls` caps the calls of one run, and `--dry-run` shows how much would be
