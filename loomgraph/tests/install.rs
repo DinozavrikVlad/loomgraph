@@ -267,7 +267,7 @@ fn antigravity_gets_a_plugin_of_its_own_form_whose_hook_it_can_read() {
     let told = answer["injectSteps"][0]["systemMessage"]["systemMessage"]
         .as_str()
         .unwrap_or_else(|| panic!("{answer}"));
-    assert!(told.contains("loomgraph explain"), "{told}");
+    assert!(told.contains("`explain`"), "{told}");
 
     assert!(machine.run("uninstall").status.success());
     assert!(!machine.home.0.join(".local/share/loomgraph").exists());
