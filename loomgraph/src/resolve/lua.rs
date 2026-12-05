@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{Binding, Resolver, Target, one};
+use super::{Binding, Ending, Resolver, Target, one};
 use crate::extract::{Call, DefKind, Import, Receiver};
 use crate::graph::Via;
 
@@ -99,23 +99,15 @@ impl Resolver<'_> {
     pub(super) fn lua_require(&self, i: &Import) -> Binding {
         let spec = i.path.replace('.', "/");
         let tails = [format!("/{spec}.lua"), format!("/{spec}/init.lua")];
-        let found: Vec<&&str> = self
-            .by_path
-            .keys()
-            .filter(|p| {
-                tails
-                    .iter()
-                    .any(|t| p.ends_with(t.as_str()) || **p == &t[1..])
-            })
-            .collect();
+        let found = self.ending_any(&tails, true);
         let first = i.path.split(['.', '/']).next().unwrap_or(&i.path);
         let standard = matches!(
             first,
             "string" | "table" | "math" | "io" | "os" | "coroutine" | "debug" | "utf8" | "package"
         );
-        let target = match found.as_slice() {
-            [one] => Target::File((**one).to_owned()),
-            [] if !standard => Target::External(format!("module:lua:{first}")),
+        let target = match found {
+            Ending::One(one) => Target::File(one),
+            Ending::None if !standard => Target::External(format!("module:lua:{first}")),
             _ => Target::Nowhere,
         };
         Binding {

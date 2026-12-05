@@ -249,6 +249,13 @@ fn normalize(path: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// What [`Resolver::ending_any`] found.
+enum Ending {
+    None,
+    One(String),
+    Many,
+}
+
 impl<'a> Resolver<'a> {
     fn new(sources: &'a [Source], manifests: &BTreeMap<String, String>) -> Self {
         let mut by_dir: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -350,6 +357,31 @@ impl<'a> Resolver<'a> {
     /// The one file whose path ends with `tail`, which starts with `/`.
     fn ending(&self, tail: &str) -> Option<String> {
         self.by_tail.get(tail).copied().flatten().map(str::to_owned)
+    }
+
+    /// The files whose paths end with one of `tails`, each starting with
+    /// `/`, or with `at_root`, are one of them without the `/`: none, the
+    /// one, or more than one.
+    fn ending_any(&self, tails: &[String], at_root: bool) -> Ending {
+        let mut found = BTreeSet::new();
+        for tail in tails {
+            match self.by_tail.get(tail.as_str()) {
+                Some(Some(path)) => {
+                    found.insert(*path);
+                }
+                Some(None) => return Ending::Many,
+                None => {}
+            }
+            if at_root && let Some((path, _)) = self.by_path.get_key_value(&tail[1..]) {
+                found.insert(*path);
+            }
+        }
+        let mut found = found.into_iter();
+        match (found.next(), found.next()) {
+            (None, _) => Ending::None,
+            (Some(one), None) => Ending::One(one.to_owned()),
+            _ => Ending::Many,
+        }
     }
 
     fn exists(&self, path: &str) -> bool {

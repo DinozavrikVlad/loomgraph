@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{Binding, Resolver, Source, Target, dir_of, join, normalize};
+use super::{Binding, Ending, Resolver, Source, Target, dir_of, join, normalize};
 use crate::extract::Import;
 use crate::lang::Lang;
 
@@ -124,12 +124,7 @@ impl Resolver<'_> {
     fn kotlin_import(&self, i: &Import) -> Binding {
         let spec = i.path.trim_end_matches(".*");
         let tail = format!("/{}.kt", spec.replace('.', "/"));
-        let by_path: Vec<String> = self
-            .by_path
-            .keys()
-            .filter(|p| p.ends_with(&tail))
-            .map(|p| (*p).to_owned())
-            .collect();
+        let by_path = self.ending_any(&[tail], false);
         let name = spec.rsplit('.').next().unwrap_or(spec);
         let by_name: Vec<String> = self
             .by_name
@@ -142,8 +137,8 @@ impl Resolver<'_> {
             })
             .map(|&c| self.sources[self.defs[c].file].path.clone())
             .collect();
-        let target = if let [one] = by_path.as_slice() {
-            Target::File(one.clone())
+        let target = if let Ending::One(one) = by_path {
+            Target::File(one)
         } else if let [one] = by_name.as_slice() {
             Target::File(one.clone())
         } else {
@@ -175,13 +170,8 @@ impl Resolver<'_> {
         let spec = i.path.as_str();
         let file = |dotted: &str| -> Option<String> {
             let tails = ["scala", "sc"].map(|ext| format!("/{}.{ext}", dotted.replace('.', "/")));
-            let by_path: Vec<&&str> = self
-                .by_path
-                .keys()
-                .filter(|p| tails.iter().any(|t| p.ends_with(t.as_str())))
-                .collect();
-            if let [one] = by_path.as_slice() {
-                return Some((**one).to_owned());
+            if let Ending::One(one) = self.ending_any(&tails, false) {
+                return Some(one);
             }
             let name = dotted.rsplit('.').next().unwrap_or(dotted);
             let by_name: BTreeSet<String> = self
