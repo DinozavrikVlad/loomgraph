@@ -28,7 +28,14 @@ node module src/store.rs::tests L30
 node function src/store.rs::tests::saves L34
 node function src/store.rs::wipe L27
 node file src/util.rs
+node module src/util.rs::checks L16
+node constant src/util.rs::checks::MARK L17
+node function src/util.rs::checks::marked L19
 node function src/util.rs::clean L1
+node function src/util.rs::limited L6 [each function reads its own limit]
+node constant src/util.rs::limited::LIMIT L7
+node function src/util.rs::padded L11
+node constant src/util.rs::padded::LIMIT L12
 node file tests/smoke.rs
 node function tests/smoke.rs::in_macros L22
 node function tests/smoke.rs::limits L17
@@ -74,7 +81,14 @@ edge calls src/store.rs::joined -> src/store.rs::describe via file
 edge contains src/store.rs::tests -> src/store.rs::tests::saves
 edge calls src/store.rs::tests::saves -> src/store.rs::Store::new via path
 edge calls src/store.rs::tests::saves -> src/store.rs::Store::save via type
+edge contains src/util.rs -> src/util.rs::checks
 edge contains src/util.rs -> src/util.rs::clean
+edge contains src/util.rs -> src/util.rs::limited
+edge contains src/util.rs -> src/util.rs::padded
+edge contains src/util.rs::checks -> src/util.rs::checks::MARK
+edge contains src/util.rs::checks -> src/util.rs::checks::marked
+edge contains src/util.rs::limited -> src/util.rs::limited::LIMIT
+edge contains src/util.rs::padded -> src/util.rs::padded::LIMIT
 edge contains tests/smoke.rs -> tests/smoke.rs::in_macros
 edge contains tests/smoke.rs -> tests/smoke.rs::limits
 edge contains tests/smoke.rs -> tests/smoke.rs::opens
@@ -89,3 +103,6 @@ edge calls tests/smoke.rs::opens -> src/util.rs::clean via path
 edge references tests/smoke.rs::opens -> src/lib.rs::LIMIT via path
 edge calls tests/smoke.rs::reexports -> src/store.rs::wipe via path
 edge calls tests/smoke.rs::reexports -> src/util.rs::clean via path
+edge references src/util.rs::checks::marked -> src/util.rs::checks::MARK via file
+edge references src/util.rs::limited -> src/util.rs::limited::LIMIT via file
+edge references src/util.rs::padded -> src/util.rs::padded::LIMIT via file
