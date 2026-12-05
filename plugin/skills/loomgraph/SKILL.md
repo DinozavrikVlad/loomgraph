@@ -27,9 +27,10 @@ is missing or older than the files, so there is nothing to set up.
   with 3 too. A name that fits none exits with 4 and lists close names, if
   there are any. A question that matches nothing and two nodes with no path
   between them exit with 0 and say so.
-- Each call, read and inheritance says what it rests on, `via`: `type` and
-  `path` are certain, `folder` and `tree` mean the only definition by that
-  name was taken. Check the less certain ones in the file.
+- Each call, read and inheritance says what it rests on, `via`, most
+  certain first: `type`, `path`, `import`, then the one definition by that
+  name in the same `file`, an `imported-file`, the `folder` or the whole
+  `tree`. Check the last four in the file.
 - `--json` prints the whole answer, with no budget, for when the text is cut.
 - Read files after the graph has pointed at them, for the lines you will
   change. A subagent that searches the code can be told to start the same
