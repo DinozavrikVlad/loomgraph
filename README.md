@@ -240,7 +240,7 @@ a build, read through the toolchain's `libIndexStore`.
 
 | Project | Language | Precision | Recall |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 99.6% | 95.6% |
+| loomgraph | Rust | 99.6% | 95.4% |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 99.8% | 84.9% |
 | [cobra](https://github.com/spf13/cobra) | Go | 99.9% | 99.5% |
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100.0% | 100.0% |
@@ -288,7 +288,7 @@ write is not a read.
 
 | Project | Language | Precision | Recall |
 | --- | --- | --- | --- |
-| loomgraph | Rust | 100.0% | 90.5% |
+| loomgraph | Rust | 100.0% | 89.8% |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | Rust | 99.0% | 58.9% |
 | [ky](https://github.com/sindresorhus/ky) | TypeScript | 100.0% | 100.0% |
 | [click](https://github.com/pallets/click) | Python | 95.9% | 100.0% |
