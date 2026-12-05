@@ -14,6 +14,7 @@ node function app/src/main.rs::in_tokens L107
 node function app/src/main.rs::main L18
 node function app/src/main.rs::make L39
 node function app/src/main.rs::make_later L90
+node function app/src/main.rs::renamed L111
 node function app/src/main.rs::untyped L48
 node function app/src/main.rs::unwrapped L98
 node function app/src/main.rs::waits L85
@@ -44,6 +45,9 @@ node method core/src/lib.rs::Words::next L26
 node function core/src/lib.rs::helper L37
 node file core/src/util.rs
 node function core/src/util.rs::shout L1
+node file extra/Cargo.toml
+node file extra/src/lib.rs
+node function extra/src/lib.rs::ping L1
 node module module:rust:serde_json
 node file other/Cargo.toml
 node file other/src/lib.rs
@@ -63,6 +67,7 @@ edge contains app/src/main.rs -> app/src/main.rs::in_tokens
 edge contains app/src/main.rs -> app/src/main.rs::main
 edge contains app/src/main.rs -> app/src/main.rs::make
 edge contains app/src/main.rs -> app/src/main.rs::make_later
+edge contains app/src/main.rs -> app/src/main.rs::renamed
 edge contains app/src/main.rs -> app/src/main.rs::untyped
 edge contains app/src/main.rs -> app/src/main.rs::unwrapped
 edge contains app/src/main.rs -> app/src/main.rs::waits
@@ -129,8 +134,10 @@ edge contains core/src/lib.rs::Words -> core/src/lib.rs::Words::join
 edge contains core/src/lib.rs::Words -> core/src/lib.rs::Words::len
 edge contains core/src/lib.rs::Words -> core/src/lib.rs::Words::next
 edge contains core/src/util.rs -> core/src/util.rs::shout
+edge contains extra/src/lib.rs -> extra/src/lib.rs::ping
 edge contains other/src/lib.rs -> other/src/lib.rs::Cursor
 edge contains other/src/lib.rs -> other/src/lib.rs::from_str
 edge contains other/src/lib.rs -> other/src/lib.rs::helper
 edge contains other/src/lib.rs::Cursor -> other/src/lib.rs::Cursor::join
 edge contains other/src/lib.rs::Cursor -> other/src/lib.rs::Cursor::next
+edge calls app/src/main.rs::renamed -> extra/src/lib.rs::ping via path

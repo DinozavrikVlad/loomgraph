@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 core-lib.workspace = true
 serde_json = "1"
+ext = { package = "extra-lib", path = "../extra" }

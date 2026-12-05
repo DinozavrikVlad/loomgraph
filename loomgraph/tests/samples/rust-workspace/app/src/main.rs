@@ -107,3 +107,7 @@ fn unwrapped(app: &mut App, spare: Option<Counter>) { // gate: graph sample, rea
 fn in_tokens(counter: &mut Counter) {
     let _ = format!("{:?}", counter.bump());
 }
+
+fn renamed() {
+    ext::ping();
+}
