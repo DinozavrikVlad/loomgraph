@@ -16,7 +16,7 @@ use loomgraph::query::Options;
     version,
     about,
     long_about = None,
-    after_help = "Exit status: 0 with an answer, 1 on an error, 3 when a name fits several nodes, 4 when it fits none."
+    after_help = "Exit status: 0 when the command ran, also when nothing matched; 1 on an error; 2 on wrong arguments; 3 when a name fits several nodes or both names of `path` are one node; 4 when a name fits none."
 )]
 struct Cli {
     #[command(subcommand)]

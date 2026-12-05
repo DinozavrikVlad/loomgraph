@@ -23,8 +23,10 @@ is missing or older than the files, so there is nothing to set up.
 - Spell names as the code does: `Store::save`, `save`, `tax.Rate`, or a
   file's path such as `src/store.rs`.
 - A name that fits several nodes exits with status 3 and lists them; ask
-  again with one of their ids. A name that fits none exits with 4 and lists
-  close names.
+  again with one of their ids. `path` with both names on one node exits
+  with 3 too. A name that fits none exits with 4 and lists close names, if
+  there are any. A question that matches nothing and two nodes with no path
+  between them exit with 0 and say so.
 - Each call, read and inheritance says what it rests on, `via`: `type` and
   `path` are certain, `folder` and `tree` mean the only definition by that
   name was taken. Check the less certain ones in the file.
