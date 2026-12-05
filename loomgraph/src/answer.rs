@@ -28,15 +28,26 @@ impl Failure {
     }
 }
 
+/// An answer, which may say that nothing was found.
+pub struct Reply {
+    pub text: String,
+    /// The question matched a node, or the path exists.
+    pub found: bool,
+}
+
 /// `query`: the part of the graph that answers `question`; JSON is whole,
 /// text keeps to the budget. `shown` names the graph in the text.
 #[must_use]
-pub fn ask(graph: &Graph, question: &str, options: Options, shown: &str, json: bool) -> String {
+pub fn ask(graph: &Graph, question: &str, options: Options, shown: &str, json: bool) -> Reply {
     let answer = query(graph, question, options);
-    if json {
+    let text = if json {
         render_json(graph, &answer)
     } else {
         render(graph, &answer, shown, options.budget)
+    };
+    Reply {
+        text,
+        found: !answer.seeds.is_empty(),
     }
 }
 
@@ -70,7 +81,7 @@ pub fn route(
     to: &str,
     shown: &str,
     json: bool,
-) -> Result<String, Failure> {
+) -> Result<Reply, Failure> {
     let (a, b) = (one(graph, from)?, one(graph, to)?);
     if a == b {
         return Err(Failure::Ambiguous(format!(
@@ -79,10 +90,14 @@ pub fn route(
         )));
     }
     let found = path(graph, a, b);
-    Ok(if json {
+    let text = if json {
         render_path_json(graph, found.as_ref())
     } else {
         render_path(graph, found.as_ref(), (from, to), shown)
+    };
+    Ok(Reply {
+        text,
+        found: found.is_some(),
     })
 }
 

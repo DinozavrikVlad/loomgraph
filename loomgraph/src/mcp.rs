@@ -185,12 +185,14 @@ impl Server {
         };
         let outcome = graph.and_then(|(graph, shown)| match &request {
             Request::Query(question, options) => {
-                Ok(answer::ask(graph, question, *options, &shown, false))
+                Ok(answer::ask(graph, question, *options, &shown, false).text)
             }
             Request::Explain(node, budget) => answer::explain(graph, node, *budget, &shown, false)
                 .map_err(|f| f.message().to_owned()),
             Request::Path(from, to) => {
-                answer::route(graph, from, to, &shown, false).map_err(|f| f.message().to_owned())
+                answer::route(graph, from, to, &shown, false)
+                    .map(|reply| reply.text)
+                    .map_err(|f| f.message().to_owned())
             }
             Request::SectionsToLink => Ok(about::agent_question(&fresh::project(&folder)?, graph)?
                 .unwrap_or_else(|| "No section waits for links.".to_owned())),

@@ -16,7 +16,7 @@ use loomgraph::query::Options;
     version,
     about,
     long_about = None,
-    after_help = "Exit status: 0 when the command ran, also when nothing matched; 1 on an error; 2 on wrong arguments; 3 when a name fits several nodes or both names of `path` are one node; 4 when a name fits none."
+    after_help = "Exit status: 0 when the command ran; 1 on an error; 2 on wrong arguments; 3 when a name fits several nodes or both names of `path` are one node; 4 when a name fits none or a question matches nothing; 5 when `path` finds no path."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -138,6 +138,8 @@ enum HookEvent {
 enum Exit {
     Error(String),
     Lookup(answer::Failure),
+    /// The answer, already printed, says nothing was found.
+    Nothing(u8),
 }
 
 impl From<String> for Exit {
@@ -162,7 +164,7 @@ fn main() -> ExitCode {
             depth,
             budget,
             json,
-        } => run_query(&question, graph, Options { depth, budget }, json).map_err(Exit::from),
+        } => run_query(&question, graph, Options { depth, budget }, json),
         Command::Explain {
             name,
             graph,
@@ -195,6 +197,7 @@ fn main() -> ExitCode {
         Err(Exit::Error(m)) => (m, 1),
         Err(Exit::Lookup(answer::Failure::Ambiguous(m))) => (m, 3),
         Err(Exit::Lookup(answer::Failure::Missing(m))) => (m, 4),
+        Err(Exit::Nothing(code)) => return ExitCode::from(code),
     };
     eprintln!("loomgraph: {message}");
     ExitCode::from(code)
@@ -312,10 +315,15 @@ fn run_query(
     graph: Option<PathBuf>,
     options: Options,
     json: bool,
-) -> Result<(), String> {
+) -> Result<(), Exit> {
     let (graph, shown) = open(graph)?;
-    print!("{}", answer::ask(&graph, question, options, &shown, json));
-    Ok(())
+    let reply = answer::ask(&graph, question, options, &shown, json);
+    print!("{}", reply.text);
+    if reply.found {
+        Ok(())
+    } else {
+        Err(Exit::Nothing(4))
+    }
 }
 
 fn run_explain(name: &str, graph: Option<PathBuf>, budget: usize, json: bool) -> Result<(), Exit> {
@@ -326,8 +334,13 @@ fn run_explain(name: &str, graph: Option<PathBuf>, budget: usize, json: bool) ->
 
 fn run_path(from: &str, to: &str, graph: Option<PathBuf>, json: bool) -> Result<(), Exit> {
     let (graph, shown) = open(graph)?;
-    print!("{}", answer::route(&graph, from, to, &shown, json)?);
-    Ok(())
+    let reply = answer::route(&graph, from, to, &shown, json)?;
+    print!("{}", reply.text);
+    if reply.found {
+        Ok(())
+    } else {
+        Err(Exit::Nothing(5))
+    }
 }
 
 /// The project here, the path of its graph and the graph, built first when

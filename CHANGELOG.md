@@ -24,6 +24,8 @@ Notable changes, newest first.
 - Each call, read and inheritance says what it rests on, `via`, from the
   value's type down to the one definition by that name in the tree.
 - `loomgraph path`: the shortest chain of edges between two nodes.
+- Exit status 3 when a name fits several nodes, 4 when a name fits none or
+  a question matches nothing, 5 when `path` finds no path.
 - `loomgraph mcp`: `query`, `explain` and `path` as tools of an MCP server
   on stdin and stdout. A call's `project` is the folder the server started
   in or a folder inside it.

@@ -25,8 +25,8 @@ is missing or older than the files, so there is nothing to set up.
 - A name that fits several nodes exits with status 3 and lists them; ask
   again with one of their ids. `path` with both names on one node exits
   with 3 too. A name that fits none exits with 4 and lists close names, if
-  there are any. A question that matches nothing and two nodes with no path
-  between them exit with 0 and say so.
+  there are any; a question that matches nothing exits with 4 too. Two nodes
+  with no path between them exit with 5. Both still say so on stdout.
 - Each call, read and inheritance says what it rests on, `via`, most
   certain first: `type`, `path`, `import`, then the one definition by that
   name in the same `file`, an `imported-file`, the `folder` or the whole
