@@ -35,6 +35,11 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
+CI also checks the dependencies with `cargo deny` against `deny.toml`:
+licenses, banned crates and sources on every push, advisories once a week.
+If you change the dependencies and have `cargo-deny` installed, run
+`cargo deny check` too.
+
 Every Cargo command that builds runs with `--locked`: a change to the
 dependencies comes with the `Cargo.lock` that a plain `cargo build` writes.
 

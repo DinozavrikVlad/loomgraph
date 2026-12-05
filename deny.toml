@@ -1,0 +1,25 @@
+# cargo deny: licenses, bans and sources run in ci.yml on every push and pull
+# request; advisories run weekly in deny.yml, so a new advisory against a
+# dependency doesn't fail a change that has nothing to do with it.
+
+[graph]
+all-features = true
+
+[advisories]
+unmaintained = "all"
+ignore = []
+
+[licenses]
+confidence-threshold = 0.93
+# Permissive licenses that Apache-2.0 can take in: unicode-ident carries the
+# Unicode license, and one dependency is under Zlib
+allow = ["Apache-2.0", "MIT", "Unicode-3.0", "Zlib"]
+
+[bans]
+wildcards = "deny"
+# accuracy takes loomgraph by path; neither crate is published
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
