@@ -46,9 +46,10 @@ the full history.
 
 - `loomgraph/Cargo.toml` and `Cargo.lock`: the grammar's crate.
 - `loomgraph/src/lang.rs`: a variant of `Lang`, in `Lang::ALL` and its
-  length; the extensions in `Lang::of`; `name`, `grammar` and `source`; and
-  the switches that apply to it (`reaches`, `sourced`, `reads_in_file`,
-  `local_functions`, `script_functions`, `lexical`, `implicit_this`).
+  length, at the place `index` gives it; the extensions in `Lang::of`;
+  `name`, `grammar` and `source`; and the switches that apply to it
+  (`ecma`, `reaches`, `sourced`, `reads_in_file`, `local_functions`,
+  `script_functions`, `lexical`, `implicit_this`).
 - `loomgraph/queries/<lang>.scm`: the query, with the capture names of
   `loomgraph/queries/README.md`.
 - `loomgraph/src/receiver/`: for typed values, an arm in `receiver::of` and,
