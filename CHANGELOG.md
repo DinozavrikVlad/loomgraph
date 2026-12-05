@@ -22,7 +22,8 @@ Notable changes, newest first.
   on stdin and stdout.
 - A Claude Code plugin: a skill for when to ask the graph, hooks that tell
   Claude about it and bring it up to date when a session starts, and one
-  that reminds Claude of it the first time a session searches the code.
+  that reminds Claude of it the first time a session or a subagent searches
+  the code or opens a source file.
 - `loomgraph install` and `uninstall`: the plugin for Claude Code, the MCP
   server, a plugin of its own and leave to call the graph's tools for
   Antigravity, and the MCP server for

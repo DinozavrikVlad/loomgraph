@@ -129,6 +129,7 @@ enum HookEvent {
     /// Bring the graph of the session's project up to date
     Refresh,
     /// Tell the agent about the graph the first time it searches the code
+    /// or opens a source file
     PreToolUse,
 }
 

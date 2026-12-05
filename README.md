@@ -182,7 +182,7 @@ CLI and Cursor the MCP server. An agent that isn't there is skipped. Run it agai
 `loomgraph uninstall` takes it all back.
 
 **Claude Code.** The plugin in `plugin/` has Claude ask the graph before it
-searches files, and keeps the graph current. It needs `loomgraph` on `PATH`;
+searches files, and brings the graph up to date when a session starts. It needs `loomgraph` on `PATH`;
 `install` says when `PATH` doesn't lead to it.
 `install` keeps a copy in the user's data folder, which Claude Code reads in
 place; without `install`, it comes from this repository:

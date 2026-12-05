@@ -25,10 +25,10 @@ connect. Each answers in one call what takes several searches and reads, so a qu
 code starts there, and files are read after it for the lines to change. A subagent sent to search \
 the code is told the same.";
 
-const NUDGE: &str = "This is a search through the files of a project with a code graph. \
-`loomgraph explain <name>` and `loomgraph query \"<question>\"` answer where something is defined \
-and what calls it in one call, and bring the graph up to date first. This note comes once a \
-session.";
+const NUDGE: &str = "This project has a code graph: ask it before searching or reading its \
+files. `loomgraph explain <name>` and `loomgraph query \"<question>\"` answer where something is \
+defined and what calls it in one call, and bring the graph up to date first. This note comes once \
+a session, and once to each subagent.";
 
 /// `session-start`: in a project, the hook's output that tells the agent
 /// about the graph before its first step, in the form of the agent that

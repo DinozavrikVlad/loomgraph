@@ -1,5 +1,5 @@
 {
-  "description": "Tells Claude about the project's code graph when a session starts and the first time it searches the code, and keeps the graph current",
+  "description": "Tells Claude about the project's code graph when a session starts and the first time it searches the code or opens a source file, and brings the graph up to date when a session starts",
   "hooks": {
     "SessionStart": [
       {
