@@ -293,6 +293,11 @@ fn unique(taken: &mut HashSet<String>, slug: &str) -> String {
     candidate
 }
 
+/// `docs/plan.md#open`: the file and the heading's anchor, as a link writes it.
+pub(crate) fn section_id(path: &str, slug: &str) -> String {
+    format!("{path}#{slug}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::{read, slug};

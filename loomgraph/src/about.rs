@@ -17,10 +17,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::build::{MAX_PARSE, OUT_DIR};
-use crate::doc;
+use crate::doc::{self, section_id};
 use crate::graph::{Edge, Graph, Node};
 use crate::lookup::{self, Found};
-use crate::resolve::section_id;
 
 /// The answers' file under the output folder.
 pub const STORE: &str = "about.json";

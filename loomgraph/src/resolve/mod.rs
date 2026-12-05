@@ -3454,11 +3454,6 @@ fn split_top(text: &str) -> Vec<&str> {
     parts.into_iter().filter(|p| !p.trim().is_empty()).collect()
 }
 
-/// `docs/plan.md#open`: the file and the heading's anchor, as a link writes it.
-pub(crate) fn section_id(path: &str, slug: &str) -> String {
-    format!("{path}#{slug}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::{cargo_dependencies, expand_use, normalize};

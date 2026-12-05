@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 
-use super::{Resolver, dir_of, join, normalize, section_id};
+use super::{Resolver, dir_of, join, normalize};
+use crate::doc::section_id;
 use crate::graph::{Edge, Node};
 
 /// Documents: a node for each heading, nested as the headings are, an
