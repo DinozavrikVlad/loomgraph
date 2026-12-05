@@ -1,7 +1,7 @@
 [package]
 name = "accuracy"
 version = "0.0.0"
-description = "How close loomgraph's calls come to a compiler's, measured against SCIP indexes"
+description = "How close loomgraph's calls and reads of constants come to a compiler's, measured against SCIP indexes and Swift's index store"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
