@@ -639,22 +639,13 @@ fn score(files: &[File], root: &Path, texts: &HashMap<String, String>, graph: &G
                 node
             });
             let b = places.callee(usr);
-            if [&a, &b]
-                .iter()
-                .any(|n| n.as_ref().is_some_and(|id| ambiguous.contains(id)))
-            {
-                continue;
-            }
-            match (a, b) {
-                (Some(a), Some(b)) if a != b => {
-                    let at = format!("{rel}:{}", occ.line);
-                    score.place.entry((a.clone(), b.clone())).or_insert(at);
-                    score.truth.insert((a, b));
-                }
-                (None, _) => score.unplaced("caller", holder, &places.place(holder)),
-                (_, None) => score.unplaced("callee", usr, &places.place(usr)),
-                _ => *score.unmapped.entry("self").or_default() += 1,
-            }
+            score.reference(
+                (a, b),
+                &ambiguous,
+                || format!("{rel}:{}", occ.line),
+                (holder, &places.place(holder)),
+                (usr, &places.place(usr)),
+            );
         }
     }
     let callees: HashSet<String> = (places.defs.iter())

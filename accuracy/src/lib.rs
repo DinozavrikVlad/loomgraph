@@ -69,6 +69,39 @@ impl Score {
         }
     }
 
+    /// Counts one reference of the index, from the node `a` that holds it
+    /// to the node `b` it names: a pair, seen first at `place`, or why it is
+    /// none. A reference where a side is one of the `ambiguous` nodes counts
+    /// for nothing; `from` and `to` are the caller's and the callee's
+    /// symbols, with the place of their definition, kept when that side has
+    /// no node.
+    fn reference(
+        &mut self,
+        (a, b): (Option<String>, Option<String>),
+        ambiguous: &HashSet<String>,
+        place: impl FnOnce() -> String,
+        from: (&str, &(String, i32)),
+        to: (&str, &(String, i32)),
+    ) {
+        if [&a, &b]
+            .iter()
+            .any(|n| n.as_ref().is_some_and(|id| ambiguous.contains(id)))
+        {
+            return;
+        }
+        match (a, b) {
+            (Some(a), Some(b)) if a != b => {
+                self.place
+                    .entry((a.clone(), b.clone()))
+                    .or_insert_with(place);
+                self.truth.insert((a, b));
+            }
+            (None, _) => self.unplaced("caller", from.0, from.1),
+            (_, None) => self.unplaced("callee", to.0, to.1),
+            _ => *self.unmapped.entry("self").or_default() += 1,
+        }
+    }
+
     fn add_ours(&mut self, pairs: Vec<(Pair, Option<Via>)>) {
         for (pair, via) in pairs {
             if let Some(via) = via {
@@ -694,22 +727,13 @@ fn measure(index: &Index, graph: &Graph, prefix: &str, source: &Path, what: What
                 Some(found)
             });
             let b = nodes.at(&callee.0, callee.1);
-            if [&a, &b]
-                .iter()
-                .any(|n| n.as_ref().is_some_and(|id| ambiguous.contains(id)))
-            {
-                continue;
-            }
-            match (a, b) {
-                (Some(a), Some(b)) if a != b => {
-                    let place = format!("{file}:{}", start.0 + 1);
-                    score.place.entry((a.clone(), b.clone())).or_insert(place);
-                    score.truth.insert((a, b));
-                }
-                (None, _) => score.unplaced("caller", holder, &owner[holder]),
-                (_, None) => score.unplaced("callee", &occ.symbol, callee),
-                _ => *score.unmapped.entry("self").or_default() += 1,
-            }
+            score.reference(
+                (a, b),
+                &ambiguous,
+                || format!("{file}:{}", start.0 + 1),
+                (holder, &owner[holder]),
+                (&occ.symbol, callee),
+            );
         }
     }
     let mut callees = landed(function.values(), &nodes);
