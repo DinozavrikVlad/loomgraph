@@ -80,14 +80,32 @@ struct DefRef {
 pub fn resolve(sources: &[Source], manifests: &BTreeMap<String, String>) -> (Vec<Node>, Vec<Edge>) {
     let mut r = Resolver::new(sources, manifests);
     r.rust_parent = r.module_parents();
-    r.bindings = r.sources.iter().map(|s| r.file_bindings(s)).collect();
-    r.outside = r.sources.iter().map(|s| r.outside_names(s)).collect();
+    // Each import resolved once: what it binds, and whether it names
+    // something outside the tree.
+    let per_import: Vec<Vec<Vec<Binding>>> = r
+        .sources
+        .iter()
+        .map(|s| s.facts.imports.iter().map(|i| r.import(s, i)).collect())
+        .collect();
+    r.outside = r
+        .sources
+        .iter()
+        .zip(&per_import)
+        .map(|(s, found)| r.outside_names(s, found))
+        .collect();
+    r.bindings = per_import
+        .into_iter()
+        .map(|found| found.into_iter().flatten().collect())
+        .collect();
     r.run()
 }
 
 struct Resolver<'a> {
     sources: &'a [Source],
     by_path: HashMap<&'a str, usize>,
+    /// Each tail of a path, from one of its `/` on, and the one path that
+    /// ends so; `None` when more than one does.
+    by_tail: HashMap<&'a str, Option<&'a str>>,
     by_dir: BTreeMap<String, Vec<usize>>,
     defs: Vec<DefRef>,
     by_name: HashMap<&'a str, Vec<usize>>,
@@ -213,8 +231,15 @@ impl<'a> Resolver<'a> {
     fn new(sources: &'a [Source], manifests: &BTreeMap<String, String>) -> Self {
         let mut by_dir: BTreeMap<String, Vec<usize>> = BTreeMap::new();
         let mut by_path = HashMap::new();
+        let mut by_tail: HashMap<&str, Option<&str>> = HashMap::new();
         for (i, s) in sources.iter().enumerate() {
             by_path.insert(s.path.as_str(), i);
+            for (at, _) in s.path.match_indices('/') {
+                by_tail
+                    .entry(&s.path[at..])
+                    .and_modify(|one| *one = None)
+                    .or_insert(Some(s.path.as_str()));
+            }
             by_dir
                 .entry(dir_of(&s.path).to_owned())
                 .or_default()
@@ -272,6 +297,7 @@ impl<'a> Resolver<'a> {
         Resolver {
             sources,
             by_path,
+            by_tail,
             by_dir,
             defs,
             by_name,
@@ -287,6 +313,11 @@ impl<'a> Resolver<'a> {
             bindings: vec![],
             outside: vec![],
         }
+    }
+
+    /// The one file whose path ends with `tail`, which starts with `/`.
+    fn ending(&self, tail: &str) -> Option<String> {
+        self.by_tail.get(tail).copied().flatten().map(str::to_owned)
     }
 
     fn exists(&self, path: &str) -> bool {
@@ -325,25 +356,20 @@ impl<'a> Resolver<'a> {
         (nodes, edges)
     }
 
-    fn outside_names(&self, s: &Source) -> BTreeSet<String> {
+    /// The names `s` imports from outside the tree, given what each of its
+    /// imports binds.
+    fn outside_names(&self, s: &Source, found: &[Vec<Binding>]) -> BTreeSet<String> {
         s.facts
             .imports
             .iter()
-            .filter(|i| {
-                self.import(s, i)
+            .zip(found)
+            .filter(|(_, bound)| {
+                bound
                     .iter()
                     .all(|b| self.target_files(&b.target).is_empty())
             })
-            .filter_map(|i| i.path.rsplit(['.', '\\', ':', '/']).find(|p| !p.is_empty()))
+            .filter_map(|(i, _)| i.path.rsplit(['.', '\\', ':', '/']).find(|p| !p.is_empty()))
             .map(str::to_owned)
-            .collect()
-    }
-
-    fn file_bindings(&self, s: &Source) -> Vec<Binding> {
-        s.facts
-            .imports
-            .iter()
-            .flat_map(|i| self.import(s, i))
             .collect()
     }
 
@@ -2266,9 +2292,8 @@ impl<'a> Resolver<'a> {
         let spec = i.path.as_str();
         let file = |dotted: &str| -> Option<String> {
             let tail = format!("/{}.{}", dotted.replace('.', "/"), lang.name());
-            let by_path: Vec<&&str> = self.by_path.keys().filter(|p| p.ends_with(&tail)).collect();
-            if let [one] = by_path.as_slice() {
-                return Some((**one).to_owned());
+            if let Some(one) = self.ending(&tail) {
+                return Some(one);
             }
             let name = dotted.rsplit('.').next().unwrap_or(dotted);
             let by_name: Vec<String> = self
@@ -2368,15 +2393,8 @@ impl<'a> Resolver<'a> {
             self.c_include(path, i).target
         } else {
             let parts: Vec<&str> = spec.split('\\').collect();
-            let by_path = (0..parts.len()).find_map(|skip| {
-                let tail = format!("/{}.php", parts[skip..].join("/"));
-                let found: Vec<&&str> =
-                    self.by_path.keys().filter(|p| p.ends_with(&tail)).collect();
-                match found.as_slice() {
-                    [one] => Some((**one).to_owned()),
-                    _ => None,
-                }
-            });
+            let by_path = (0..parts.len())
+                .find_map(|skip| self.ending(&format!("/{}.php", parts[skip..].join("/"))));
             let name = parts.last().copied().unwrap_or(spec);
             let by_name: BTreeSet<String> = self
                 .by_name
@@ -2596,14 +2614,7 @@ impl<'a> Resolver<'a> {
             .into_iter()
             .filter_map(|p| normalize(&p))
             .find(|p| self.exists(p));
-        let target = near.or_else(|| {
-            let tail = format!("/{}", spec.trim_start_matches("./"));
-            let found: Vec<&&str> = self.by_path.keys().filter(|p| p.ends_with(&tail)).collect();
-            match found.as_slice() {
-                [one] => Some((**one).to_owned()),
-                _ => None,
-            }
-        });
+        let target = near.or_else(|| self.ending(&format!("/{}", spec.trim_start_matches("./"))));
         Binding {
             target: target.map_or(Target::Nowhere, Target::File),
             ..Binding::default()
@@ -3526,16 +3537,7 @@ impl Resolver<'_> {
         if let Some(found) = as_file(tail.clone()) {
             return Some(found);
         }
-        let suffix = format!("/{tail}");
-        let mut hits = self
-            .sources
-            .iter()
-            .map(|s| s.path.as_str())
-            .filter(|p| p.ends_with(&suffix));
-        match (hits.next(), hits.next()) {
-            (Some(one), None) => Some(one.to_owned()),
-            _ => None,
-        }
+        self.ending(&format!("/{tail}"))
     }
 
     /// The node a link in the document at `from` points to: a heading when
