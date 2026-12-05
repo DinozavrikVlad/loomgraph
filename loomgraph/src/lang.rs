@@ -141,18 +141,22 @@ impl Lang {
     /// languages stay apart.
     #[must_use]
     pub fn reaches(self, other: Lang) -> bool {
-        let ecma = |l| {
-            matches!(
-                l,
-                Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Astro
-            )
-        };
         let c = |l| matches!(l, Lang::C | Lang::Cpp | Lang::ObjC);
         self == other
-            || (ecma(self) && ecma(other))
+            || (self.ecma() && other.ecma())
             || (c(self) && c(other))
             || (self == Lang::Workflow && other == Lang::Npm)
-            || (ecma(self) && other == Lang::Css)
+            || (self.ecma() && other == Lang::Css)
+    }
+
+    /// Whether the code is ECMAScript, which TypeScript, JavaScript and the
+    /// scripts of an Astro component all are: they import one another.
+    #[must_use]
+    pub fn ecma(self) -> bool {
+        matches!(
+            self,
+            Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Astro
+        )
     }
 
     /// Whether a function is callable only in its own file and in files that
@@ -168,15 +172,7 @@ impl Lang {
     /// file imports by name.
     #[must_use]
     pub fn reads_in_file(self) -> bool {
-        matches!(
-            self,
-            Lang::TypeScript
-                | Lang::Tsx
-                | Lang::JavaScript
-                | Lang::Astro
-                | Lang::Python
-                | Lang::Nix
-        )
+        self.ecma() || matches!(self, Lang::Python | Lang::Nix)
     }
 
     /// Whether a function defined inside another is local to it: a call
