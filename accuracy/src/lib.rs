@@ -823,12 +823,43 @@ fn constructor_of(target: &str, callees: &HashSet<String>) -> Option<String> {
         .find(|id| callees.contains(id))
 }
 
+/// The graphs the tests compare with an index.
+#[cfg(test)]
+mod fixture {
+    use loomgraph::graph::{Edge, Node};
+
+    /// The definition `name` in `file`, at `line` from 1.
+    pub(crate) fn node(file: &str, name: &str, kind: &str, line: u32) -> Node {
+        Node {
+            id: format!("{file}::{name}"),
+            label: name.to_owned(),
+            kind: kind.to_owned(),
+            file: file.to_owned(),
+            line,
+            words: vec![],
+        }
+    }
+
+    /// An edge from the definition `from` to `to`, both in `file`.
+    pub(crate) fn edge(file: &str, from: &str, relation: &str, to: &str, line: u32) -> Edge {
+        Edge {
+            source: format!("{file}::{from}"),
+            target: format!("{file}::{to}"),
+            relation: relation.to_owned(),
+            file: file.to_owned(),
+            line,
+            via: None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use loomgraph::graph::{Edge, Graph, Node};
+    use loomgraph::graph::Graph;
     use scip::types::{Document, Index, Occurrence};
 
     use super::compare;
+    use crate::fixture::{edge, node};
 
     fn occurrence(symbol: &str, range: &[i32], enclosing: &[i32], roles: i32) -> Occurrence {
         Occurrence {
@@ -837,28 +868,6 @@ mod tests {
             enclosing_range: enclosing.to_vec(),
             symbol_roles: roles,
             ..Occurrence::default()
-        }
-    }
-
-    fn node(name: &str, line: u32) -> Node {
-        Node {
-            id: format!("src/lib.rs::{name}"),
-            label: name.to_owned(),
-            kind: "function".to_owned(),
-            file: "src/lib.rs".to_owned(),
-            line,
-            words: vec![],
-        }
-    }
-
-    fn calls(from: &str, to: &str) -> Edge {
-        Edge {
-            source: format!("src/lib.rs::{from}"),
-            target: format!("src/lib.rs::{to}"),
-            relation: "calls".to_owned(),
-            file: "src/lib.rs".to_owned(),
-            line: 0,
-            via: None,
         }
     }
 
@@ -900,8 +909,15 @@ mod tests {
         };
         let graph = Graph {
             format: 1,
-            nodes: vec![node("f", 1), node("g", 5), node("CACHE", 9)],
-            edges: vec![calls("f", "g"), calls("g", "f")],
+            nodes: vec![
+                node("src/lib.rs", "f", "function", 1),
+                node("src/lib.rs", "g", "function", 5),
+                node("src/lib.rs", "CACHE", "function", 9),
+            ],
+            edges: vec![
+                edge("src/lib.rs", "f", "calls", "g", 0),
+                edge("src/lib.rs", "g", "calls", "f", 0),
+            ],
         };
         let score = compare(&index, &graph, "", std::path::Path::new("."));
         let pair = |a: &str, b: &str| (format!("src/lib.rs::{a}"), format!("src/lib.rs::{b}"));
@@ -918,32 +934,11 @@ mod tests {
 
 #[cfg(test)]
 mod reads {
-    use loomgraph::graph::{Edge, Graph, Node};
+    use loomgraph::graph::Graph;
     use scip::types::{Document, Index, Occurrence};
 
     use super::compare_reads;
-
-    fn node(id: &str, kind: &str, line: u32) -> Node {
-        Node {
-            id: format!("a.py::{id}"),
-            label: id.to_owned(),
-            kind: kind.to_owned(),
-            file: "a.py".to_owned(),
-            line,
-            words: vec![],
-        }
-    }
-
-    fn references(from: &str) -> Edge {
-        Edge {
-            source: format!("a.py::{from}"),
-            target: "a.py::LIMIT".to_owned(),
-            relation: "references".to_owned(),
-            file: "a.py".to_owned(),
-            line: 0,
-            via: None,
-        }
-    }
+    use crate::fixture::{edge, node};
 
     /// `f` reads `LIMIT`; `g` writes it, which is no read, and the graph
     /// that links `g` is wrong there.
@@ -984,11 +979,14 @@ mod reads {
         let graph = Graph {
             format: 1,
             nodes: vec![
-                node("LIMIT", "constant", 1),
-                node("f", "function", 2),
-                node("g", "function", 4),
+                node("a.py", "LIMIT", "constant", 1),
+                node("a.py", "f", "function", 2),
+                node("a.py", "g", "function", 4),
             ],
-            edges: vec![references("f"), references("g")],
+            edges: vec![
+                edge("a.py", "f", "references", "LIMIT", 0),
+                edge("a.py", "g", "references", "LIMIT", 0),
+            ],
         };
         let score = compare_reads(&index, &graph, "", std::path::Path::new("."));
         assert_eq!(
@@ -1003,21 +1001,11 @@ mod reads {
 
 #[cfg(test)]
 mod python {
-    use loomgraph::graph::{Edge, Graph, Node};
+    use loomgraph::graph::Graph;
     use scip::types::{Document, Index, Occurrence};
 
     use super::compare;
-
-    fn node(id: &str, kind: &str, line: u32) -> Node {
-        Node {
-            id: format!("a.py::{id}"),
-            label: id.to_owned(),
-            kind: kind.to_owned(),
-            file: "a.py".to_owned(),
-            line,
-            words: vec![],
-        }
-    }
+    use crate::fixture::{edge, node};
 
     /// `Foo()` names the class in the index and calls its `__init__`;
     /// `isinstance(x, Foo)` names it too and calls nothing.
@@ -1059,18 +1047,11 @@ mod python {
         let graph = Graph {
             format: 1,
             nodes: vec![
-                node("Foo", "class", 1),
-                node("Foo::__init__", "method", 2),
-                node("f", "function", 4),
+                node("a.py", "Foo", "class", 1),
+                node("a.py", "Foo::__init__", "method", 2),
+                node("a.py", "f", "function", 4),
             ],
-            edges: vec![Edge {
-                source: "a.py::f".to_owned(),
-                target: "a.py::Foo".to_owned(),
-                relation: "calls".to_owned(),
-                file: "a.py".to_owned(),
-                line: 6,
-                via: None,
-            }],
+            edges: vec![edge("a.py", "f", "calls", "Foo", 6)],
         };
         let score = compare(&index, &graph, "", std::path::Path::new("."));
         let pair = ("a.py::f".to_owned(), "a.py::Foo::__init__".to_owned());
@@ -1115,32 +1096,11 @@ mod typed {
 
 #[cfg(test)]
 mod kotlin {
-    use loomgraph::graph::{Edge, Graph, Node};
+    use loomgraph::graph::Graph;
     use scip::types::{Document, Index, Occurrence};
 
     use super::{compare, parent};
-
-    fn node(id: &str, kind: &str, line: u32) -> Node {
-        Node {
-            id: format!("a.kt::{id}"),
-            label: id.to_owned(),
-            kind: kind.to_owned(),
-            file: "a.kt".to_owned(),
-            line,
-            words: vec![],
-        }
-    }
-
-    fn calls(from: &str, to: &str, line: u32) -> Edge {
-        Edge {
-            source: format!("a.kt::{from}"),
-            target: format!("a.kt::{to}"),
-            relation: "calls".to_owned(),
-            file: "a.kt".to_owned(),
-            line,
-            via: None,
-        }
-    }
+    use crate::fixture::{edge, node};
 
     #[test]
     fn a_parent_is_the_symbol_a_member_sits_in() {
@@ -1197,16 +1157,16 @@ mod kotlin {
         let graph = Graph {
             format: 1,
             nodes: vec![
-                node("Row", "type", 1),
-                node("Row::add", "method", 4),
-                node("build", "function", 7),
-                node("use", "function", 8),
+                node("a.kt", "Row", "type", 1),
+                node("a.kt", "Row::add", "method", 4),
+                node("a.kt", "build", "function", 7),
+                node("a.kt", "use", "function", 8),
             ],
             edges: vec![
-                calls("Row", "build", 2),
-                calls("Row", "use", 3),
-                calls("Row::add", "build", 4),
-                calls("Row::add", "use", 5),
+                edge("a.kt", "Row", "calls", "build", 2),
+                edge("a.kt", "Row", "calls", "use", 3),
+                edge("a.kt", "Row::add", "calls", "build", 4),
+                edge("a.kt", "Row::add", "calls", "use", 5),
             ],
         };
         let score = compare(&index, &graph, "", std::path::Path::new("."));
@@ -1224,21 +1184,11 @@ mod kotlin {
 
 #[cfg(test)]
 mod javascript {
-    use loomgraph::graph::{Edge, Graph, Node};
+    use loomgraph::graph::{Edge, Graph};
     use scip::types::{Document, Index, Occurrence};
 
     use super::compare;
-
-    fn node(file: &str, name: &str, line: u32) -> Node {
-        Node {
-            id: format!("{file}::{name}"),
-            label: name.to_owned(),
-            kind: "function".to_owned(),
-            file: file.to_owned(),
-            line,
-            words: vec![],
-        }
-    }
+    use crate::fixture::node;
 
     /// `const { f, g } = require('./x')` names the properties of
     /// `module.exports = { f, g: h }`, which name the functions.
@@ -1294,9 +1244,9 @@ mod javascript {
         let graph = Graph {
             format: 1,
             nodes: vec![
-                node("x.js", "f", 1),
-                node("x.js", "h", 2),
-                node("y.js", "main", 2),
+                node("x.js", "f", "function", 1),
+                node("x.js", "h", "function", 2),
+                node("y.js", "main", "function", 2),
             ],
             edges: vec![Edge {
                 source: "y.js::main".to_owned(),

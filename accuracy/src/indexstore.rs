@@ -683,9 +683,10 @@ mod tests {
     use std::collections::HashMap;
     use std::path::{Path, PathBuf};
 
-    use loomgraph::graph::{Edge, Graph, Node};
+    use loomgraph::graph::Graph;
 
     use super::{File, Occurrence, Symbol, kind, role, score};
+    use crate::fixture::{edge, node};
 
     const TEXT: &str = "struct Point {
     func moved() -> Point { Point() }
@@ -717,28 +718,6 @@ final class Store {
             line,
             column,
             relations: held.to_vec(),
-        }
-    }
-
-    fn node(name: &str, kind: &str, line: u32) -> Node {
-        Node {
-            id: format!("a.swift::{name}"),
-            label: name.to_owned(),
-            kind: kind.to_owned(),
-            file: "a.swift".to_owned(),
-            line,
-            words: vec![],
-        }
-    }
-
-    fn calls(from: &str, to: &str, line: u32) -> Edge {
-        Edge {
-            source: format!("a.swift::{from}"),
-            target: format!("a.swift::{to}"),
-            relation: "calls".to_owned(),
-            file: "a.swift".to_owned(),
-            line,
-            via: None,
         }
     }
 
@@ -794,17 +773,17 @@ final class Store {
         let graph = Graph {
             format: 1,
             nodes: vec![
-                node("Point", "type", 1),
-                node("Point::moved", "method", 2),
-                node("Point::scale", "method", 4),
-                node("Store", "type", 6),
+                node("a.swift", "Point", "type", 1),
+                node("a.swift", "Point::moved", "method", 2),
+                node("a.swift", "Point::scale", "method", 4),
+                node("a.swift", "Store", "type", 6),
             ],
             edges: vec![
-                calls("Point::moved", "Point", 2),
-                calls("Point::moved", "Point::scale", 3),
-                calls("Store", "Point", 7),
-                calls("Store", "Point::moved", 8),
-                calls("Store", "Point::scale", 9),
+                edge("a.swift", "Point::moved", "calls", "Point", 2),
+                edge("a.swift", "Point::moved", "calls", "Point::scale", 3),
+                edge("a.swift", "Store", "calls", "Point", 7),
+                edge("a.swift", "Store", "calls", "Point::moved", 8),
+                edge("a.swift", "Store", "calls", "Point::scale", 9),
             ],
         };
         let texts = HashMap::from([("a.swift".to_owned(), TEXT.to_owned())]);
