@@ -25,6 +25,15 @@ connect. Each answers in one call what takes several searches and reads, so a qu
 code starts there, and files are read after it for the lines to change. A subagent sent to search \
 the code is told the same.";
 
+/// [`START`] for Antigravity, which has the graph's MCP server: the server
+/// runs loomgraph by its full path, a bare `loomgraph` in a shell may not be
+/// on `PATH`.
+const AGY_START: &str = "This project has a code graph, loomgraph, and its MCP server. The \
+tool `explain` shows where a function, type or file is defined, what it calls and what calls it; \
+`query` finds the code a question is about; `path` shows how two parts connect. Each answers in \
+one call what takes several searches and reads, so a question about the code starts there, and \
+files are read after it for the lines to change.";
+
 const NUDGE: &str = "This project has a code graph: ask it before searching or reading its \
 files. `loomgraph explain <name>` and `loomgraph query \"<question>\"` answer where something is \
 defined and what calls it in one call, and bring the graph up to date first. This note comes once \
@@ -40,7 +49,7 @@ pub fn session_start(input: impl Read) -> Option<String> {
     let event = read(input);
     fresh::project(&folder(&event)).ok()?;
     if event.get("conversationId").is_some() {
-        let step = json!({ "systemMessage": { "systemMessage": START } });
+        let step = json!({ "systemMessage": { "systemMessage": AGY_START } });
         return Some(json!({ "injectSteps": [step] }).to_string());
     }
     Some(context("SessionStart", START))
