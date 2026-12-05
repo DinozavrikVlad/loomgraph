@@ -402,16 +402,17 @@ fn the_call_that_built_the_graph_says_how_many_files_were_not_read() {
     );
     let text = |n: usize| replies[n]["result"]["content"][0]["text"].as_str().unwrap();
     assert!(
-        text(0).contains("1 file not read") && text(0).contains("loomgraph-out/unread lists them"),
+        text(0).contains("left 1 file unread")
+            && text(0).contains("loomgraph-out/unread lists them"),
         "{}",
         text(0)
     );
-    assert!(!text(1).contains("not read"), "{}", text(1));
+    assert!(!text(1).contains("unread"), "{}", text(1));
 
     let clean = repo();
     let replies = serve(&clean.0, &[call(1, "explain", json!({ "name": "save" }))]);
     let told = replies[0]["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(!told.contains("not read"), "{told}");
+    assert!(!told.contains("unread"), "{told}");
 }
 
 /// Answers that can't be read are said at once, before the agent reads

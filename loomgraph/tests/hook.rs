@@ -120,6 +120,34 @@ fn a_session_in_a_project_starts_told_of_the_graph_and_with_it_up_to_date() {
     assert!(session_start(start.to_string().as_bytes()).is_none());
 }
 
+/// The agent sees neither the build's stderr nor a file it never parsed:
+/// "no node is named" would be all it hears of one.
+#[test]
+fn the_agent_is_told_what_the_last_build_left_unread() {
+    let repo = Scratch::new();
+    repo.save("src/a.rs", "fn one() {}\n", 1);
+    repo.save("src/big.rs", &"// filler\n".repeat(120_000), 1);
+    let start = json!({ "session_id": "s1", "cwd": repo.0 });
+    let context = |answer: Option<String>| -> String {
+        let answer: Value = serde_json::from_str(&answer.unwrap()).unwrap();
+        answer["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let before = context(session_start(start.to_string().as_bytes()));
+    assert!(!before.contains("unread"), "{before}");
+
+    refresh(start.to_string().as_bytes());
+    let note = "left 1 file unread";
+    let after = context(session_start(start.to_string().as_bytes()));
+    assert!(after.contains(note), "{after}");
+    let marks = Scratch::new();
+    let grep = event(&repo.0, "s1", "Grep", &json!({ "pattern": "x" }));
+    let nudge = context(pre_tool_use(grep.as_bytes(), &marks.0));
+    assert!(nudge.contains(note), "{nudge}");
+}
+
 #[test]
 fn a_session_of_antigravity_is_told_in_its_own_form() {
     let repo = Scratch::new();
