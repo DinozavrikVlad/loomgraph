@@ -8,7 +8,7 @@
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
 use serde_json::{Value, json};
 
@@ -141,22 +141,35 @@ pub fn uninstall() -> Report {
     let found = AGENTS.iter().any(|agent| program(agent).is_some()) || cursor().is_some();
     let claude = program("claude").map(|claude| uninstall_claude(&claude));
     report.with_folder("Claude Code", claude, remove_plugin(CLAUDE));
+    // Codex and Gemini CLI exit with 0 when the server isn't there,
+    // Antigravity with 1; each says so in its own words.
+    let server = |done: bool| {
+        if done {
+            "MCP server removed"
+        } else {
+            "MCP server was not added"
+        }
+    };
     if let Some(codex) = program("codex") {
-        let removed = run(&codex, &["mcp", "remove", NAME]);
-        report.line("Codex", removed.map(|()| "MCP server removed".into()));
+        let removed = removed(
+            &codex,
+            &["mcp", "remove", NAME],
+            says("No MCP server named"),
+        );
+        report.line("Codex", removed.map(|done| server(done).into()));
     }
     if let Some(gemini) = program("gemini") {
-        let removed = run(&gemini, &["mcp", "remove", "--scope", "user", NAME]);
-        report.line("Gemini CLI", removed.map(|()| "MCP server removed".into()));
+        let args = ["mcp", "remove", "--scope", "user", NAME];
+        let removed = removed(&gemini, &args, says("not found"));
+        report.line("Gemini CLI", removed.map(|done| server(done).into()));
     }
-    let agy = program("agy").map(|agy| {
-        let removed = run(&agy, &["mcp", "remove", NAME])
-            .and_then(|()| run(&agy, &["plugin", "uninstall", NAME]))
-            .and_then(|()| match agy_settings().filter(|f| f.is_file()) {
-                Some(file) => allow_agy(&file, false),
-                None => Ok(()),
-            });
-        removed.map(|()| "MCP server and plugin removed".into())
+    let agy = program("agy").map(|agy| -> Result<String, String> {
+        let done = removed(&agy, &["mcp", "remove", NAME], says("not found"))?;
+        run(&agy, &["plugin", "uninstall", NAME])?;
+        if let Some(file) = agy_settings().filter(|f| f.is_file()) {
+            allow_agy(&file, false)?;
+        }
+        Ok(format!("{}, plugin removed", server(done)))
     });
     report.with_folder("Antigravity", agy, remove_plugin(ANTIGRAVITY));
     if let Some(file) = cursor().filter(|f| f.is_file()) {
@@ -180,12 +193,12 @@ fn uninstall_claude(claude: &Path) -> Result<String, String> {
     let uninstalled = removed(
         claude,
         &["plugin", "uninstall", &plugin, "--scope", "user", "--json"],
-        "not_installed",
+        failure_code("not_installed"),
     );
     let dropped = removed(
         claude,
         &["plugin", "marketplace", "remove", NAME, "--json"],
-        "not_configured",
+        failure_code("not_configured"),
     );
     match (uninstalled, dropped) {
         (Ok(false), Ok(false)) => Ok("plugin was not installed".into()),
@@ -478,27 +491,45 @@ fn run(program: &Path, args: &[&str]) -> Result<(), String> {
     Err(refusal(program, args, &out))
 }
 
-/// Runs an agent's command that removes something and answers in JSON:
-/// `false` when it failed with `absent`, the code of a thing that wasn't
-/// there.
-fn removed(program: &Path, args: &[&str], absent: &str) -> Result<bool, String> {
+/// Runs an agent's command that removes something: `false` when its
+/// output, as `absent` reads it, says the thing wasn't there.
+fn removed(
+    program: &Path,
+    args: &[&str],
+    absent: impl Fn(&Output) -> bool,
+) -> Result<bool, String> {
     let out = output(program, args)?;
+    if absent(&out) {
+        return Ok(false);
+    }
     if out.status.success() {
         return Ok(true);
-    }
-    let answer = String::from_utf8_lossy(&out.stdout);
-    let code = answer
-        .lines()
-        .rev()
-        .find_map(|line| serde_json::from_str::<Value>(line).ok())
-        .and_then(|answer| answer["failureCode"].as_str().map(str::to_owned));
-    if code.as_deref() == Some(absent) {
-        return Ok(false);
     }
     Err(refusal(program, args, &out))
 }
 
-fn output(program: &Path, args: &[&str]) -> Result<std::process::Output, String> {
+/// A command answering in JSON failed with `code`.
+fn failure_code(code: &str) -> impl Fn(&Output) -> bool + '_ {
+    move |out| {
+        !out.status.success()
+            && String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .rev()
+                .find_map(|line| serde_json::from_str::<Value>(line).ok())
+                .is_some_and(|answer| answer["failureCode"].as_str() == Some(code))
+    }
+}
+
+/// A command's words, on either stream, hold `text`.
+fn says(text: &str) -> impl Fn(&Output) -> bool + '_ {
+    move |out| {
+        [&out.stdout, &out.stderr]
+            .iter()
+            .any(|said| String::from_utf8_lossy(said).contains(text))
+    }
+}
+
+fn output(program: &Path, args: &[&str]) -> Result<Output, String> {
     Command::new(program)
         .args(args)
         .stdin(Stdio::null())
@@ -507,7 +538,7 @@ fn output(program: &Path, args: &[&str]) -> Result<std::process::Output, String>
 }
 
 /// A failed command and its own words.
-fn refusal(program: &Path, args: &[&str], out: &std::process::Output) -> String {
+fn refusal(program: &Path, args: &[&str], out: &Output) -> String {
     let said = String::from_utf8_lossy(&out.stderr);
     let said = if said.trim().is_empty() {
         String::from_utf8_lossy(&out.stdout)
