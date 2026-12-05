@@ -108,6 +108,6 @@ fn in_tokens(counter: &mut Counter) {
     let _ = format!("{:?}", counter.bump());
 }
 
-fn renamed() {
+fn renamed() { // gate: graph sample, the call inside it is what it shows
     ext::ping();
 }
