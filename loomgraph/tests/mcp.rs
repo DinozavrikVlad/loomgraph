@@ -169,18 +169,48 @@ fn the_tools_answer_as_the_commands_do_and_build_the_graph_first() {
 }
 
 #[test]
-fn a_call_names_its_project() {
-    let dir = repo();
-    let elsewhere = Scratch::new();
+fn a_call_names_a_project_inside_the_start_folder() {
+    let start = Scratch::new();
+    start.save(
+        "app/src/store.rs",
+        "pub fn save() { check(); }\nfn check() {}\n",
+        1,
+    );
     let replies = serve(
-        &elsewhere.0,
+        &start.0,
         &[call(
             1,
             "explain",
-            json!({ "name": "check", "project": dir.0.to_str().unwrap() }),
+            json!({ "name": "check", "project": "app" }),
         )],
     );
     assert_eq!(replies[0]["result"]["isError"], false, "{}", replies[0]);
+}
+
+// A call builds the graph and writes loomgraph-out/ in the folder it names,
+// so it stays inside the folder the server started in.
+#[test]
+fn a_call_cant_name_a_folder_outside_the_start_folder() {
+    let dir = repo();
+    let start = Scratch::new();
+    let outside = dir.0.to_str().unwrap().to_owned();
+    let up = format!("../{}", dir.0.file_name().unwrap().to_str().unwrap());
+    let replies = serve(
+        &start.0,
+        &[
+            call(1, "explain", json!({ "name": "check", "project": outside })),
+            call(2, "explain", json!({ "name": "check", "project": up })),
+            call(
+                3,
+                "query",
+                json!({ "question": "check", "project": "missing" }),
+            ),
+        ],
+    );
+    for reply in &replies {
+        assert_eq!(reply["error"]["code"], -32602, "{reply}");
+    }
+    assert!(!dir.0.join("loomgraph-out").exists());
 }
 
 #[test]
