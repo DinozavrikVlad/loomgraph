@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use streaming_iterator::StreamingIterator;
-use tree_sitter::{Node, Parser, QueryCursor};
+use tree_sitter::{Node, Parser, Query, QueryCursor, QueryMatch};
 
 use crate::lang::Lang;
 
@@ -595,42 +595,8 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
     let Some(tree) = parser.parse(source, None) else {
         return FileFacts::default();
     };
-    let query = lang.query();
-    let names = query.capture_names();
     let bytes = source.as_bytes();
-    let mut cursor = QueryCursor::new();
-    let mut matches = cursor.matches(query, tree.root_node(), bytes);
-    let mut hits: Vec<Hit> = vec![];
-    while let Some(m) = matches.next() {
-        let mut category = None;
-        let mut captures = BTreeMap::new();
-        let mut name_line = None;
-        for c in m.captures() {
-            let name = names[c.index as usize];
-            if name.starts_with('_') {
-                continue;
-            }
-            if name == "name" {
-                name_line = Some(line_of(c.node));
-            }
-            if name.contains('.') || matches!(name, "scope" | "import" | "namespace") {
-                category = Some((name, c.node));
-            } else {
-                let text = c.node.utf8_text(bytes).unwrap_or_default();
-                captures.insert(name.to_owned(), text.to_owned());
-            }
-        }
-        if let Some((name, node)) = category {
-            hits.push(Hit {
-                category: name.to_owned(),
-                node,
-                pattern: m.pattern_index,
-                captures,
-                name_line,
-            });
-        }
-    }
-    let hits = dedupe(hits);
+    let hits = dedupe(query_hits(lang.query(), tree.root_node(), bytes, LAYER));
     // A node both a function and a constant is a function: a query can't
     // say "any value but a function".
     let functions: BTreeSet<(usize, usize)> = hits
@@ -711,6 +677,89 @@ fn embedded_tables(root: Node, source: &[u8], out: &mut FileFacts) {
             }
         }
     }
+}
+
+/// How many levels of the tree one pass of the query starts matches in.
+const LAYER: u32 = 64;
+
+/// Every match of `query` under `root`. One pass keeps each open match
+/// above a node alive over it, so a chain `a.b().b()…` costs the square of
+/// its depth: a tree deeper than `layer` is read in passes that each start
+/// matches in `layer` + 1 levels. A match on a layer's last level is found
+/// twice, and `dedupe` keeps one.
+fn query_hits<'t>(query: &Query, root: Node<'t>, bytes: &[u8], layer: u32) -> Vec<Hit<'t>> {
+    let names = query.capture_names();
+    let mut cursor = QueryCursor::new();
+    let starts = layer_starts(root, layer);
+    if starts.len() > 1 {
+        cursor.set_max_start_depth(Some(layer));
+    }
+    let mut hits = vec![];
+    for start in starts {
+        let mut matches = cursor.matches(query, start, bytes);
+        while let Some(m) = matches.next() {
+            hits.extend(hit(m, names, bytes));
+        }
+    }
+    hits
+}
+
+/// `root`, then each node a multiple of `layer` levels below it.
+fn layer_starts(root: Node<'_>, layer: u32) -> Vec<Node<'_>> {
+    let mut starts = vec![root];
+    let mut walk = root.walk();
+    let mut depth = 0u32;
+    loop {
+        if walk.goto_first_child() {
+            depth += 1;
+            if depth.is_multiple_of(layer) {
+                starts.push(walk.node());
+            }
+            continue;
+        }
+        loop {
+            if depth == 0 {
+                return starts;
+            }
+            if walk.goto_next_sibling() {
+                if depth.is_multiple_of(layer) {
+                    starts.push(walk.node());
+                }
+                break;
+            }
+            walk.goto_parent();
+            depth -= 1;
+        }
+    }
+}
+
+fn hit<'t>(m: &QueryMatch<'_, 't>, names: &[&str], bytes: &[u8]) -> Option<Hit<'t>> {
+    let mut category = None;
+    let mut captures = BTreeMap::new();
+    let mut name_line = None;
+    for c in m.captures() {
+        let name = names[c.index as usize];
+        if name.starts_with('_') {
+            continue;
+        }
+        if name == "name" {
+            name_line = Some(line_of(c.node));
+        }
+        if name.contains('.') || matches!(name, "scope" | "import" | "namespace") {
+            category = Some((name, c.node));
+        } else {
+            let text = c.node.utf8_text(bytes).unwrap_or_default();
+            captures.insert(name.to_owned(), text.to_owned());
+        }
+    }
+    let (name, node) = category?;
+    Some(Hit {
+        category: name.to_owned(),
+        node,
+        pattern: m.pattern_index,
+        captures,
+        name_line,
+    })
 }
 
 /// Keeps one hit per node and category: the one with more captures, then
@@ -1494,5 +1543,67 @@ mod tests {
             .collect();
         let known: BTreeSet<&str> = CAPTURES.iter().copied().collect();
         assert_eq!(listed, known);
+    }
+
+    type Found = (
+        String,
+        usize,
+        usize,
+        usize,
+        Vec<(String, String)>,
+        Option<u32>,
+    );
+
+    fn found(lang: Lang, code: &str, layer: u32) -> Vec<Found> {
+        let mut parser = tree_sitter::Parser::new();
+        parser
+            .set_language(&lang.grammar())
+            .expect("the grammar loads");
+        let tree = parser.parse(code, None).expect("the code parses");
+        let hits = super::query_hits(lang.query(), tree.root_node(), code.as_bytes(), layer);
+        super::dedupe(hits)
+            .into_iter()
+            .map(|h| {
+                let captures = h.captures.into_iter().collect();
+                let (start, end) = (h.node.start_byte(), h.node.end_byte());
+                (h.category, start, end, h.pattern, captures, h.name_line)
+            })
+            .collect()
+    }
+
+    /// Passes over layers find what one pass finds, in every sample: even
+    /// layers of one level, which cut every pattern at every level.
+    #[test]
+    fn layers_find_what_one_pass_finds() {
+        let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/samples");
+        let mut dirs = vec![samples];
+        let mut checked = 0;
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).expect("the samples are read") {
+                let path = entry.expect("the entry is read").path();
+                if path.is_dir() {
+                    dirs.push(path);
+                    continue;
+                }
+                let name = path.to_string_lossy();
+                let Some(lang) = Lang::of(&name) else {
+                    continue;
+                };
+                let Ok(code) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                let lang = lang.refined(&name, &code);
+                let whole = found(lang, &code, u32::MAX);
+                for layer in [1, 2, 3, 7] {
+                    assert_eq!(
+                        found(lang, &code, layer),
+                        whole,
+                        "{name} in layers of {layer}"
+                    );
+                }
+                checked += 1;
+            }
+        }
+        assert!(checked > 30, "only {checked} samples were checked");
     }
 }
