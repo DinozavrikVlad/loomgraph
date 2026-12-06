@@ -30,6 +30,11 @@ const PLUGIN: &[(&str, &str)] = &[
 const MANIFEST: &str = include_str!("../../plugin/.claude-plugin/plugin.json");
 const SKILL: &str = include_str!("../../plugin/skills/loomgraph/SKILL.md");
 
+/// The skill for Antigravity, which names the MCP tools: the server runs
+/// loomgraph by its full path, a bare `loomgraph` in a shell may not be on
+/// `PATH`.
+const AGY_SKILL: &str = include_str!("antigravity-skill.md");
+
 /// The name the plugin, its marketplace and the MCP server go by.
 const NAME: &str = "loomgraph";
 
@@ -295,7 +300,7 @@ fn install_agy(agy: &Path, server: &str) -> Result<String, String> {
         &dir.join("hooks.json"),
         &pretty(&hooks).map_err(|e| e.to_string())?,
     )?;
-    save(&dir.join("skills/loomgraph/SKILL.md"), SKILL)?;
+    save(&dir.join("skills/loomgraph/SKILL.md"), AGY_SKILL)?;
     run(agy, &["mcp", "add", NAME, server, "mcp"])?;
     run(agy, &["plugin", "install", &dir.to_string_lossy()])?;
     let settings = agy_settings().ok_or(NO_HOME)?;

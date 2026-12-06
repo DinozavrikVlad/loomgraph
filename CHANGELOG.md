@@ -41,7 +41,9 @@ Notable changes, newest first.
   server, a plugin of its own and leave to call the graph's tools for
   Antigravity, and the MCP server for
   Codex, Gemini CLI and Cursor, for every agent found. `install` says when
-  `PATH` won't lead the plugin's hooks to this program, both say when no
+  `PATH` won't lead Claude Code's plugin to this program; Antigravity's
+  skill and hook call the MCP server and this program by its full path, so
+  they need nothing on `PATH`. Both say when no
   agent was found, and `uninstall` reports what stayed. An agent's settings
   are written beside the file and renamed over it, so a crash leaves them
   whole, and a file behind a link stays a link.
