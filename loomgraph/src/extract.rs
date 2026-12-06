@@ -887,7 +887,6 @@ pub(crate) fn line_of(node: Node) -> u32 {
     u32::try_from(node.start_position().row + 1).unwrap_or(u32::MAX)
 }
 
-/// The source text of `node`; empty if it is not UTF-8.
 /// A file's bytes and its tree, for walks up the tree. `Node::parent`
 /// walks down from the root each time, so a walk up from a node `d` levels
 /// deep by it takes `d` squared steps, minutes in a chain of 20,000
@@ -953,6 +952,7 @@ fn parents(root: Node<'_>) -> HashMap<usize, Node<'_>> {
     }
 }
 
+/// The source text of `node`; empty if it is not UTF-8.
 pub(crate) fn text<'s>(node: Node, source: &'s [u8]) -> &'s str {
     node.utf8_text(source).unwrap_or_default()
 }
