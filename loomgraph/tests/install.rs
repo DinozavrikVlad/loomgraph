@@ -227,11 +227,16 @@ fn antigravity_gets_a_plugin_of_its_own_form_whose_hook_it_can_read() {
     let manifest = read_json(&plugin.join("plugin.json"));
     assert_eq!(manifest["name"], "loomgraph");
     assert_eq!(manifest["version"], env!("CARGO_PKG_VERSION"));
-    let skill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugin/skills/loomgraph/SKILL.md");
-    assert_eq!(
-        fs::read_to_string(plugin.join("skills/loomgraph/SKILL.md")).unwrap(),
-        fs::read_to_string(skill).unwrap()
-    );
+    // Its skill sends the agent to the MCP server, which runs loomgraph by
+    // its full path, and not to a bare `loomgraph` in a shell, which may not
+    // be on PATH.
+    let skill = fs::read_to_string(plugin.join("skills/loomgraph/SKILL.md")).unwrap();
+    assert!(skill.starts_with("---\nname: loomgraph\n"), "{skill}");
+    for tool in ["`query`", "`explain`", "`path`"] {
+        assert!(skill.contains(tool), "{tool} missing:\n{skill}");
+    }
+    assert!(!skill.contains("Bash("), "{skill}");
+    assert!(!skill.contains("`loomgraph "), "{skill}");
 
     let hooks = read_json(&plugin.join("hooks.json"));
     let start = hooks["loomgraph"]["SessionStart"].as_array().unwrap();
