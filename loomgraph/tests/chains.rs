@@ -29,7 +29,13 @@ fn a_chain_of_20000_calls_is_read_in_a_minute() {
     );
     let (sent, read) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sent.send(extract(Lang::TypeScript, &code).calls.len());
+        let _ = sent.send(
+            extract(Lang::TypeScript, &code)
+                .calls
+                .iter()
+                .filter(|c| c.name == "b")
+                .count(),
+        );
     });
     let calls = read
         .recv_timeout(std::time::Duration::from_secs(60))
