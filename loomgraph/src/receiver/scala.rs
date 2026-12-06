@@ -5,12 +5,12 @@
 use tree_sitter::Node;
 
 use super::{MAX_DEPTH, result};
-use crate::extract::{Receiver, text, typed};
+use crate::extract::{Code, Receiver, text, typed};
 
 /// What the call at `call` is made on: the value before `.`. A bare
 /// `f(x)` where `f` is a parameter or a `val` calls a value, which no
 /// definition fits.
-pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
+pub(super) fn of<'t>(call: Node<'t>, source: &Code<'t>) -> Receiver {
     let Some(function) = call.child_by_field_name("function") else {
         return Receiver::Unchecked;
     };
@@ -28,7 +28,7 @@ pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
 /// The type of the value `value` where it is written. A capitalized name
 /// this file doesn't declare is an object or a type, read as one
 /// elsewhere; a lowercase one is a value whose type is not known here.
-fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
+fn value<'t>(value: Node<'t>, source: &Code<'t>, depth: u8) -> Receiver {
     if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
@@ -78,10 +78,10 @@ fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
 
 /// The one type the class around `at` extends: what `super.run()` calls.
 /// With traits mixed in, the method may come from any of them.
-fn parent_class(at: Node, source: &[u8]) -> Receiver {
+fn parent_class<'t>(at: Node<'t>, source: &Code<'t>) -> Receiver {
     let classes = ["class_definition", "object_definition", "trait_definition"];
     let Some(extend) =
-        super::ancestor(at, &classes).and_then(|class| class.child_by_field_name("extend"))
+        super::ancestor(at, source, &classes).and_then(|class| class.child_by_field_name("extend"))
     else {
         return Receiver::Unknown;
     };
@@ -97,7 +97,7 @@ fn parent_class(at: Node, source: &[u8]) -> Receiver {
 }
 
 /// `a.b.C` as its names, when it is only names.
-fn path(mut node: Node, source: &[u8]) -> Option<Vec<String>> {
+fn path<'t>(mut node: Node<'t>, source: &Code<'t>) -> Option<Vec<String>> {
     let mut parts = vec![];
     loop {
         match node.kind() {
@@ -116,7 +116,7 @@ fn path(mut node: Node, source: &[u8]) -> Option<Vec<String>> {
 
 /// `Point(1, 2)`: the companion's `apply`, by Scala's naming of types
 /// with a capital letter, builds a `Point`.
-fn constructed(call: Node, source: &[u8]) -> Option<Receiver> {
+fn constructed<'t>(call: Node<'t>, source: &Code<'t>) -> Option<Receiver> {
     let callee = call.child_by_field_name("function")?;
     let parts = path(callee, source)?;
     let last = parts.last()?;
@@ -138,9 +138,9 @@ fn type_of_new(node: Node) -> Option<Node> {
 /// The type of `name` where `at` reads it: a `val` or `var` before it in
 /// the blocks around it, a parameter of a closure, a case or a method,
 /// then a member of the class around.
-fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn variable<'t>(at: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let mut child = at;
-    while let Some(parent) = child.parent() {
+    while let Some(parent) = source.parent(child) {
         match parent.kind() {
             "block" | "compilation_unit" | "template_body" => {
                 let members = parent.kind() == "template_body";
@@ -197,7 +197,7 @@ fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> 
 
 /// The type a pattern gives `name`, if it binds it: written in a typed
 /// pattern, else not known.
-fn bound(pattern: Node, name: &str, source: &[u8]) -> Option<Receiver> {
+fn bound<'t>(pattern: Node<'t>, name: &str, source: &Code<'t>) -> Option<Receiver> {
     let mut stack = vec![pattern];
     while let Some(n) = stack.pop() {
         if n.kind() == "typed_pattern"
@@ -224,7 +224,7 @@ fn bound(pattern: Node, name: &str, source: &[u8]) -> Option<Receiver> {
 
 /// The type a parameter list gives `name`: `(x: Foo)`, or a closure's
 /// `x =>`, whose type the compiler infers.
-fn parameter(params: Node, name: &str, source: &[u8]) -> Option<Receiver> {
+fn parameter<'t>(params: Node<'t>, name: &str, source: &Code<'t>) -> Option<Receiver> {
     if params.kind() == "identifier" {
         return (text(params, source) == name).then_some(Receiver::Unknown);
     }
@@ -250,13 +250,13 @@ fn parameter(params: Node, name: &str, source: &[u8]) -> Option<Receiver> {
 
 /// The type a member of the class around `at` is declared with: a class
 /// parameter (`class A(store: Store)`) or a `val` or `var` of its body.
-fn member(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn member<'t>(at: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let mut class = at;
     while !matches!(
         class.kind(),
         "class_definition" | "object_definition" | "trait_definition"
     ) {
-        class = class.parent()?;
+        class = source.parent(class)?;
     }
     let mut cursor = class.walk();
     for params in class.children_by_field_name("class_parameters", &mut cursor) {
@@ -275,7 +275,7 @@ fn member(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
 }
 
 /// The type `val name: T = …` or `val name = Foo()` gives `name`.
-fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn declares<'t>(stmt: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     if !matches!(stmt.kind(), "val_definition" | "var_definition") {
         return None;
     }
@@ -294,7 +294,7 @@ fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
 
 /// `Foo` of `Foo`, `Foo[T]`, `a.b.Foo`; nothing for a function, tuple or
 /// compound type.
-fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
+fn type_name<'t>(mut ty: Node<'t>, source: &Code<'t>) -> Option<String> {
     while ty.kind() == "generic_type" {
         ty = ty.child_by_field_name("type")?;
     }
@@ -311,7 +311,7 @@ fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
 
 /// The type a method declares it returns: written, or the class its body
 /// builds (`def make() = new Foo()`, `def make() = Foo()`).
-pub(super) fn returns(def: Node, source: &[u8]) -> Option<String> {
+pub(super) fn returns<'t>(def: Node<'t>, source: &Code<'t>) -> Option<String> {
     if def.kind() != "function_definition" {
         return None;
     }
@@ -332,11 +332,11 @@ pub(super) fn returns(def: Node, source: &[u8]) -> Option<String> {
 
 /// The type an extension method extends: `String` of
 /// `extension (s: String) def shout`.
-pub(super) fn extends(def: Node, source: &[u8]) -> Option<String> {
+pub(super) fn extends<'t>(def: Node<'t>, source: &Code<'t>) -> Option<String> {
     if def.kind() != "function_definition" {
         return None;
     }
-    let extension = super::ancestor(def, &["extension_definition"])?;
+    let extension = super::ancestor(def, source, &["extension_definition"])?;
     let params = extension.child_by_field_name("parameters")?;
     let first = params.named_child(0)?;
     match typed(first.child_by_field_name("type"), source, type_name) {

@@ -6,7 +6,7 @@
 use tree_sitter::Node;
 
 use super::{MAX_DEPTH, MAX_NESTING, agreed, ancestor, result};
-use crate::extract::{Receiver, text, typed};
+use crate::extract::{Code, Receiver, text, typed};
 
 const FUNCTIONS: [&str; 6] = [
     "function_declaration",
@@ -20,7 +20,7 @@ const FUNCTIONS: [&str; 6] = [
 const CLASSES: [&str; 3] = ["class_declaration", "abstract_class_declaration", "class"];
 
 /// The type of the value `value` where it is written.
-pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
+pub(super) fn value<'t>(value: Node<'t>, source: &Code<'t>, depth: u8) -> Receiver {
     if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
@@ -81,8 +81,8 @@ pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
 }
 
 /// `super` in a method: the class its class extends.
-fn parent(at: Node, source: &[u8]) -> Receiver {
-    let Some(class) = ancestor(at, &CLASSES) else {
+fn parent<'t>(at: Node<'t>, source: &Code<'t>) -> Receiver {
+    let Some(class) = ancestor(at, source, &CLASSES) else {
         return Receiver::Unknown;
     };
     let mut cursor = class.walk();
@@ -104,9 +104,9 @@ fn parent(at: Node, source: &[u8]) -> Receiver {
 /// The type of `name` where `at` reads it: a declaration in the blocks
 /// around it or a parameter of the functions around it. A name nothing
 /// declares is an import or a global, read as one elsewhere.
-fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
+fn variable<'t>(at: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Receiver {
     let mut child = at;
-    let mut scope = at.parent();
+    let mut scope = source.parent(at);
     while let Some(s) = scope {
         match s.kind() {
             "statement_block" | "program" | "switch_case" | "class_static_block" => {
@@ -144,13 +144,13 @@ fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
             _ => {}
         }
         child = s;
-        scope = s.parent();
+        scope = source.parent(s);
     }
     Receiver::Unchecked
 }
 
 /// The type a parameter of `function` named `name` is annotated with.
-fn parameter(function: Node, name: &str, source: &[u8]) -> Option<Receiver> {
+fn parameter<'t>(function: Node<'t>, name: &str, source: &Code<'t>) -> Option<Receiver> {
     // `x => x.run()`: one parameter, without parentheses or a type.
     if let Some(p) = function.child_by_field_name("parameter") {
         return mentions(p, name, source).then_some(Receiver::Unknown);
@@ -186,7 +186,7 @@ fn parameter(function: Node, name: &str, source: &[u8]) -> Option<Receiver> {
 /// The type statement `node` gives `name`, if it declares it: a variable,
 /// written type first; a class is read as a name elsewhere, a function or
 /// a name taken apart from an object has no type here.
-fn declares(node: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn declares<'t>(node: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let node = if node.kind() == "export_statement" {
         node.child_by_field_name("declaration")?
     } else {
@@ -231,7 +231,7 @@ fn declares(node: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
     }
 }
 
-fn mentions(node: Node, name: &str, source: &[u8]) -> bool {
+fn mentions<'t>(node: Node<'t>, name: &str, source: &Code<'t>) -> bool {
     let mut stack = vec![node];
     while let Some(n) = stack.pop() {
         if matches!(
@@ -251,8 +251,9 @@ fn mentions(node: Node, name: &str, source: &[u8]) -> bool {
 
 /// The type of `this.name` in the class around `at`: its field, or a
 /// constructor parameter that declares it (`private repo: Repo`).
-fn field(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
-    let Some(body) = ancestor(at, &CLASSES).and_then(|c| c.child_by_field_name("body")) else {
+fn field<'t>(at: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Receiver {
+    let Some(body) = ancestor(at, source, &CLASSES).and_then(|c| c.child_by_field_name("body"))
+    else {
         return Receiver::Unknown;
     };
     let mut cursor = body.walk();
@@ -307,7 +308,7 @@ fn field(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
 /// The type of `this.name` from what the class's methods assign to it, as
 /// JavaScript declares a field: a `@type` on an assignment decides, else
 /// every value assigned, `null` and `undefined` aside, must agree.
-fn assigned_field(body: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
+fn assigned_field<'t>(body: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Receiver {
     let mut values = vec![];
     let mut stack = vec![body];
     while let Some(n) = stack.pop() {
@@ -321,7 +322,9 @@ fn assigned_field(body: Node, name: &str, source: &[u8], depth: u8) -> Receiver 
                 .child_by_field_name("property")
                 .is_some_and(|p| text(p, source) == name)
         {
-            let statement = n.parent().filter(|p| p.kind() == "expression_statement");
+            let statement = source
+                .parent(n)
+                .filter(|p| p.kind() == "expression_statement");
             if let Some(ty) = statement
                 .and_then(|s| jsdoc(s, source))
                 .and_then(|doc| tag(doc, &["type"], None))
@@ -349,14 +352,14 @@ fn assigned_field(body: Node, name: &str, source: &[u8], depth: u8) -> Receiver 
 
 /// The `/** … */` comment right before `node`, or before the statement
 /// that declares it: `export`, `const f = function`, `x.y = function`.
-fn jsdoc<'s>(node: Node, source: &'s [u8]) -> Option<&'s str> {
+fn jsdoc<'t, 's>(node: Node<'t>, source: &'s Code<'t>) -> Option<&'s str> {
     let mut at = node;
     loop {
         if let Some(comment) = at.prev_named_sibling().filter(|c| c.kind() == "comment") {
             let doc = text(comment, source);
             return doc.starts_with("/**").then_some(doc);
         }
-        match at.parent() {
+        match source.parent(at) {
             Some(p)
                 if matches!(
                     p.kind(),
@@ -417,7 +420,12 @@ fn tag(doc: &str, tags: &[&str], name: Option<&str>) -> Option<String> {
 }
 
 /// What a function's `JSDoc` gives with one of `tags`.
-fn documented(function: Node, tags: &[&str], name: Option<&str>, source: &[u8]) -> Receiver {
+fn documented<'t>(
+    function: Node<'t>,
+    tags: &[&str],
+    name: Option<&str>,
+    source: &Code<'t>,
+) -> Receiver {
     jsdoc(function, source)
         .and_then(|doc| tag(doc, tags, name))
         .map_or(Receiver::Unknown, |ty| jsdoc_typed(&ty))
@@ -495,7 +503,7 @@ fn split_union(ty: &str) -> Vec<&str> {
 /// The class or interface a type names: `Foo` of `Foo`, `ns.Foo`,
 /// `Foo<T>`, `Foo | undefined`, `Promise<Foo>`; `self` for `this`. `None`
 /// for a built-in type, a literal, an array or a union of types.
-fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
+fn type_name<'t>(mut ty: Node<'t>, source: &Code<'t>) -> Option<String> {
     loop {
         ty = match ty.kind() {
             "type_annotation" | "parenthesized_type" => ty.named_child(0)?,
@@ -536,7 +544,7 @@ fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
 
 /// What a function or method says it returns; of a variable, what the
 /// function it holds says.
-pub(super) fn returns(def: Node, source: &[u8]) -> Option<String> {
+pub(super) fn returns<'t>(def: Node<'t>, source: &Code<'t>) -> Option<String> {
     let function = if def.kind() == "variable_declarator" {
         def.child_by_field_name("value")?
     } else {

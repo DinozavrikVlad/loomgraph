@@ -5,7 +5,7 @@
 
 use tree_sitter::Node;
 
-use crate::extract::{Receiver, text};
+use crate::extract::{Code, Receiver, text};
 
 const DEFINES: [&str; 7] = [
     "def",
@@ -17,8 +17,8 @@ const DEFINES: [&str; 7] = [
     "defdelegate",
 ];
 
-pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
-    if head(call, source) || in_attribute(call) {
+pub(super) fn of<'t>(call: Node<'t>, source: &Code<'t>) -> Receiver {
+    if head(call, source) || in_attribute(call, source) {
         return Receiver::Unknown;
     }
     let target = (call.kind() == "call")
@@ -38,9 +38,9 @@ pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
 
 /// Whether `call` is the head of a definition: `run(items)` of
 /// `def run(items) do`, also before a `when` guard.
-fn head(call: Node, source: &[u8]) -> bool {
+fn head<'t>(call: Node<'t>, source: &Code<'t>) -> bool {
     let mut node = call;
-    while let Some(parent) = node.parent() {
+    while let Some(parent) = source.parent(node) {
         match parent.kind() {
             "binary_operator"
                 if parent
@@ -52,8 +52,8 @@ fn head(call: Node, source: &[u8]) -> bool {
             }
             "arguments" => {
                 return parent.named_child(0) == Some(node)
-                    && parent
-                        .parent()
+                    && source
+                        .parent(parent)
                         .and_then(|def| def.child_by_field_name("target"))
                         .is_some_and(|t| DEFINES.contains(&text(t, source)));
             }
@@ -65,9 +65,9 @@ fn head(call: Node, source: &[u8]) -> bool {
 
 /// Whether `call` sits in a module attribute: a typespec, a doc, a value
 /// computed when the module compiles.
-fn in_attribute(call: Node) -> bool {
+fn in_attribute<'t>(call: Node<'t>, source: &Code<'t>) -> bool {
     let mut node = call;
-    while let Some(parent) = node.parent() {
+    while let Some(parent) = source.parent(node) {
         if parent.kind() == "unary_operator"
             && parent
                 .child_by_field_name("operator")

@@ -10,14 +10,19 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use tree_sitter::Node;
 
-use crate::extract::{Hit, text};
+use crate::extract::{Code, Hit, text};
 
 /// Drops the constants that are modules, `const fs = require('fs')`, and
 /// adds the reads of the file's own constants and imported names that are
 /// not in capitals. Names in capitals are read by the query. An Astro
 /// component's frontmatter runs on each render: its names not in capitals
 /// are locals, not constants.
-pub(crate) fn value_reads<'t>(root: Node<'t>, source: &[u8], astro: bool, hits: &mut Vec<Hit<'t>>) {
+pub(crate) fn value_reads<'t>(
+    root: Node<'t>,
+    source: &Code<'t>,
+    astro: bool,
+    hits: &mut Vec<Hit<'t>>,
+) {
     hits.retain(|h| {
         h.category != "definition.constant"
             || !(is_module(h.node, source)
@@ -60,9 +65,9 @@ pub(crate) fn value_reads<'t>(root: Node<'t>, source: &[u8], astro: bool, hits: 
             if !bare.contains(name) && !modules.contains(name) {
                 return;
             }
-            if declares(node) {
+            if declares(node, source) {
                 *declared.entry(name).or_default() += 1;
-            } else if bare.contains(name) && !is_member_property(node) {
+            } else if bare.contains(name) && !is_member_property(node, source) {
                 seen.push((node, None, name));
             }
         }
@@ -145,31 +150,30 @@ fn is_module(declarator: Node, source: &[u8]) -> bool {
 }
 
 /// A top-level `let` not in capitals: a variable the module changes.
-fn is_variable(hit: &Hit, source: &[u8]) -> bool {
+fn is_variable<'t>(hit: &Hit<'t>, source: &Code<'t>) -> bool {
     !hit.captures.get("name").is_some_and(|n| is_capitals(n))
-        && hit
-            .node
-            .parent()
+        && source
+            .parent(hit.node)
             .is_some_and(|p| p.child(0).is_some_and(|k| text(k, source) == "let"))
 }
 
 /// `b` of `a.b` names a property, not the constant `b`.
-fn is_member_property(node: Node) -> bool {
-    node.parent().is_some_and(|p| {
+fn is_member_property<'t>(node: Node<'t>, source: &Code<'t>) -> bool {
+    source.parent(node).is_some_and(|p| {
         p.kind() == "member_expression" && p.child_by_field_name("property") == Some(node)
     })
 }
 
 /// Whether the name at `node` declares something: a variable, a function,
 /// a class, a parameter, a name a pattern binds, an import.
-fn declares(node: Node) -> bool {
+fn declares<'t>(node: Node<'t>, source: &Code<'t>) -> bool {
     if node.kind() == "shorthand_property_identifier_pattern" {
         return true;
     }
     if node.kind() != "identifier" {
         return false;
     }
-    let Some(parent) = node.parent() else {
+    let Some(parent) = source.parent(node) else {
         return false;
     };
     let field = |name: &str| parent.child_by_field_name(name) == Some(node);

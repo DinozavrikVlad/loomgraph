@@ -7,9 +7,9 @@
 
 use tree_sitter::Node;
 
-use crate::extract::{Call, Def, DefKind, FileFacts, Import, line_of, text};
+use crate::extract::{Call, Code, Def, DefKind, FileFacts, Import, line_of, text};
 
-pub(crate) fn facts(root: Node, source: &[u8], out: &mut FileFacts) {
+pub(crate) fn facts<'t>(root: Node<'t>, source: &Code<'t>, out: &mut FileFacts) {
     // A license header is a comment before the body.
     let mut cursor = root.walk();
     let Some(body) = root
@@ -94,7 +94,7 @@ fn push(out: &mut FileFacts, name: String, kind: DefKind, at: Node) -> usize {
 }
 
 /// The labels after a block's type: `"aws_instance"`, `"web"`.
-fn labels(block: Node, source: &[u8]) -> Vec<String> {
+fn labels<'t>(block: Node<'t>, source: &Code<'t>) -> Vec<String> {
     let mut cursor = block.walk();
     block
         .named_children(&mut cursor)
@@ -113,7 +113,7 @@ fn block_body(block: Node) -> Option<Node> {
 
 /// The `source` of a `module` block when it is a folder of the tree:
 /// `./modules/network`. A registry or a remote address is outside it.
-fn source_of(block: Node, source: &[u8]) -> Option<String> {
+fn source_of<'t>(block: Node<'t>, source: &Code<'t>) -> Option<String> {
     let body = block_body(block)?;
     let mut cursor = body.walk();
     let attr = body.named_children(&mut cursor).find(|a| {
@@ -128,7 +128,7 @@ fn source_of(block: Node, source: &[u8]) -> Option<String> {
 /// Each reference under `node`: `var.region`, `aws_instance.web`,
 /// `data.aws_ami.ubuntu`, `module.network` and, for the output it reads,
 /// `module.network.subnet_id`.
-fn references(node: Node, source: &[u8], from: Option<usize>, out: &mut FileFacts) {
+fn references<'t>(node: Node<'t>, source: &Code<'t>, from: Option<usize>, out: &mut FileFacts) {
     let mut stack = vec![node];
     while let Some(n) = stack.pop() {
         if n.kind() == "variable_expr"
@@ -151,7 +151,7 @@ fn references(node: Node, source: &[u8], from: Option<usize>, out: &mut FileFact
 /// The attributes read after `root`. The grammar hangs those of an
 /// operation's last operand (`var.b` in `var.a && var.b`, `!local.c`)
 /// after the whole operation, so they are looked for there too.
-fn attrs<'s>(root: Node, source: &'s [u8]) -> Vec<&'s str> {
+fn attrs<'t, 's>(root: Node<'t>, source: &'s Code<'t>) -> Vec<&'s str> {
     let mut node = root;
     loop {
         if node.next_named_sibling().is_some() {
@@ -163,7 +163,7 @@ fn attrs<'s>(root: Node, source: &'s [u8]) -> Vec<&'s str> {
             }
             return attrs;
         }
-        match node.parent() {
+        match source.parent(node) {
             Some(p)
                 if matches!(
                     p.kind(),
@@ -179,7 +179,7 @@ fn attrs<'s>(root: Node, source: &'s [u8]) -> Vec<&'s str> {
 
 /// The names the reference starting at `root` reads, by how many
 /// attributes its kind takes.
-fn reference(root: Node, source: &[u8]) -> Option<Vec<String>> {
+fn reference<'t>(root: Node<'t>, source: &Code<'t>) -> Option<Vec<String>> {
     let head = text(root.named_child(0)?, source);
     let attrs = attrs(root, source);
     let take = |count: usize| -> Option<String> {

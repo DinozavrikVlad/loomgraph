@@ -5,10 +5,10 @@
 use tree_sitter::Node;
 
 use super::{MAX_DEPTH, result};
-use crate::extract::{Field, Receiver, text, typed};
+use crate::extract::{Code, Field, Receiver, text, typed};
 
 /// The type of the value `value` where it is written.
-pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
+pub(super) fn value<'t>(value: Node<'t>, source: &Code<'t>, depth: u8) -> Receiver {
     if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
@@ -69,9 +69,9 @@ pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
 /// it in the blocks around it, a parameter or receiver of the function,
 /// else a package-level `var`. A name nothing declares is a package's or
 /// another file's, read as one elsewhere.
-fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
+fn variable<'t>(at: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Receiver {
     let mut child = at;
-    let mut scope = at.parent();
+    let mut scope = source.parent(at);
     while let Some(s) = scope {
         match s.kind() {
             "statement_list" | "block" => {
@@ -143,13 +143,13 @@ fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
             _ => {}
         }
         child = s;
-        scope = s.parent();
+        scope = source.parent(s);
     }
     Receiver::Unchecked
 }
 
 /// The type a parameter list gives `name`, if it lists it.
-fn parameter(list: Node, name: &str, source: &[u8]) -> Option<Receiver> {
+fn parameter<'t>(list: Node<'t>, name: &str, source: &Code<'t>) -> Option<Receiver> {
     let mut cursor = list.walk();
     for p in list.named_children(&mut cursor) {
         let mut inner = p.walk();
@@ -172,7 +172,7 @@ fn parameter(list: Node, name: &str, source: &[u8]) -> Option<Receiver> {
 /// The type statement `node` gives `name`, if it declares it: a `var`, or
 /// `:=`. Of `a, err := f()`, `a` is `f`'s first result and `err` is no
 /// type known here.
-fn declares(node: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn declares<'t>(node: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let (names, ty, values): (Vec<Node>, Option<Node>, Vec<Node>) = match node.kind() {
         "var_declaration" => {
             let mut cursor = node.walk();
@@ -235,7 +235,7 @@ fn listed(list: Option<Node>) -> Vec<Node> {
     list.named_children(&mut cursor).collect()
 }
 
-fn mentions(node: Node, name: &str, source: &[u8]) -> bool {
+fn mentions<'t>(node: Node<'t>, name: &str, source: &Code<'t>) -> bool {
     let mut stack = vec![node];
     while let Some(n) = stack.pop() {
         if n.kind() == "identifier" {
@@ -265,7 +265,7 @@ fn element(of: Receiver) -> Receiver {
 /// `Foo[T]`; `[]Foo` for a slice, an array or a map of `Foo` values.
 /// `None` for a function, a channel, an interface or a struct written in
 /// place, and a collection of those.
-fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
+fn type_name<'t>(mut ty: Node<'t>, source: &Code<'t>) -> Option<String> {
     let mut held = 0;
     let name = loop {
         ty = match ty.kind() {
@@ -289,7 +289,7 @@ fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
 
 /// What a function returns, the first of its results; a named type, its
 /// own value, which a conversion `Foo(x)` gives.
-pub(super) fn returns(def: Node, source: &[u8]) -> Option<String> {
+pub(super) fn returns<'t>(def: Node<'t>, source: &Code<'t>) -> Option<String> {
     match def.kind() {
         "function_declaration" | "method_declaration" => {
             let result = def.child_by_field_name("result")?;
@@ -307,7 +307,7 @@ pub(super) fn returns(def: Node, source: &[u8]) -> Option<String> {
 
 /// The fields of the structs a Go file declares; an embedded field is
 /// named after its type.
-pub(crate) fn fields(root: Node, source: &[u8]) -> Vec<Field> {
+pub(crate) fn fields<'t>(root: Node<'t>, source: &Code<'t>) -> Vec<Field> {
     let mut out = vec![];
     let mut stack = vec![root];
     while let Some(n) = stack.pop() {

@@ -7,12 +7,12 @@
 use tree_sitter::Node;
 
 use super::{MAX_DEPTH, result};
-use crate::extract::{Receiver, text, typed};
+use crate::extract::{Code, Receiver, text, typed};
 
 /// What the call at `call` is made on: the value before `.` or `?.`. A
 /// bare `c(x)` where `c` is a local or a parameter calls a closure, which
 /// no definition fits.
-pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
+pub(super) fn of<'t>(call: Node<'t>, source: &Code<'t>) -> Receiver {
     let callee = match call.kind() {
         "method_invocation" => call.child_by_field_name("function"),
         "command_chain" => call.child_by_field_name("receiver"),
@@ -35,7 +35,7 @@ pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
 /// The type of the value `value` where it is written. A capitalized name
 /// the file doesn't declare is a class, read as one elsewhere; a lowercase
 /// one is a value whose type is not known here.
-fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
+fn value<'t>(value: Node<'t>, source: &Code<'t>, depth: u8) -> Receiver {
     if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
@@ -88,8 +88,8 @@ fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
 
 /// The class the class around `at` extends: what `super.run()` calls.
 /// A class that extends none extends `Object`, outside the tree.
-fn parent_class(at: Node, source: &[u8]) -> Receiver {
-    let Some(class) = super::ancestor(at, &["class_declaration"]) else {
+fn parent_class<'t>(at: Node<'t>, source: &Code<'t>) -> Receiver {
+    let Some(class) = super::ancestor(at, source, &["class_declaration"]) else {
         return Receiver::Unknown;
     };
     let mut cursor = class.walk();
@@ -100,7 +100,7 @@ fn parent_class(at: Node, source: &[u8]) -> Receiver {
 }
 
 /// `a.b.C` as its names, when it is only names.
-fn path(mut node: Node, source: &[u8]) -> Option<Vec<String>> {
+fn path<'t>(mut node: Node<'t>, source: &Code<'t>) -> Option<Vec<String>> {
     let mut parts = vec![];
     loop {
         match node.kind() {
@@ -120,9 +120,9 @@ fn path(mut node: Node, source: &[u8]) -> Option<Vec<String>> {
 /// The type of `name` where `at` reads it: a local before it in the blocks
 /// around it, a parameter of a closure, a loop, a `catch` or a method,
 /// then a field of the class around.
-fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn variable<'t>(at: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let mut child = at;
-    while let Some(parent) = child.parent() {
+    while let Some(parent) = source.parent(child) {
         match parent.kind() {
             "block" | "source_file" | "closure" => {
                 let mut cursor = parent.walk();
@@ -183,7 +183,7 @@ fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> 
 
 /// The type a parameter list gives `name`: `(Helper h)`, a closure's
 /// `{ Helper h -> }`, or for an untyped one, no known type.
-fn parameter(params: Node, name: &str, source: &[u8]) -> Option<Receiver> {
+fn parameter<'t>(params: Node<'t>, name: &str, source: &Code<'t>) -> Option<Receiver> {
     if params.kind() == "identifier" {
         return (text(params, source) == name).then_some(Receiver::Unknown);
     }
@@ -198,10 +198,10 @@ fn parameter(params: Node, name: &str, source: &[u8]) -> Option<Receiver> {
 }
 
 /// The type a field of the class around `at` is declared with.
-fn field_of_class(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn field_of_class<'t>(at: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let mut body = at;
     while body.kind() != "class_body" {
-        body = body.parent()?;
+        body = source.parent(body)?;
     }
     let mut cursor = body.walk();
     body.named_children(&mut cursor)
@@ -210,7 +210,7 @@ fn field_of_class(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Rece
 
 /// The type a local or a field declaration gives `name`: the type written,
 /// or for `def`, `var` or none, the type its value is made of.
-fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn declares<'t>(stmt: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     if !matches!(
         stmt.kind(),
         "local_variable_declaration" | "field_declaration"
@@ -245,7 +245,7 @@ fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
 
 /// `Foo` of `Foo`, `Foo<T>`; `Outer::Inner` of `a.b.Outer.Inner`; nothing
 /// for `def`, `var`, a primitive or an array.
-fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
+fn type_name<'t>(mut ty: Node<'t>, source: &Code<'t>) -> Option<String> {
     while ty.kind() == "generic_type" {
         ty = ty.child_by_field_name("base")?;
     }
@@ -275,7 +275,7 @@ fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
 }
 
 /// The type a method declares it returns.
-pub(super) fn returns(def: Node, source: &[u8]) -> Option<String> {
+pub(super) fn returns<'t>(def: Node<'t>, source: &Code<'t>) -> Option<String> {
     if def.kind() != "method_declaration" {
         return None;
     }

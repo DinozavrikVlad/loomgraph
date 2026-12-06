@@ -6,11 +6,11 @@
 use tree_sitter::Node;
 
 use super::{MAX_DEPTH, MAX_NESTING, result};
-use crate::extract::{Context, Init, Param, Receiver, text, typed};
+use crate::extract::{Code, Context, Init, Param, Receiver, text, typed};
 
 /// What the call at `call` is made on: the value before `.`, or for
 /// `.f(…)` the type its context expects.
-pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
+pub(super) fn of<'t>(call: Node<'t>, source: &Code<'t>) -> Receiver {
     match call.named_child(0) {
         Some(c) if c.kind() == "navigation_expression" => c
             .child_by_field_name("target")
@@ -27,23 +27,23 @@ pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
 /// a declared property, what the function around returns, a parameter's
 /// default, or one value of an array literal in one of those; nothing in
 /// arrays nested deeper than `MAX_NESTING`.
-fn expected(mut at: Node, source: &[u8]) -> Option<Context> {
+fn expected<'t>(mut at: Node<'t>, source: &Code<'t>) -> Option<Context> {
     let mut arrays = 0;
-    let mut parent = at.parent()?;
+    let mut parent = source.parent(at)?;
     while parent.kind() == "array_literal" {
         arrays += 1;
         if arrays > MAX_NESTING {
             return None;
         }
         at = parent;
-        parent = at.parent()?;
+        parent = source.parent(at)?;
     }
     let mut context = match parent.kind() {
         "value_argument" => {
             let label = parent
                 .child_by_field_name("name")
                 .map_or("_", |l| text(l, source));
-            let call = parent.parent()?.parent()?.parent()?;
+            let call = source.parent(source.parent(source.parent(parent)?)?)?;
             (call.kind() == "call_expression")
                 .then(|| Context::Argument(result(call), label.to_owned()))
         }
@@ -74,7 +74,9 @@ fn expected(mut at: Node, source: &[u8]) -> Option<Context> {
         // The one expression of a function's body is what it returns.
         "statements"
             if parent.named_child_count() == 1
-                && parent.parent().is_some_and(|b| b.kind() == "function_body") =>
+                && source
+                    .parent(parent)
+                    .is_some_and(|b| b.kind() == "function_body") =>
         {
             returned(at, source)
         }
@@ -87,7 +89,7 @@ fn expected(mut at: Node, source: &[u8]) -> Option<Context> {
 }
 
 /// The type a type node declares, with the type of one value of an array.
-fn declared(ty: Node, source: &[u8]) -> Option<Context> {
+fn declared<'t>(ty: Node<'t>, source: &Code<'t>) -> Option<Context> {
     let item = (ty.kind() == "array_type")
         .then(|| type_child(ty))
         .flatten()
@@ -96,8 +98,8 @@ fn declared(ty: Node, source: &[u8]) -> Option<Context> {
 }
 
 /// The type the function around `at` declares it returns.
-fn returned(at: Node, source: &[u8]) -> Option<Context> {
-    let mut up = at.parent();
+fn returned<'t>(at: Node<'t>, source: &Code<'t>) -> Option<Context> {
+    let mut up = source.parent(at);
     while let Some(n) = up {
         match n.kind() {
             "function_declaration" => {
@@ -108,7 +110,7 @@ fn returned(at: Node, source: &[u8]) -> Option<Context> {
                 return declared(ty, source);
             }
             "lambda_literal" | "computed_property" | "init_declaration" => return None,
-            _ => up = n.parent(),
+            _ => up = source.parent(n),
         }
     }
     None
@@ -116,7 +118,7 @@ fn returned(at: Node, source: &[u8]) -> Option<Context> {
 
 /// Each initializer in the tree under `root`, with the type it builds:
 /// the types around it, an extension naming its type.
-pub(crate) fn inits(root: Node, source: &[u8]) -> Vec<Init> {
+pub(crate) fn inits<'t>(root: Node<'t>, source: &Code<'t>) -> Vec<Init> {
     let mut found = vec![];
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
@@ -124,7 +126,7 @@ pub(crate) fn inits(root: Node, source: &[u8]) -> Vec<Init> {
             && let Some(params) = params(node, source)
         {
             let mut owners = vec![];
-            let mut up = node.parent();
+            let mut up = source.parent(node);
             while let Some(n) = up {
                 if n.kind() == "class_declaration"
                     && let Some(name) = n.child_by_field_name("name")
@@ -135,7 +137,7 @@ pub(crate) fn inits(root: Node, source: &[u8]) -> Vec<Init> {
                     };
                     owners.extend(name);
                 }
-                up = n.parent();
+                up = source.parent(n);
             }
             if !owners.is_empty() {
                 owners.reverse();
@@ -154,7 +156,7 @@ pub(crate) fn inits(root: Node, source: &[u8]) -> Vec<Init> {
 /// The type of the value `value` where it is written. A name this file
 /// does not declare stays `Unchecked`: a property of a superclass or of an
 /// extension elsewhere.
-fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
+fn value<'t>(value: Node<'t>, source: &Code<'t>, depth: u8) -> Receiver {
     if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
@@ -207,7 +209,7 @@ fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
 
 /// `Foo(…)` or `Foo.Bar(…)`: a constructor call, by Swift's naming of
 /// types with a capital letter.
-fn constructed(call: Node, source: &[u8]) -> Option<Receiver> {
+fn constructed<'t>(call: Node<'t>, source: &Code<'t>) -> Option<Receiver> {
     let callee = call.named_child(0)?;
     let parts = names(callee, source)?;
     if !parts.iter().all(|p| p.starts_with(char::is_uppercase)) {
@@ -221,7 +223,7 @@ fn constructed(call: Node, source: &[u8]) -> Option<Receiver> {
 }
 
 /// `a.b.C` as its names, when it is only names.
-fn names(mut node: Node, source: &[u8]) -> Option<Vec<String>> {
+fn names<'t>(mut node: Node<'t>, source: &Code<'t>) -> Option<Vec<String>> {
     let mut parts = vec![];
     loop {
         match node.kind() {
@@ -244,7 +246,7 @@ fn names(mut node: Node, source: &[u8]) -> Option<Vec<String>> {
 
 /// The name a type node names: `Foo` of `Foo<T>` or `Foo?`, `Outer::Inner`
 /// of `Outer.Inner`, `Array` of `[Foo]`.
-fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
+fn type_name<'t>(mut ty: Node<'t>, source: &Code<'t>) -> Option<String> {
     loop {
         ty = match ty.kind() {
             "optional_type" => ty.child_by_field_name("wrapped")?,
@@ -289,9 +291,9 @@ fn type_child(node: Node) -> Option<Node> {
 /// it in the blocks around it, a parameter of the function, then a
 /// property of the type around or a global. A closure's or a loop's own
 /// name, whose type is inferred, stays `Unchecked`.
-fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn variable<'t>(at: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let mut child = at;
-    while let Some(parent) = child.parent() {
+    while let Some(parent) = source.parent(child) {
         match parent.kind() {
             "statements" => {
                 let mut cursor = parent.walk();
@@ -341,10 +343,10 @@ fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> 
 }
 
 /// The type a property of the type around `at` is declared with.
-fn property(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn property<'t>(at: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let mut body = at;
     while !matches!(body.kind(), "class_body" | "enum_class_body") {
-        body = body.parent()?;
+        body = source.parent(body)?;
     }
     let mut cursor = body.walk();
     body.named_children(&mut cursor)
@@ -353,7 +355,7 @@ fn property(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> 
 
 /// The type `stmt` gives `name`, when it is a `let` or `var` of that name:
 /// written, or that of its value.
-fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn declares<'t>(stmt: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     if stmt.kind() != "property_declaration" {
         return None;
     }
@@ -376,7 +378,7 @@ fn declares(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver
 }
 
 /// A function's or an initializer's parameters, as a call names them.
-pub(crate) fn params(def: Node, source: &[u8]) -> Option<Vec<Param>> {
+pub(crate) fn params<'t>(def: Node<'t>, source: &Code<'t>) -> Option<Vec<Param>> {
     if !matches!(def.kind(), "function_declaration" | "init_declaration") {
         return None;
     }
@@ -417,7 +419,7 @@ pub(crate) fn params(def: Node, source: &[u8]) -> Option<Vec<Param>> {
 
 /// The argument labels of `call`, `_` for an argument without one. A
 /// trailing closure has none and is not counted.
-pub(crate) fn labels(call: Node, source: &[u8]) -> Option<Vec<String>> {
+pub(crate) fn labels<'t>(call: Node<'t>, source: &Code<'t>) -> Option<Vec<String>> {
     if call.kind() != "call_expression" {
         return None;
     }
@@ -447,7 +449,7 @@ pub(crate) fn labels(call: Node, source: &[u8]) -> Option<Vec<String>> {
 
 /// The type a function declares it returns. `Self` is returned as `self`:
 /// the caller knows the type.
-pub(super) fn returns(def: Node, source: &[u8]) -> Option<String> {
+pub(super) fn returns<'t>(def: Node<'t>, source: &Code<'t>) -> Option<String> {
     if def.kind() != "function_declaration" {
         return None;
     }

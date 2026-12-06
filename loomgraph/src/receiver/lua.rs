@@ -5,7 +5,7 @@
 
 use tree_sitter::Node;
 
-use crate::extract::{Receiver, text};
+use crate::extract::{Code, Receiver, text};
 
 /// What a name is bound to where it is read.
 enum Bound {
@@ -20,7 +20,7 @@ enum Bound {
 /// What the call at `call` is made on. `Unknown` when it is a value of no
 /// known type: a bare call of a local or a parameter, or a call through
 /// one.
-pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
+pub(super) fn of<'t>(call: Node<'t>, source: &Code<'t>) -> Receiver {
     let Some(callee) = call.child_by_field_name("name") else {
         return Receiver::Unchecked;
     };
@@ -48,9 +48,9 @@ pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
 
 /// How `name` is bound where `at` reads it: by a `local` before it in a
 /// block around it, a parameter or a loop. `None` for a global.
-fn bound(at: Node, name: &str, source: &[u8]) -> Option<Bound> {
+fn bound<'t>(at: Node<'t>, name: &str, source: &Code<'t>) -> Option<Bound> {
     let mut child = at;
-    while let Some(parent) = child.parent() {
+    while let Some(parent) = source.parent(child) {
         match parent.kind() {
             "block" | "chunk" => {
                 let mut cursor = parent.walk();
@@ -82,7 +82,7 @@ fn bound(at: Node, name: &str, source: &[u8]) -> Option<Bound> {
 }
 
 /// What the statement `stmt` binds `name` to, if it declares it local.
-fn local(stmt: Node, name: &str, source: &[u8]) -> Option<Bound> {
+fn local<'t>(stmt: Node<'t>, name: &str, source: &Code<'t>) -> Option<Bound> {
     match stmt.kind() {
         "function_declaration" => {
             let local = stmt.child(0).is_some_and(|c| c.kind() == "local");
@@ -113,7 +113,7 @@ fn local(stmt: Node, name: &str, source: &[u8]) -> Option<Bound> {
     }
 }
 
-fn is_require(value: Node, source: &[u8]) -> bool {
+fn is_require<'t>(value: Node<'t>, source: &Code<'t>) -> bool {
     value.kind() == "function_call"
         && value
             .child_by_field_name("name")
@@ -121,7 +121,7 @@ fn is_require(value: Node, source: &[u8]) -> bool {
 }
 
 /// The identifiers directly in a list of names.
-fn names_of<'s>(list: Node, source: &'s [u8]) -> Vec<&'s str> {
+fn names_of<'t, 's>(list: Node<'t>, source: &'s Code<'t>) -> Vec<&'s str> {
     let mut cursor = list.walk();
     list.named_children(&mut cursor)
         .filter(|n| n.kind() == "identifier")
@@ -130,7 +130,7 @@ fn names_of<'s>(list: Node, source: &'s [u8]) -> Vec<&'s str> {
 }
 
 /// The names a parameter list or a loop clause binds.
-fn names<'s>(node: Node, source: &'s [u8]) -> Vec<&'s str> {
+fn names<'t, 's>(node: Node<'t>, source: &'s Code<'t>) -> Vec<&'s str> {
     if node.kind() == "parameters" {
         return names_of(node, source);
     }

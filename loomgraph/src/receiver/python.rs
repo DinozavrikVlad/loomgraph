@@ -4,7 +4,7 @@
 use tree_sitter::Node;
 
 use super::{MAX_DEPTH, MAX_NESTING, agreed, ancestor, result};
-use crate::extract::{Receiver, text, typed};
+use crate::extract::{Code, Receiver, text, typed};
 
 /// Annotations that hold the type in their first argument.
 const WRAPPERS: [&str; 6] = [
@@ -43,7 +43,7 @@ const CONTAINERS: [&str; 22] = [
 ];
 
 /// The type of the value `value` where it is written.
-pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
+pub(super) fn value<'t>(value: Node<'t>, source: &Code<'t>, depth: u8) -> Receiver {
     if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
@@ -91,8 +91,8 @@ pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
 }
 
 /// `super()` in a method: the first class its class inherits from.
-fn parent(at: Node, source: &[u8]) -> Receiver {
-    let Some(class) = ancestor(at, &["class_definition"]) else {
+fn parent<'t>(at: Node<'t>, source: &Code<'t>) -> Receiver {
+    let Some(class) = ancestor(at, source, &["class_definition"]) else {
         return Receiver::Unknown;
     };
     let base = class
@@ -112,8 +112,8 @@ fn parent(at: Node, source: &[u8]) -> Receiver {
 /// The type of `name` where `at` reads it: a parameter, else what the
 /// function binds to it, else the module; a name nothing binds is a
 /// module's or a built-in's, read as one elsewhere.
-fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
-    let mut scope = at.parent();
+fn variable<'t>(at: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Receiver {
+    let mut scope = source.parent(at);
     while let Some(s) = scope {
         match s.kind() {
             "function_definition" | "lambda" => {
@@ -143,14 +143,14 @@ fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
             "module" => return bound(s, name, source, depth).unwrap_or(Receiver::Unchecked),
             _ => {}
         }
-        scope = s.parent();
+        scope = source.parent(s);
     }
     Receiver::Unchecked
 }
 
 /// The type a parameter of `function` named `name` is annotated with:
 /// `Unknown` for one without an annotation, `None` for no such parameter.
-fn parameter(function: Node, name: &str, source: &[u8]) -> Option<Receiver> {
+fn parameter<'t>(function: Node<'t>, name: &str, source: &Code<'t>) -> Option<Receiver> {
     let params = function.child_by_field_name("parameters")?;
     let mut cursor = params.walk();
     for p in params.named_children(&mut cursor) {
@@ -179,7 +179,7 @@ fn parameter(function: Node, name: &str, source: &[u8]) -> Option<Receiver> {
 /// and classes inside it: an import or a class is read as a name
 /// elsewhere, a `def` or a loop variable has no type here; an annotation
 /// decides over the values assigned.
-fn bound(body: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn bound<'t>(body: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let mut annotated = vec![];
     let mut values = vec![];
     let mut stack = vec![body];
@@ -239,9 +239,13 @@ fn bound(body: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
             }
             "as_pattern_target" if mentions(n, name, source) => {
                 // `except Error as e`: an `Error`.
-                let caught = n
-                    .parent()
-                    .filter(|p| p.parent().is_some_and(|c| c.kind() == "except_clause"))
+                let caught = source
+                    .parent(n)
+                    .filter(|p| {
+                        source
+                            .parent(*p)
+                            .is_some_and(|c| c.kind() == "except_clause")
+                    })
                     .and_then(|p| p.named_child(0))
                     .filter(|c| matches!(c.kind(), "identifier" | "attribute"));
                 annotated.push(typed(caught, source, type_name));
@@ -269,9 +273,9 @@ fn bound(body: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
 /// What the name of function `def` holds: what its outermost decorator
 /// returns when it is called, `@click.group()`, and gives what that
 /// returns the function; else the function, which has no type here.
-fn decorated(def: Node, source: &[u8], depth: u8) -> Receiver {
-    let decorator = def
-        .parent()
+fn decorated<'t>(def: Node<'t>, source: &Code<'t>, depth: u8) -> Receiver {
+    let decorator = source
+        .parent(def)
         .filter(|p| p.kind() == "decorated_definition")
         .and_then(|p| {
             let mut cursor = p.walk();
@@ -293,7 +297,7 @@ fn innermost(assignment: Node) -> Option<Node> {
 }
 
 /// Whether an import, `global` or `nonlocal` statement binds `name`.
-fn binds_import(statement: Node, name: &str, source: &[u8]) -> bool {
+fn binds_import<'t>(statement: Node<'t>, name: &str, source: &Code<'t>) -> bool {
     let mut cursor = statement.walk();
     statement.named_children(&mut cursor).any(|c| {
         if statement.kind() != "import_statement" && statement.kind() != "import_from_statement" {
@@ -315,7 +319,7 @@ fn binds_import(statement: Node, name: &str, source: &[u8]) -> bool {
 }
 
 /// Whether the identifiers of `pattern` include `name`.
-fn mentions(pattern: Node, name: &str, source: &[u8]) -> bool {
+fn mentions<'t>(pattern: Node<'t>, name: &str, source: &Code<'t>) -> bool {
     let mut stack = vec![pattern];
     while let Some(n) = stack.pop() {
         if n.kind() == "identifier" {
@@ -333,9 +337,9 @@ fn mentions(pattern: Node, name: &str, source: &[u8]) -> bool {
 /// The type of `self.name` in the class around `at`: a class-level
 /// annotation or value, a property's return annotation, else what its
 /// methods assign to `self.name`.
-fn field(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
+fn field<'t>(at: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Receiver {
     let Some(body) =
-        ancestor(at, &["class_definition"]).and_then(|c| c.child_by_field_name("body"))
+        ancestor(at, source, &["class_definition"]).and_then(|c| c.child_by_field_name("body"))
     else {
         return Receiver::Unknown;
     };
@@ -403,7 +407,7 @@ fn field(at: Node, name: &str, source: &[u8], depth: u8) -> Receiver {
     agreed(values.into_iter().map(|v| value(v, source, depth + 1)))
 }
 
-fn is_self_attribute(node: Node, name: &str, source: &[u8]) -> bool {
+fn is_self_attribute<'t>(node: Node<'t>, name: &str, source: &Code<'t>) -> bool {
     node.kind() == "attribute"
         && node
             .child_by_field_name("object")
@@ -417,15 +421,15 @@ fn is_self_attribute(node: Node, name: &str, source: &[u8]) -> bool {
 /// `Optional[Foo]`, `Foo | None`; `self` for `Self`. `None` for a
 /// container, a union of classes or no class, and for an annotation nested
 /// deeper than `MAX_NESTING` or type variables bound to each other.
-pub(super) fn type_name(ty: Node, source: &[u8]) -> Option<String> {
+pub(super) fn type_name<'t>(ty: Node<'t>, source: &Code<'t>) -> Option<String> {
     nested_type_name(ty, source, 0)
 }
 
-fn nested_type_name(ty: Node, source: &[u8], depth: usize) -> Option<String> {
+fn nested_type_name<'t>(ty: Node<'t>, source: &Code<'t>, depth: usize) -> Option<String> {
     if depth > MAX_NESTING {
         return None;
     }
-    let type_name = |ty: Node, source: &[u8]| nested_type_name(ty, source, depth + 1);
+    let type_name = |ty: Node<'t>, source: &Code<'t>| nested_type_name(ty, source, depth + 1);
     match ty.kind() {
         "type" | "parenthesized_expression" => type_name(ty.named_child(0)?, source),
         "identifier" => match text(ty, source) {
@@ -506,9 +510,9 @@ fn subscripts<'t>(node: Node<'t>, field: &str) -> Vec<Node<'t>> {
     clippy::option_option,
     reason = "not a type variable, one with no bound, or its bound"
 )]
-fn type_var<'t>(at: Node<'t>, name: &str, source: &[u8]) -> Option<Option<Node<'t>>> {
+fn type_var<'t>(at: Node<'t>, name: &str, source: &Code<'t>) -> Option<Option<Node<'t>>> {
     let mut module = at;
-    while let Some(p) = module.parent() {
+    while let Some(p) = source.parent(module) {
         module = p;
     }
     let mut cursor = module.walk();
@@ -543,7 +547,7 @@ fn type_var<'t>(at: Node<'t>, name: &str, source: &[u8]) -> Option<Option<Node<'
 
 /// The one class of a union whose other members are `None`, or that all
 /// its members name: `Group | Callable[..., Group]`.
-fn one_of(members: Vec<Node>, source: &[u8], depth: usize) -> Option<String> {
+fn one_of<'t>(members: Vec<Node<'t>>, source: &Code<'t>, depth: usize) -> Option<String> {
     let mut flat = vec![];
     let mut stack = members;
     while let Some(m) = stack.pop() {
@@ -573,7 +577,7 @@ fn one_of(members: Vec<Node>, source: &[u8], depth: usize) -> Option<String> {
 }
 
 /// What a function says it returns; a class, its own instance.
-pub(super) fn returns(def: Node, source: &[u8]) -> Option<String> {
+pub(super) fn returns<'t>(def: Node<'t>, source: &Code<'t>) -> Option<String> {
     match def.kind() {
         "function_definition" => type_name(def.child_by_field_name("return_type")?, source),
         "class_definition" => Some(text(def.child_by_field_name("name")?, source).to_owned()),

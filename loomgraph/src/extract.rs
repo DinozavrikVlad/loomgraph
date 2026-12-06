@@ -3,6 +3,7 @@
 //! resolved here; that takes the whole tree (see `resolve`).
 
 use serde::{Deserialize, Serialize};
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use streaming_iterator::StreamingIterator;
@@ -597,6 +598,7 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
     };
     let bytes = source.as_bytes();
     let hits = dedupe(query_hits(lang.query(), tree.root_node(), bytes, LAYER));
+    let code = Code::new(tree.root_node(), bytes);
     // A node both a function and a constant is a function: a query can't
     // say "any value but a function".
     let functions: BTreeSet<(usize, usize)> = hits
@@ -615,25 +617,25 @@ fn parse(lang: Lang, source: &str) -> FileFacts {
         lang,
         Lang::TypeScript | Lang::Tsx | Lang::JavaScript | Lang::Astro
     ) {
-        crate::ecma::value_reads(tree.root_node(), bytes, lang == Lang::Astro, &mut hits);
+        crate::ecma::value_reads(tree.root_node(), &code, lang == Lang::Astro, &mut hits);
     }
-    let mut out = facts(lang, &hits, tree.root_node(), bytes);
+    let mut out = facts(lang, &hits, tree.root_node(), &code);
     if lang != Lang::Sql {
         embedded_tables(tree.root_node(), bytes, &mut out);
     }
     match lang {
         Lang::Rust => {
-            out.fields = crate::receiver::rust_fields(tree.root_node(), bytes);
+            out.fields = crate::receiver::rust_fields(tree.root_node(), &code);
             (out.fn_macros, out.macro_items) = crate::rust_macros::scan(tree.root_node(), bytes);
         }
-        Lang::Go => out.fields = crate::receiver::go_fields(tree.root_node(), bytes),
+        Lang::Go => out.fields = crate::receiver::go_fields(tree.root_node(), &code),
         Lang::Scala => out.imports = crate::scala::imports(tree.root_node(), bytes),
         Lang::Groovy => out.imports = crate::groovy::imports(tree.root_node(), bytes),
-        Lang::Lua => crate::lua::facts(tree.root_node(), bytes, &mut out),
+        Lang::Lua => crate::lua::facts(tree.root_node(), &code, &mut out),
         Lang::Elixir => crate::elixir::facts(tree.root_node(), bytes, &mut out),
-        Lang::Zig => crate::zig::facts(tree.root_node(), bytes, &mut out),
-        Lang::Hcl => crate::hcl::facts(tree.root_node(), bytes, &mut out),
-        Lang::Swift => out.inits = crate::receiver::swift::inits(tree.root_node(), bytes),
+        Lang::Zig => crate::zig::facts(tree.root_node(), &code, &mut out),
+        Lang::Hcl => crate::hcl::facts(tree.root_node(), &code, &mut out),
+        Lang::Swift => out.inits = crate::receiver::swift::inits(tree.root_node(), &code),
         _ => {}
     }
     out
@@ -818,7 +820,7 @@ const ANNOTATIONS: &[&str] = &[
 /// The words of the comments right above `node` (no blank line between),
 /// and of a Python docstring. A comment on the module (`//!`, `/*!`) is
 /// the file's, not the first item's.
-fn doc_words(node: Node, source: &[u8]) -> Vec<String> {
+fn doc_words<'t>(node: Node<'t>, source: &Code<'t>) -> Vec<String> {
     let mut text = String::new();
     let mut at = node;
     loop {
@@ -840,7 +842,7 @@ fn doc_words(node: Node, source: &[u8]) -> Vec<String> {
             }
             prev = p.prev_sibling();
         }
-        match at.parent() {
+        match source.parent(at) {
             Some(parent)
                 if text.is_empty()
                     && WRAPPERS.contains(&parent.kind())
@@ -886,16 +888,81 @@ pub(crate) fn line_of(node: Node) -> u32 {
 }
 
 /// The source text of `node`; empty if it is not UTF-8.
+/// A file's bytes and its tree, for walks up the tree. `Node::parent`
+/// walks down from the root each time, so a walk up from a node `d` levels
+/// deep by it takes `d` squared steps, minutes in a chain of 20,000
+/// calls; `parent` reads a table built on the first walk.
+pub(crate) struct Code<'t> {
+    bytes: &'t [u8],
+    root: Node<'t>,
+    parents: OnceCell<HashMap<usize, Node<'t>>>,
+}
+
+impl<'t> Code<'t> {
+    pub(crate) fn new(root: Node<'t>, bytes: &'t [u8]) -> Self {
+        Code {
+            bytes,
+            root,
+            parents: OnceCell::new(),
+        }
+    }
+
+    /// The node `node` sits in. A node of another tree, as a macro's tokens
+    /// parse into, takes the walk down from its root.
+    pub(crate) fn parent(&self, node: Node<'t>) -> Option<Node<'t>> {
+        let parents = self.parents.get_or_init(|| parents(self.root));
+        match parents.get(&node.id()) {
+            Some(&p) => Some(p),
+            None if node == self.root => None,
+            None => node.parent(),
+        }
+    }
+}
+
+impl std::ops::Deref for Code<'_> {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        self.bytes
+    }
+}
+
+/// The parent of each node under `root` but `root`, by the node's id.
+fn parents(root: Node<'_>) -> HashMap<usize, Node<'_>> {
+    let mut parents = HashMap::new();
+    let mut walk = root.walk();
+    let mut above = vec![];
+    loop {
+        let node = walk.node();
+        if walk.goto_first_child() {
+            above.push(node);
+            parents.insert(walk.node().id(), node);
+            continue;
+        }
+        loop {
+            let Some(&parent) = above.last() else {
+                return parents;
+            };
+            if walk.goto_next_sibling() {
+                parents.insert(walk.node().id(), parent);
+                break;
+            }
+            walk.goto_parent();
+            above.pop();
+        }
+    }
+}
+
 pub(crate) fn text<'s>(node: Node, source: &'s [u8]) -> &'s str {
     node.utf8_text(source).unwrap_or_default()
 }
 
 /// A value of the type `type_name` reads off the type node `ty`; `Unknown`
 /// when there is no node or it names no type a method can be looked up on.
-pub(crate) fn typed(
-    ty: Option<Node>,
-    source: &[u8],
-    type_name: fn(Node, &[u8]) -> Option<String>,
+pub(crate) fn typed<'t>(
+    ty: Option<Node<'t>>,
+    source: &Code<'t>,
+    type_name: fn(Node<'t>, &Code<'t>) -> Option<String>,
 ) -> Receiver {
     ty.and_then(|t| type_name(t, source))
         .map_or(Receiver::Unknown, Receiver::Typed)
@@ -911,7 +978,7 @@ struct Span {
     owns_methods: bool,
 }
 
-fn facts(lang: Lang, hits: &[Hit], root: Node, source: &[u8]) -> FileFacts {
+fn facts<'t>(lang: Lang, hits: &[Hit<'t>], root: Node<'t>, source: &Code<'t>) -> FileFacts {
     let mut out = FileFacts::default();
     let spans = definitions(lang, hits, &mut out, source);
     uses(lang, hits, &spans, root, &mut out, source);
@@ -924,7 +991,12 @@ fn facts(lang: Lang, hits: &[Hit], root: Node, source: &[u8]) -> FileFacts {
 
 /// Reads the definitions into `out` and gives the spans they cover, sorted
 /// by start, the outer before the inner.
-fn definitions(lang: Lang, hits: &[Hit], out: &mut FileFacts, source: &[u8]) -> Vec<Span> {
+fn definitions<'t>(
+    lang: Lang,
+    hits: &[Hit<'t>],
+    out: &mut FileFacts,
+    source: &Code<'t>,
+) -> Vec<Span> {
     let mut spans: Vec<Span> = vec![];
     // Definitions first, in the order they start, so owners come before
     // what they own.
@@ -938,9 +1010,8 @@ fn definitions(lang: Lang, hits: &[Hit], out: &mut FileFacts, source: &[u8]) -> 
             continue;
         };
         // A Python decorator's calls belong to what it decorates.
-        let start = hit
-            .node
-            .parent()
+        let start = source
+            .parent(hit.node)
             .filter(|p| p.kind() == "decorated_definition")
             .map_or(hit.node.start_byte(), |p| p.start_byte());
         let end = hit.node.end_byte();
@@ -1011,7 +1082,14 @@ fn definitions(lang: Lang, hits: &[Hit], out: &mut FileFacts, source: &[u8]) -> 
 }
 
 /// Reads the calls, the relations and the imports into `out`.
-fn uses(lang: Lang, hits: &[Hit], spans: &[Span], root: Node, out: &mut FileFacts, source: &[u8]) {
+fn uses<'t>(
+    lang: Lang,
+    hits: &[Hit<'t>],
+    spans: &[Span],
+    root: Node<'t>,
+    out: &mut FileFacts,
+    source: &Code<'t>,
+) {
     // The bytes of each call, in the order of `out.calls`.
     let mut call_bytes: Vec<(usize, usize)> = vec![];
     for hit in hits {
@@ -1021,7 +1099,7 @@ fn uses(lang: Lang, hits: &[Hit], spans: &[Span], root: Node, out: &mut FileFact
             "reference.call" | "reference.read" => {
                 let Some(name) = c.get("name") else { continue };
                 let read = hit.category == "reference.read";
-                if read && !is_read(hit.node, root, c.contains_key("qualifier")) {
+                if read && !is_read(hit.node, root, c.contains_key("qualifier"), source) {
                     continue;
                 }
                 let Some(token_value) = in_tokens(hit.node, c.contains_key("owner"), source) else {
@@ -1124,8 +1202,8 @@ fn uses(lang: Lang, hits: &[Hit], spans: &[Span], root: Node, out: &mut FileFact
     clippy::option_option,
     reason = "no link, a call, or a call through a value"
 )]
-fn in_tokens(node: Node, has_owner: bool, source: &[u8]) -> Option<Option<Receiver>> {
-    if node.parent().is_none_or(|p| p.kind() != "token_tree") {
+fn in_tokens<'t>(node: Node<'t>, has_owner: bool, source: &Code<'t>) -> Option<Option<Receiver>> {
+    if source.parent(node).is_none_or(|p| p.kind() != "token_tree") {
         return Some(None);
     }
     let prev = node.prev_sibling();
@@ -1168,8 +1246,8 @@ fn rust_mod_path(node: Node, source: &[u8]) -> Option<String> {
 
 /// The path before a name in a macro's tokens, `std::process` before `id`
 /// in `std::process::id(`: the query sees only the segment next to it.
-fn token_path(node: Node, source: &[u8]) -> Option<String> {
-    if node.parent()?.kind() != "token_tree" {
+fn token_path<'t>(node: Node<'t>, source: &Code<'t>) -> Option<String> {
+    if source.parent(node)?.kind() != "token_tree" {
         return None;
     }
     let mut segments = vec![];
@@ -1195,8 +1273,8 @@ fn token_path(node: Node, source: &[u8]) -> Option<String> {
 /// Whether the name at `node` is read where it stands: not imported, not
 /// the name a definition gives, not a segment of a longer path. `root` is
 /// the root of `node`'s tree.
-fn is_read(node: Node, root: Node, qualified: bool) -> bool {
-    if let Some(parent) = node.parent() {
+fn is_read<'t>(node: Node<'t>, root: Node<'t>, qualified: bool, source: &Code<'t>) -> bool {
+    if let Some(parent) = source.parent(node) {
         if parent.child_by_field_name("name") == Some(node) && !qualified {
             return false;
         }

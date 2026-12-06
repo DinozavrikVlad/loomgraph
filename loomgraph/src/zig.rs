@@ -6,9 +6,9 @@ use std::collections::HashMap;
 
 use tree_sitter::Node;
 
-use crate::extract::{FileFacts, Import, line_of, text};
+use crate::extract::{Code, FileFacts, Import, line_of, text};
 
-pub(crate) fn facts(root: Node, source: &[u8], out: &mut FileFacts) {
+pub(crate) fn facts<'t>(root: Node<'t>, source: &Code<'t>, out: &mut FileFacts) {
     out.fields = crate::receiver::zig_fields(root, source);
     let mut paths: HashMap<String, String> = HashMap::new();
     let mut stack = vec![root];

@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use tree_sitter::Node;
 
-use crate::extract::{Def, DefKind, FileFacts, Import, line_of, text};
+use crate::extract::{Code, Def, DefKind, FileFacts, Import, line_of, text};
 
-pub(crate) fn facts(root: Node, source: &[u8], out: &mut FileFacts) {
+pub(crate) fn facts<'t>(root: Node<'t>, source: &Code<'t>, out: &mut FileFacts) {
     let mut locals = BTreeSet::new();
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
@@ -33,7 +33,7 @@ pub(crate) fn facts(root: Node, source: &[u8], out: &mut FileFacts) {
 /// `local util = require("app.util")`: the module `app.util` under the
 /// name `util`. A `require` whose value is not kept still runs the module,
 /// whose global functions the file can then call.
-fn require(call: Node, source: &[u8]) -> Option<Import> {
+fn require<'t>(call: Node<'t>, source: &Code<'t>) -> Option<Import> {
     let name = call.child_by_field_name("name")?;
     if name.kind() != "identifier" || text(name, source) != "require" {
         return None;
@@ -58,13 +58,15 @@ fn require(call: Node, source: &[u8]) -> Option<Import> {
 }
 
 /// The one name `value` is assigned to: `x` of `local x = value`.
-fn bound_to(value: Node, source: &[u8]) -> Option<String> {
-    let list = value.parent().filter(|p| p.kind() == "expression_list")?;
+fn bound_to<'t>(value: Node<'t>, source: &Code<'t>) -> Option<String> {
+    let list = source
+        .parent(value)
+        .filter(|p| p.kind() == "expression_list")?;
     if list.named_child_count() != 1 {
         return None;
     }
-    let assignment = list
-        .parent()
+    let assignment = source
+        .parent(list)
         .filter(|p| p.kind() == "assignment_statement")?;
     let mut cursor = assignment.walk();
     let names: Vec<Node> = assignment
@@ -82,7 +84,7 @@ fn bound_to(value: Node, source: &[u8]) -> Option<String> {
 }
 
 /// The names a `local` statement declares.
-fn declared(node: Node, source: &[u8]) -> Vec<String> {
+fn declared<'t>(node: Node<'t>, source: &Code<'t>) -> Vec<String> {
     let mut names = vec![];
     let mut stack = vec![node];
     while let Some(n) = stack.pop() {
@@ -99,7 +101,7 @@ fn declared(node: Node, source: &[u8]) -> Vec<String> {
 }
 
 /// `M` of a file that ends `return M`.
-fn returned(root: Node, source: &[u8]) -> Option<String> {
+fn returned<'t>(root: Node<'t>, source: &Code<'t>) -> Option<String> {
     let mut cursor = root.walk();
     let last = root
         .named_children(&mut cursor)
@@ -118,7 +120,7 @@ fn returned(root: Node, source: &[u8]) -> Option<String> {
 /// A type for each table the file's functions belong to: `M` of
 /// `function M.run()`. A `local` table other than the one the file
 /// returns is seen only in the file, and so are its functions.
-fn tables(root: Node, source: &[u8], locals: &BTreeSet<String>, out: &mut FileFacts) {
+fn tables<'t>(root: Node<'t>, source: &Code<'t>, locals: &BTreeSet<String>, out: &mut FileFacts) {
     let functions: BTreeSet<&str> = out
         .defs
         .iter()
@@ -156,7 +158,7 @@ fn tables(root: Node, source: &[u8], locals: &BTreeSet<String>, out: &mut FileFa
 }
 
 /// The line each name is first assigned on at the top of the file.
-fn bindings(root: Node, source: &[u8]) -> BTreeMap<String, u32> {
+fn bindings<'t>(root: Node<'t>, source: &Code<'t>) -> BTreeMap<String, u32> {
     let mut found = BTreeMap::new();
     let mut cursor = root.walk();
     for stmt in root.named_children(&mut cursor) {

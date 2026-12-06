@@ -7,13 +7,15 @@
 use tree_sitter::Node;
 
 use super::{MAX_DEPTH, result};
-use crate::extract::{Receiver, text, typed};
+use crate::extract::{Code, Receiver, text, typed};
 
 /// What the call at `call` is made on: the value before `.`, or for a bare
 /// name the closures around it.
-pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
+pub(super) fn of<'t>(call: Node<'t>, source: &Code<'t>) -> Receiver {
     match call.named_child(0) {
-        Some(c) if c.kind() == "identifier" => enclosing_block(call).unwrap_or(Receiver::Unchecked),
+        Some(c) if c.kind() == "identifier" => {
+            enclosing_block(call, source).unwrap_or(Receiver::Unchecked)
+        }
         Some(c) if c.kind() == "navigation_expression" => c
             .named_child(0)
             .map_or(Receiver::Unchecked, |v| value(v, source, 0)),
@@ -24,7 +26,7 @@ pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
 /// The type of the value `value` where it is written. A name this file
 /// does not declare stays `Unchecked`: a property of a superclass or of a
 /// closure's receiver, declared elsewhere.
-pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
+pub(super) fn value<'t>(value: Node<'t>, source: &Code<'t>, depth: u8) -> Receiver {
     if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
@@ -64,7 +66,7 @@ pub(super) fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
 /// `x.apply { … }` and `x.also(f)`: the standard library gives `x` back.
 /// Only the shape of those is taken, one closure or one argument, so a
 /// method of the tree named `apply` with other arguments is left alone.
-fn scoped(call: Node, source: &[u8], depth: u8) -> Option<Receiver> {
+fn scoped<'t>(call: Node<'t>, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let mut cursor = call.walk();
     let parts: Vec<Node> = call.named_children(&mut cursor).collect();
     let [callee, arguments] = parts.as_slice() else {
@@ -84,7 +86,7 @@ fn scoped(call: Node, source: &[u8], depth: u8) -> Option<Receiver> {
 
 /// `Foo(…)` or `Foo.Bar(…)`: a constructor call, by Kotlin's naming of
 /// types with a capital letter.
-fn constructed(call: Node, source: &[u8]) -> Option<Receiver> {
+fn constructed<'t>(call: Node<'t>, source: &Code<'t>) -> Option<Receiver> {
     let callee = call.named_child(0)?;
     let name = match callee.kind() {
         "identifier" => text(callee, source).to_owned(),
@@ -104,7 +106,7 @@ fn constructed(call: Node, source: &[u8]) -> Option<Receiver> {
 }
 
 /// `a.b.C` as its names, when it is only names.
-fn qualified_parts(mut node: Node, source: &[u8]) -> Option<Vec<String>> {
+fn qualified_parts<'t>(mut node: Node<'t>, source: &Code<'t>) -> Option<Vec<String>> {
     let mut parts = vec![];
     loop {
         match node.kind() {
@@ -125,9 +127,9 @@ fn qualified_parts(mut node: Node, source: &[u8]) -> Option<Vec<String>> {
 /// The type of `name` where `at` reads it: a local `val` or `var` before it
 /// in the blocks around it, a parameter of a closure or of the function,
 /// then a property of the class around.
-fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn variable<'t>(at: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let mut child = at;
-    while let Some(parent) = child.parent() {
+    while let Some(parent) = source.parent(child) {
         match parent.kind() {
             "statements" | "block" | "class_body" => {
                 let mut cursor = parent.walk();
@@ -191,10 +193,10 @@ fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> 
 
 /// The type a property of the class around `at` is declared with: in its
 /// primary constructor (`class A(val b: B)`) or its body.
-fn class_property(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn class_property<'t>(at: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let mut class = at;
     while !matches!(class.kind(), "class_declaration" | "object_declaration") {
-        class = class.parent()?;
+        class = source.parent(class)?;
     }
     let mut cursor = class.walk();
     for part in class.named_children(&mut cursor) {
@@ -235,7 +237,7 @@ fn class_property(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Rece
 }
 
 /// The type `val name: T = …` or `val name = Foo()` gives `name`.
-fn declares(property: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn declares<'t>(property: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let mut cursor = property.walk();
     let children: Vec<Node> = property.named_children(&mut cursor).collect();
     let var = children
@@ -261,7 +263,7 @@ fn declares(property: Node, name: &str, source: &[u8], depth: u8) -> Option<Rece
     Some(value(*init, source, depth + 1))
 }
 
-fn declared_name<'s>(node: Node, source: &'s [u8]) -> Option<&'s str> {
+fn declared_name<'t, 's>(node: Node<'t>, source: &'s Code<'t>) -> Option<&'s str> {
     let mut cursor = node.walk();
     node.named_children(&mut cursor)
         .find(|n| n.kind() == "identifier")
@@ -281,7 +283,7 @@ fn type_child(node: Node) -> Option<Node> {
 
 /// `Foo` of `Foo`, `Foo<T>`, `Foo?`, `a.b.Foo`; nothing for a function
 /// type.
-fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
+fn type_name<'t>(mut ty: Node<'t>, source: &Code<'t>) -> Option<String> {
     while matches!(ty.kind(), "nullable_type" | "parenthesized_type") {
         ty = ty.named_child(0)?;
     }
@@ -305,7 +307,7 @@ fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
 
 /// The type a function declares it returns: written, or the class an
 /// expression body constructs (`fun f() = Foo()`).
-pub(super) fn returns(def: Node, source: &[u8]) -> Option<String> {
+pub(super) fn returns<'t>(def: Node<'t>, source: &Code<'t>) -> Option<String> {
     if def.kind() != "function_declaration" {
         return None;
     }
@@ -331,7 +333,7 @@ pub(super) fn returns(def: Node, source: &[u8]) -> Option<String> {
 }
 
 /// The type an extension function extends: `Foo` of `fun Foo.bar()`.
-pub(super) fn extends(def: Node, source: &[u8]) -> Option<String> {
+pub(super) fn extends<'t>(def: Node<'t>, source: &Code<'t>) -> Option<String> {
     if def.kind() != "function_declaration" {
         return None;
     }
@@ -353,7 +355,7 @@ pub(super) fn extends(def: Node, source: &[u8]) -> Option<String> {
 /// The receiver of the closure a function takes last: `Foo` of
 /// `fun f(body: Foo.() -> Unit)`.
 #[must_use]
-pub fn block(def: Node, source: &[u8]) -> Option<String> {
+pub fn block<'t>(def: Node<'t>, source: &Code<'t>) -> Option<String> {
     if def.kind() != "function_declaration" {
         return None;
     }
@@ -392,13 +394,13 @@ pub fn block(def: Node, source: &[u8]) -> Option<String> {
 
 /// A bare call inside a closure passed to another call, `table { row() }`:
 /// the call it is passed to, whose closure's receiver may own `row`.
-fn enclosing_block(call: Node) -> Option<Receiver> {
-    let mut at = call.parent()?;
+fn enclosing_block<'t>(call: Node<'t>, source: &Code<'t>) -> Option<Receiver> {
+    let mut at = source.parent(call)?;
     loop {
         match at.kind() {
             "lambda_literal" => {
-                let annotated = at.parent()?;
-                let owner = annotated.parent()?;
+                let annotated = source.parent(at)?;
+                let owner = source.parent(annotated)?;
                 if annotated.kind() == "annotated_lambda" && owner.kind() == "call_expression" {
                     // `table(1) { … }` parses as the call `table(1)` given a
                     // closure: the function is the inner call's.
@@ -413,7 +415,7 @@ fn enclosing_block(call: Node) -> Option<Receiver> {
             "function_declaration" | "class_declaration" | "object_declaration" | "source_file" => {
                 return None;
             }
-            _ => at = at.parent()?,
+            _ => at = source.parent(at)?,
         }
     }
 }

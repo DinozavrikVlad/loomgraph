@@ -6,10 +6,10 @@
 use tree_sitter::Node;
 
 use super::{MAX_DEPTH, result};
-use crate::extract::{Receiver, text, typed};
+use crate::extract::{Code, Receiver, text, typed};
 
 /// What the call at `call` is made on: the value before `.` or `?.`.
-pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
+pub(super) fn of<'t>(call: Node<'t>, source: &Code<'t>) -> Receiver {
     call.child_by_field_name("function")
         .filter(|f| {
             matches!(
@@ -24,7 +24,7 @@ pub(super) fn of(call: Node, source: &[u8]) -> Receiver {
 /// The type of the value `value` where it is written. A name this file
 /// does not declare stays `Unchecked`: a field of a superclass, a
 /// top-level variable of another file.
-fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
+fn value<'t>(value: Node<'t>, source: &Code<'t>, depth: u8) -> Receiver {
     if depth > MAX_DEPTH {
         return Receiver::Unknown;
     }
@@ -67,7 +67,7 @@ fn value(value: Node, source: &[u8], depth: u8) -> Receiver {
 
 /// `Foo(…)` or `Foo.named(…)`: a constructor, by Dart's naming of types
 /// with a capital letter.
-fn constructed(call: Node, source: &[u8]) -> Option<Receiver> {
+fn constructed<'t>(call: Node<'t>, source: &Code<'t>) -> Option<Receiver> {
     let function = call.child_by_field_name("function")?;
     let name = match function.kind() {
         "identifier" => function,
@@ -84,9 +84,9 @@ fn constructed(call: Node, source: &[u8]) -> Option<Receiver> {
 /// The type of `name` where `at` reads it: a local before it in the blocks
 /// around it, a parameter of a closure or of the function, a field of the
 /// class, then a top-level variable.
-fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn variable<'t>(at: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let mut child = at;
-    while let Some(parent) = child.parent() {
+    while let Some(parent) = source.parent(child) {
         match parent.kind() {
             "block" => {
                 let mut cursor = parent.walk();
@@ -121,7 +121,7 @@ fn variable(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> 
 }
 
 /// The type `var x = …`, `final x = …` or `Foo x = …` gives `name`.
-fn local(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn local<'t>(stmt: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let mut cursor = stmt.walk();
     let decl = stmt
         .named_children(&mut cursor)
@@ -154,7 +154,7 @@ fn local(stmt: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
 }
 
 /// The type a parameter of the function `def` is declared with.
-fn parameter(def: Node, name: &str, source: &[u8]) -> Option<Receiver> {
+fn parameter<'t>(def: Node<'t>, name: &str, source: &Code<'t>) -> Option<Receiver> {
     let list = match def.kind() {
         "function_expression" => def.child_by_field_name("parameters"),
         _ => signature(def).and_then(|s| s.child_by_field_name("parameters")),
@@ -185,13 +185,13 @@ fn parameter(def: Node, name: &str, source: &[u8]) -> Option<Receiver> {
 }
 
 /// The type a field of the class around `at` is declared with.
-fn field(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn field<'t>(at: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let mut class = at;
     while !matches!(
         class.kind(),
         "class_declaration" | "mixin_declaration" | "extension_declaration" | "enum_declaration"
     ) {
-        class = class.parent()?;
+        class = source.parent(class)?;
     }
     let body = class.child_by_field_name("body").or_else(|| {
         let mut cursor = class.walk();
@@ -211,7 +211,7 @@ fn field(at: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
 }
 
 /// The type a `declaration` (a field, a top-level variable) gives `name`.
-fn declared(decl: Node, name: &str, source: &[u8], depth: u8) -> Option<Receiver> {
+fn declared<'t>(decl: Node<'t>, name: &str, source: &Code<'t>, depth: u8) -> Option<Receiver> {
     let ty = type_child(decl);
     let mut cursor = decl.walk();
     for part in decl.named_children(&mut cursor) {
@@ -253,7 +253,7 @@ fn type_child(node: Node) -> Option<Node> {
 /// `Foo` of `Foo`, `Foo<T>`, `Foo?`, `p.Foo`; `T` of `Future<T>` and
 /// `FutureOr<T>`, as `await` gives it; nothing for a function or record
 /// type.
-fn type_name(mut ty: Node, source: &[u8]) -> Option<String> {
+fn type_name<'t>(mut ty: Node<'t>, source: &Code<'t>) -> Option<String> {
     loop {
         let mut cursor = ty.walk();
         let children: Vec<Node> = ty.named_children(&mut cursor).collect();
@@ -293,7 +293,7 @@ fn signature(def: Node) -> Option<Node> {
 }
 
 /// The type a function, method or getter says it returns.
-pub(super) fn returns(def: Node, source: &[u8]) -> Option<String> {
+pub(super) fn returns<'t>(def: Node<'t>, source: &Code<'t>) -> Option<String> {
     let sig = if matches!(def.kind(), "function_signature" | "getter_signature") {
         def
     } else {
