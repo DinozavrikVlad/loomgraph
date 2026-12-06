@@ -19,6 +19,8 @@ Notable changes, newest first.
   that can't be opened are left out of the build rather than failing it:
   `build` names them; `query`, `explain`, `path` and `view`, when they
   build the graph, the MCP answer and the plugin's hooks say how many. `build <folder>` fails on a folder that does not exist.
+- A file nested thousands of levels deep, as a generated chain of 20,000
+  calls is, takes about a second to read and keeps every link.
 - Nothing is read or written through a link in `loomgraph-out/`, and a
   file there past its limit, 512 MiB for the graph and the parse cache,
   64 MiB for the model's answers, is refused unread.
