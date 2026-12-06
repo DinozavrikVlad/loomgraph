@@ -49,9 +49,9 @@ fn expected<'t>(mut at: Node<'t>, source: &Code<'t>) -> Option<Context> {
         }
         // `@Option(name: .long)`: the label is the name before `:`.
         "attribute" => {
-            let colon = at.prev_sibling().filter(|s| s.kind() == ":");
+            let colon = source.prev_sibling(at).filter(|s| s.kind() == ":");
             let label = colon
-                .and_then(|c| c.prev_sibling())
+                .and_then(|c| source.prev_sibling(c))
                 .filter(|l| l.kind() == "simple_identifier")
                 .map_or("_", |l| text(l, source));
             Some(Context::Argument(result(parent), label.to_owned()))

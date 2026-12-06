@@ -825,7 +825,7 @@ fn doc_words<'t>(node: Node<'t>, source: &Code<'t>) -> Vec<String> {
     let mut at = node;
     loop {
         let mut row = at.start_position().row;
-        let mut prev = at.prev_sibling();
+        let mut prev = source.prev_sibling(at);
         while let Some(p) = prev {
             if ANNOTATIONS.contains(&p.kind()) {
                 row = p.start_position().row;
@@ -840,7 +840,7 @@ fn doc_words<'t>(node: Node<'t>, source: &Code<'t>) -> Vec<String> {
             } else {
                 break;
             }
-            prev = p.prev_sibling();
+            prev = source.prev_sibling(p);
         }
         match source.parent(at) {
             Some(parent)
@@ -887,14 +887,17 @@ pub(crate) fn line_of(node: Node) -> u32 {
     u32::try_from(node.start_position().row + 1).unwrap_or(u32::MAX)
 }
 
-/// A file's bytes and its tree, for walks up the tree. `Node::parent`
-/// walks down from the root each time, so a walk up from a node `d` levels
-/// deep by it takes `d` squared steps, minutes in a chain of 20,000
-/// calls; `parent` reads a table built on the first walk.
+/// A file's bytes and its tree, for walks up and along the tree.
+/// `Node::parent` and the sibling of a node walk down from the root each
+/// time, so a walk from a node `d` levels deep by them takes `d` squared
+/// steps, minutes in a chain of 20,000 calls; these read a table built on
+/// the first walk. A node of another tree, as a macro's tokens parse into,
+/// takes the walk from its root.
 pub(crate) struct Code<'t> {
     bytes: &'t [u8],
     root: Node<'t>,
-    parents: OnceCell<HashMap<usize, Node<'t>>>,
+    /// By a node's id, its parent and its place among the parent's children.
+    parents: OnceCell<HashMap<usize, (Node<'t>, u32)>>,
 }
 
 impl<'t> Code<'t> {
@@ -906,14 +909,43 @@ impl<'t> Code<'t> {
         }
     }
 
-    /// The node `node` sits in. A node of another tree, as a macro's tokens
-    /// parse into, takes the walk down from its root.
-    pub(crate) fn parent(&self, node: Node<'t>) -> Option<Node<'t>> {
+    fn place(&self, node: Node<'t>) -> Option<(Node<'t>, u32)> {
         let parents = self.parents.get_or_init(|| parents(self.root));
-        match parents.get(&node.id()) {
-            Some(&p) => Some(p),
+        parents.get(&node.id()).copied()
+    }
+
+    /// The node `node` sits in.
+    pub(crate) fn parent(&self, node: Node<'t>) -> Option<Node<'t>> {
+        match self.place(node) {
+            Some((parent, _)) => Some(parent),
             None if node == self.root => None,
             None => node.parent(),
+        }
+    }
+
+    pub(crate) fn prev_sibling(&self, node: Node<'t>) -> Option<Node<'t>> {
+        match self.place(node) {
+            Some((parent, at)) => parent.child(at.checked_sub(1)?),
+            None => node.prev_sibling(),
+        }
+    }
+
+    pub(crate) fn prev_named_sibling(&self, node: Node<'t>) -> Option<Node<'t>> {
+        match self.place(node) {
+            Some((parent, at)) => (0..at)
+                .rev()
+                .filter_map(|i| parent.child(i))
+                .find(Node::is_named),
+            None => node.prev_named_sibling(),
+        }
+    }
+
+    pub(crate) fn next_named_sibling(&self, node: Node<'t>) -> Option<Node<'t>> {
+        match self.place(node) {
+            Some((parent, at)) => (at + 1..parent.child_count())
+                .filter_map(|i| parent.child(i))
+                .find(Node::is_named),
+            None => node.next_named_sibling(),
         }
     }
 }
@@ -926,24 +958,26 @@ impl std::ops::Deref for Code<'_> {
     }
 }
 
-/// The parent of each node under `root` but `root`, by the node's id.
-fn parents(root: Node<'_>) -> HashMap<usize, Node<'_>> {
+/// Each node under `root` but `root`, by its id: its parent and its place
+/// among the parent's children.
+fn parents(root: Node<'_>) -> HashMap<usize, (Node<'_>, u32)> {
     let mut parents = HashMap::new();
     let mut walk = root.walk();
-    let mut above = vec![];
+    let mut above: Vec<(Node, u32)> = vec![];
     loop {
         let node = walk.node();
         if walk.goto_first_child() {
-            above.push(node);
-            parents.insert(walk.node().id(), node);
+            above.push((node, 0));
+            parents.insert(walk.node().id(), (node, 0));
             continue;
         }
         loop {
-            let Some(&parent) = above.last() else {
+            let Some((parent, at)) = above.last_mut() else {
                 return parents;
             };
             if walk.goto_next_sibling() {
-                parents.insert(walk.node().id(), parent);
+                *at += 1;
+                parents.insert(walk.node().id(), (*parent, *at));
                 break;
             }
             walk.goto_parent();
@@ -1206,14 +1240,15 @@ fn in_tokens<'t>(node: Node<'t>, has_owner: bool, source: &Code<'t>) -> Option<O
     if source.parent(node).is_none_or(|p| p.kind() != "token_tree") {
         return Some(None);
     }
-    let prev = node.prev_sibling();
+    let prev = source.prev_sibling(node);
     if prev.is_some_and(|p| (p.kind() == "." && !has_owner) || p.kind() == "fn") {
         return crate::receiver::rust_token_value(node, source).map(Some);
     }
     // `Vec::<u8>::new(`: a path the tokens don't spell as names is no bare
     // call, or it would land on whatever free `new` the tree defines.
     let unnamed = prev.filter(|p| p.kind() == "::").is_some_and(|sep| {
-        sep.prev_sibling()
+        source
+            .prev_sibling(sep)
             .is_none_or(|n| !matches!(n.kind(), "identifier" | "self" | "super" | "crate"))
     });
     if unnamed {
@@ -1223,8 +1258,8 @@ fn in_tokens<'t>(node: Node<'t>, has_owner: bool, source: &Code<'t>) -> Option<O
 }
 
 /// The file a `#[path = "…"]` attribute gives the `mod` item at `node`.
-fn rust_mod_path(node: Node, source: &[u8]) -> Option<String> {
-    let mut at = node.prev_named_sibling();
+fn rust_mod_path<'t>(node: Node<'t>, source: &Code<'t>) -> Option<String> {
+    let mut at = source.prev_named_sibling(node);
     while let Some(n) = at {
         match n.kind() {
             "attribute_item" => {
@@ -1239,7 +1274,7 @@ fn rust_mod_path(node: Node, source: &[u8]) -> Option<String> {
             "line_comment" | "block_comment" => {}
             _ => return None,
         }
-        at = n.prev_named_sibling();
+        at = source.prev_named_sibling(n);
     }
     None
 }
@@ -1251,16 +1286,16 @@ fn token_path<'t>(node: Node<'t>, source: &Code<'t>) -> Option<String> {
         return None;
     }
     let mut segments = vec![];
-    let mut at = node.prev_sibling();
+    let mut at = source.prev_sibling(node);
     while let Some(sep) = at.filter(|n| n.kind() == "::") {
-        let Some(seg) = sep
-            .prev_sibling()
+        let Some(seg) = source
+            .prev_sibling(sep)
             .filter(|n| matches!(n.kind(), "identifier" | "self" | "super" | "crate"))
         else {
             break;
         };
         segments.push(seg);
-        at = seg.prev_sibling();
+        at = source.prev_sibling(seg);
     }
     let path: Vec<String> = segments
         .iter()

@@ -154,12 +154,12 @@ fn references<'t>(node: Node<'t>, source: &Code<'t>, from: Option<usize>, out: &
 fn attrs<'t, 's>(root: Node<'t>, source: &'s Code<'t>) -> Vec<&'s str> {
     let mut node = root;
     loop {
-        if node.next_named_sibling().is_some() {
+        if source.next_named_sibling(node).is_some() {
             let mut attrs = vec![];
-            let mut next = node.next_named_sibling();
+            let mut next = source.next_named_sibling(node);
             while let Some(n) = next.filter(|n| n.kind() == "get_attr") {
                 attrs.extend(n.named_child(0).map(|i| text(i, source)));
-                next = n.next_named_sibling();
+                next = source.next_named_sibling(n);
             }
             return attrs;
         }

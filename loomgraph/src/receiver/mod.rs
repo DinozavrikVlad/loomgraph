@@ -615,9 +615,11 @@ fn rust_value<'t>(value: Node<'t>, source: &Code<'t>, depth: u8) -> Receiver {
 /// The value of `x.f(` in a macro's tokens, `name` being `f`: the type of
 /// variable `x` where the code declares it, else `None`.
 pub(crate) fn rust_token_value<'t>(name: Node<'t>, source: &Code<'t>) -> Option<Receiver> {
-    let dot = name.prev_sibling().filter(|d| d.kind() == ".")?;
-    let var = dot.prev_sibling().filter(|v| v.kind() == "identifier")?;
-    if var.prev_sibling().is_some_and(|p| p.kind() == ".") {
+    let dot = source.prev_sibling(name).filter(|d| d.kind() == ".")?;
+    let var = source
+        .prev_sibling(dot)
+        .filter(|v| v.kind() == "identifier")?;
+    if source.prev_sibling(var).is_some_and(|p| p.kind() == ".") {
         // `a.b.f(`: a field of a value, read no further.
         return None;
     }

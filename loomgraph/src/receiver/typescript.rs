@@ -355,7 +355,10 @@ fn assigned_field<'t>(body: Node<'t>, name: &str, source: &Code<'t>, depth: u8) 
 fn jsdoc<'t, 's>(node: Node<'t>, source: &'s Code<'t>) -> Option<&'s str> {
     let mut at = node;
     loop {
-        if let Some(comment) = at.prev_named_sibling().filter(|c| c.kind() == "comment") {
+        if let Some(comment) = source
+            .prev_named_sibling(at)
+            .filter(|c| c.kind() == "comment")
+        {
             let doc = text(comment, source);
             return doc.starts_with("/**").then_some(doc);
         }
