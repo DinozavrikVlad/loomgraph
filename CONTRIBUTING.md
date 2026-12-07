@@ -72,6 +72,18 @@ the full history.
 - `accuracy/projects.toml`: if an indexer exists, a project to measure
   against.
 
+## Releasing
+
+Raise the version in `loomgraph/Cargo.toml`, `Cargo.lock` and
+`plugin/.claude-plugin/plugin.json`, and add the section to the top of
+`CHANGELOG.md`, with "(unreleased)" after the version until the release;
+`cargo test --workspace --locked` fails while any of them disagree. When you
+release, put the date in place of "(unreleased)", tag a commit on `main` with
+`v<version>`, and push the tag. The release workflow runs the checks, builds
+the archives and publishes the release once all of them are in. It refuses a
+tag that disagrees with the version, a section still marked unreleased, and a
+tag off `main`: the marketplace serves the plugin from `main`.
+
 ## Conventions
 
 - Text in the repository, commit messages included, is plain American

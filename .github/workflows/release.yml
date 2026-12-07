@@ -1,0 +1,131 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  # A tag on a commit that fails the checks publishes nothing. They also
+  # keep the program, the plugin and the changelog at one version
+  ci:
+    # A local reusable workflow already runs at the tagged commit, so the
+    # newer $/ form would change nothing here
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
+
+  draft:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # nosemgrep: github-actions-mutable-action-tag
+      - uses: actions/checkout@v7
+        with:
+          # all branches, to find the tagged commit on main
+          fetch-depth: 0
+          persist-credentials: false
+      # The marketplace serves the plugin from the default branch, not from
+      # the tag: a tag off main would publish a program whose plugin nobody
+      # gets
+      - name: The tag is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "$GITHUB_REF_NAME is not on main"; exit 1; }
+      - name: The tag is the version
+        run: |
+          want="${GITHUB_REF_NAME#v}"
+          got=$(jq -r .version plugin/.claude-plugin/plugin.json)
+          test "$got" = "$want" || { echo "the plugin is $got, the tag says $want"; exit 1; }
+          # The release notes link to this section: it must not still say
+          # the version is to come
+          heading=$(awk -v want="## $want" '$0 == want || index($0, want " ") == 1 { print; exit }' CHANGELOG.md)
+          test -n "$heading" || { echo "CHANGELOG.md has no section for $want"; exit 1; }
+          case "$heading" in *[Uu]nreleased*) echo "CHANGELOG.md still calls $want unreleased: $heading"; exit 1 ;; esac
+      - name: Draft the release
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes "See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md)."
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    needs: draft
+    strategy:
+      matrix:
+        include:
+          # musl: one file that depends on nothing in the system
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { os: macos-latest, target: x86_64-apple-darwin }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          # crt-static: without it the program needs VCRUNTIME140.dll, which
+          # a clean Windows doesn't have
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, rustflags: "-C target-feature=+crt-static" }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+      # a signed record of the run that built each archive
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      RUSTFLAGS: ${{ matrix.rustflags }}
+    steps:
+      # nosemgrep: github-actions-mutable-action-tag
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # the release in rust-toolchain.toml, then the target for it
+      - run: rustup toolchain install
+      - run: rustup target add "$TARGET"
+      - if: contains(matrix.target, 'musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo build --release --locked -p loomgraph --target "$TARGET"
+      # CI tests other builds than these. Each one runs on its own runner:
+      # musl on Linux of the same CPU, and x86_64 macOS on the Arm runner
+      # through Rosetta
+      - name: The build is the tagged version and reads this repository
+        run: |
+          program="target/$TARGET/release/loomgraph"
+          if [ "$RUNNER_OS" = Windows ]; then program="$program.exe"; fi
+          got=$("$program" --version)
+          test "$got" = "loomgraph ${GITHUB_REF_NAME#v}" || { echo "the build says '$got', the tag is $GITHUB_REF_NAME"; exit 1; }
+          "$program" explain loomgraph/src/extract.rs
+      - name: Pack with its checksum
+        run: |
+          name="loomgraph-${GITHUB_REF_NAME#v}-$TARGET"
+          mkdir "$name"
+          cp LICENSE NOTICE "$name/"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "target/$TARGET/release/loomgraph.exe" "$name/"
+            7z a "$name.zip" "$name" > /dev/null
+            archive="$name.zip"
+          else
+            cp "target/$TARGET/release/loomgraph" "$name/"
+            tar -czf "$name.tar.gz" "$name"
+            archive="$name.tar.gz"
+          fi
+          if command -v sha256sum > /dev/null; then sha256sum "$archive" > "$archive.sha256"; else shasum -a 256 "$archive" > "$archive.sha256"; fi
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+      # The checksum lies next to the archive and proves only that the two
+      # match; the attestation ties the archive to this workflow and commit
+      # nosemgrep: github-actions-mutable-action-tag
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: ${{ env.ARCHIVE }}
+      - run: gh release upload "$GITHUB_REF_NAME" "$ARCHIVE" "$ARCHIVE.sha256"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # Published only once every build is in: nobody downloads half a release
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
