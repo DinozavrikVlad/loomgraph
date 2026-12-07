@@ -1,5 +1,8 @@
 //! The languages loomgraph parses: a grammar and a query each.
 
+use std::fs::File;
+use std::io::Read as _;
+use std::path::Path;
 use std::sync::OnceLock;
 use tree_sitter::{Language, Query};
 
@@ -114,6 +117,52 @@ impl Lang {
             "tf" | "tofu" => Lang::Hcl,
             // A header can be either; C++ reads C.
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" => Lang::Cpp,
+            _ => return None,
+        })
+    }
+
+    /// The language of the file at `full`, whose path in the tree is
+    /// `path`: by its extension, or, when its name has none, by the program
+    /// its first line names, as in `#!/usr/bin/env python3`.
+    #[must_use]
+    pub fn of_file(path: &str, full: &Path) -> Option<Lang> {
+        Lang::of(path).or_else(|| {
+            if !Lang::bare(path) {
+                return None;
+            }
+            let mut head = [0; 128];
+            let read = File::open(full).and_then(|mut f| f.read(&mut head)).ok()?;
+            let line = head[..read].split(|&b| b == b'\n').next()?;
+            Lang::of_shebang(std::str::from_utf8(line).ok()?)
+        })
+    }
+
+    /// Whether the name of the file at `path` has no extension: a script
+    /// may say its language in its first line instead.
+    #[must_use]
+    pub fn bare(path: &str) -> bool {
+        !path.rsplit('/').next().unwrap_or(path).contains('.')
+    }
+
+    /// The language of a script whose first line is `line`: `#!/bin/sh`,
+    /// `#!/usr/bin/env python3`, `#!/usr/bin/env -S node --flag`.
+    #[must_use]
+    pub fn of_shebang(line: &str) -> Option<Lang> {
+        let mut words = line.strip_prefix("#!")?.split_whitespace();
+        let mut program = words.next()?.rsplit('/').next()?;
+        if program == "env" {
+            program = words.find(|w| !w.starts_with('-') && !w.contains('='))?;
+        }
+        let name = program.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+        Some(match name {
+            "python" => Lang::Python,
+            "sh" | "bash" | "dash" | "ksh" | "zsh" => Lang::Bash,
+            "node" | "nodejs" => Lang::JavaScript,
+            "ruby" => Lang::Ruby,
+            "php" => Lang::Php,
+            "lua" => Lang::Lua,
+            "elixir" => Lang::Elixir,
+            "pwsh" => Lang::PowerShell,
             _ => return None,
         })
     }
@@ -381,6 +430,36 @@ impl Lang {
 #[cfg(test)]
 mod tests {
     use super::Lang;
+
+    #[test]
+    fn a_script_names_its_language_in_its_first_line() {
+        for (line, lang) in [
+            ("#!/bin/sh", Some(Lang::Bash)),
+            ("#!/bin/bash -e", Some(Lang::Bash)),
+            ("#! /usr/bin/env bash", Some(Lang::Bash)),
+            ("#!/usr/bin/env python3", Some(Lang::Python)),
+            ("#!/usr/bin/python3.12 -u", Some(Lang::Python)),
+            (
+                "#!/usr/bin/env -S PYTHONPATH=. python3 -u",
+                Some(Lang::Python),
+            ),
+            ("#!/usr/bin/env node", Some(Lang::JavaScript)),
+            ("#!/usr/bin/env ruby", Some(Lang::Ruby)),
+            ("#!/usr/bin/env perl", None),
+            ("# not a shebang", None),
+            ("", None),
+        ] {
+            assert_eq!(Lang::of_shebang(line), lang, "{line}");
+        }
+    }
+
+    #[test]
+    fn only_a_name_with_no_extension_is_bare() {
+        assert!(Lang::bare("bin/tool"));
+        assert!(Lang::bare("scripts.d/tool"));
+        assert!(!Lang::bare("bin/tool.py"));
+        assert!(!Lang::bare(".bashrc"));
+    }
 
     #[test]
     fn every_query_compiles() {

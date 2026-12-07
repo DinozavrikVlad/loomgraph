@@ -294,7 +294,10 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy and Gradle script
 systemd units, imports and packages), Terraform (resources, data sources, variables, locals,
 outputs and modules, and the references between them), CSS (classes and custom properties, and the markup
 and scripts that name them), the scripts of `package.json` and the jobs of
-GitHub Actions workflows; Markdown for documents. Each comes with a sample project and the graph it must give, in `loomgraph/tests/samples/`.
+GitHub Actions workflows; Markdown for documents. A file with no extension
+is read in the language of the program its first line names, as
+`#!/usr/bin/env python3` or `#!/bin/sh` do: Python, shell, Node.js, Ruby,
+PHP, Lua, Elixir and PowerShell. Each comes with a sample project and the graph it must give, in `loomgraph/tests/samples/`.
 The goal is every language [Graphify](https://github.com/Graphify-Labs/graphify)
 reads, and a few it doesn't, such as Nix. A language is a tree-sitter grammar and a query; see
 `loomgraph/queries/README.md`.

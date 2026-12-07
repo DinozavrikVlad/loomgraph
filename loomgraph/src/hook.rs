@@ -154,9 +154,10 @@ fn searches(event: &Value) -> bool {
     let input = &event["tool_input"];
     match event["tool_name"].as_str().unwrap_or_default() {
         "Grep" | "Glob" => true,
-        "Read" => input["file_path"]
-            .as_str()
-            .is_some_and(|p| Lang::of(p).is_some() && !p.contains(crate::build::OUT_DIR)),
+        "Read" => input["file_path"].as_str().is_some_and(|p| {
+            Lang::of_file(p, std::path::Path::new(p)).is_some()
+                && !p.contains(crate::build::OUT_DIR)
+        }),
         "Bash" => input["command"].as_str().is_some_and(runs_search),
         _ => false,
     }

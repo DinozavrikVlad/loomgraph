@@ -194,11 +194,12 @@ struct Read {
 }
 
 /// Whether a build reads the text of the file at `path`: code, a Markdown
-/// document or a manifest. Any other file is a node by its path alone, so
+/// document, a manifest, or a file with no extension, whose first line may
+/// name the program that runs it. Any other file is a node by its path alone, so
 /// its size and time of change can't change the graph. A file too big to
 /// parse still counts: its size decides whether it is parsed.
 pub(crate) fn reads(path: &str) -> bool {
-    Lang::of(path).is_some() || is_manifest(path) || doc::is_markdown(path)
+    Lang::of(path).is_some() || is_manifest(path) || doc::is_markdown(path) || Lang::bare(path)
 }
 
 /// `Cargo.toml`, `go.mod` or `pubspec.yaml`.
@@ -211,12 +212,12 @@ fn is_manifest(path: &str) -> bool {
 /// Reads and parses the file at `path`, unless `last` holds the parse of
 /// its text.
 fn read_file(root: &Path, path: &str, last: Option<Line>) -> Result<Read, String> {
-    let lang = Lang::of(path);
     let full = root.join(path);
+    let lang = Lang::of_file(path, &full);
     let manifest = is_manifest(path);
     let markdown = doc::is_markdown(path);
     let small = std::fs::metadata(&full).is_ok_and(|m| m.len() <= MAX_PARSE);
-    let text = if reads(path) && small {
+    let text = if (lang.is_some() || manifest || markdown) && small {
         std::fs::read_to_string(&full).ok()
     } else {
         None

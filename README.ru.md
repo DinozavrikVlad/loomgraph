@@ -293,7 +293,10 @@ Objective-C, Java, C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy и скрипты
 юниты systemd, импорты и пакеты), Terraform (ресурсы, источники данных, переменные, locals,
 выходы и модули и ссылки между ними), CSS (классы и свои свойства, а также разметка и скрипты,
 которые их называют), скрипты `package.json` и задания GitHub Actions; для
-документов Markdown. У каждого есть образец проекта и граф, который он должен дать, в `loomgraph/tests/samples/`.
+документов Markdown. Файл без расширения читается на языке программы,
+которую называет его первая строка, как `#!/usr/bin/env python3` или
+`#!/bin/sh`: Python, оболочка, Node.js, Ruby, PHP, Lua, Elixir и PowerShell.
+У каждого есть образец проекта и граф, который он должен дать, в `loomgraph/tests/samples/`.
 Цель: все языки, которые читает [Graphify](https://github.com/Graphify-Labs/graphify),
 и несколько, которых он не читает, например Nix.
 Язык это грамматика tree-sitter и запрос к ней, см.
