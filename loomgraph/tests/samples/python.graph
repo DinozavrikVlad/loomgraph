@@ -159,3 +159,9 @@ edge calls tests/test_lib.py::test_module -> src/lib/core.py::Runner::start via 
 edge calls tests/test_lib.py::test_module -> src/lib/core.py::run via path
 edge calls tests/test_lib.py::test_names -> src/lib/core.py::run via import
 edge calls tests/test_lib.py::test_names -> src/lib/core.py::stop via import
+node file bin/tool
+node function bin/tool::helper L3
+node function bin/tool::main L7
+edge contains bin/tool -> bin/tool::helper
+edge contains bin/tool -> bin/tool::main
+edge calls bin/tool::main -> bin/tool::helper via file

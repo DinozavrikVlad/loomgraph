@@ -1,0 +1,8 @@
+#!/bin/sh
+. ../lib/log.sh
+
+ship() {
+  log "shipping"
+}
+
+ship

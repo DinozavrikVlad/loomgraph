@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+
+def helper():
+    return 1
+
+
+def main():
+    helper()

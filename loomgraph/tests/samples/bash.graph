@@ -17,3 +17,9 @@ edge runs scripts/deploy.sh -> scripts/notify.sh
 edge calls scripts/deploy.sh::build -> lib/log.sh::log via imported-file
 edge calls scripts/notify.sh -> lib/log.sh::log via imported-file
 edge imports scripts/notify.sh -> lib/log.sh
+node file scripts/release
+node function scripts/release::ship L4
+edge contains scripts/release -> scripts/release::ship
+edge calls scripts/release -> scripts/release::ship via file
+edge imports scripts/release -> lib/log.sh
+edge calls scripts/release::ship -> lib/log.sh::log via imported-file
