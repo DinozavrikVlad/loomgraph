@@ -33,6 +33,26 @@ pub struct Node {
     /// in words rather than names.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub words: Vec<String>,
+    /// The first sentence of a definition's docstring or doc comment.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub summary: String,
+}
+
+impl Node {
+    /// A node with no file or line: a package, a namespace, or a module
+    /// from outside the tree.
+    #[must_use]
+    pub fn unplaced(id: String, label: String, kind: &str) -> Node {
+        Node {
+            id,
+            label,
+            kind: kind.to_owned(),
+            file: String::new(),
+            line: 0,
+            words: vec![],
+            summary: String::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

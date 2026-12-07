@@ -161,7 +161,9 @@ from elsewhere (`flags::parse`, `tax.Rate`), or by a file's path. A name
 that fits several nodes lists them and exits with status 3, as `path` does
 when both names are one node; a name that fits none lists close ones, if
 there are any, and exits with status 4, as does a question that matches
-nothing; two nodes with no path between them exit with 5. `explain` groups the
+nothing; two nodes with no path between them exit with 5. `explain` shows
+under the node the first sentence of its doc comment or Python docstring,
+and groups the
 edges by kind (called by, calls, contained in and so on), and when a group
 is too long for the budget, it counts the rest by file. Each call, read
 or inheritance between definitions says what it rests on, `via`: the

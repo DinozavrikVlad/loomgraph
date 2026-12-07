@@ -153,6 +153,7 @@ fn tables<'t>(root: Node<'t>, source: &Code<'t>, locals: &BTreeSet<String>, out:
             params: None,
             private,
             doc: vec![],
+            summary: String::new(),
         });
     }
 }

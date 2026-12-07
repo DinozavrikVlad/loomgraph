@@ -451,6 +451,7 @@ mod tests {
             file: file.into(),
             line: 0,
             words: vec![],
+            summary: String::new(),
         };
         let edge = |source: &str, relation: &str, target: &str| Edge {
             source: source.into(),
@@ -529,6 +530,7 @@ mod tests {
             file: file.into(),
             line: 0,
             words: vec![],
+            summary: String::new(),
         };
         let edge = |source: &str, target: &str| Edge {
             source: source.into(),

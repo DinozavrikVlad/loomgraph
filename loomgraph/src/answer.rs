@@ -337,6 +337,9 @@ fn render_explain(graph: &Graph, at: usize, graph_name: &str, budget: usize) -> 
     let groups = lookup::explain(graph, at);
     let mut out = header(graph, graph_name) + "\n";
     let _ = writeln!(out, "NODE {}", describe(&graph.nodes[at]));
+    if !graph.nodes[at].summary.is_empty() {
+        let _ = writeln!(out, "  {}", graph.nodes[at].summary);
+    }
     if groups.is_empty() {
         out.push_str("No edges.\n");
         return out;

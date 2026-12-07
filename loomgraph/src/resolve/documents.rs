@@ -32,6 +32,7 @@ impl Resolver<'_> {
                     file: s.path.clone(),
                     line: section.line,
                     words: vec![],
+                    summary: String::new(),
                 });
                 edges.push(Edge {
                     source: id(section.parent),

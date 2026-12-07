@@ -448,6 +448,7 @@ impl<'a> Resolver<'a> {
                 file: s.path.clone(),
                 line: 0,
                 words: vec![],
+                summary: String::new(),
             });
         }
         for (at, d) in self.defs.iter().enumerate() {
@@ -460,6 +461,7 @@ impl<'a> Resolver<'a> {
                 file: path.clone(),
                 line: def.line,
                 words: def.doc.clone(),
+                summary: def.summary.clone(),
             });
             let parent = self
                 .owner_of(at)
@@ -527,14 +529,8 @@ impl<'a> Resolver<'a> {
         }
         for p in &packages {
             let dir = p.trim_end_matches('/');
-            nodes.push(Node {
-                id: p.clone(),
-                label: dir.rsplit('/').next().unwrap_or(dir).to_owned(),
-                kind: "package".to_owned(),
-                file: String::new(),
-                line: 0,
-                words: vec![],
-            });
+            let label = dir.rsplit('/').next().unwrap_or(dir).to_owned();
+            nodes.push(Node::unplaced(p.clone(), label, "package"));
             for &f in self.by_dir.get(dir).into_iter().flatten() {
                 if self.sources[f].lang == Some(Lang::Go) {
                     edges.push(Edge {
@@ -550,14 +546,7 @@ impl<'a> Resolver<'a> {
         }
         for id in &namespaces {
             let name = id.splitn(3, ':').nth(2).unwrap_or(id);
-            nodes.push(Node {
-                id: id.clone(),
-                label: name.to_owned(),
-                kind: "package".to_owned(),
-                file: String::new(),
-                line: 0,
-                words: vec![],
-            });
+            nodes.push(Node::unplaced(id.clone(), name.to_owned(), "package"));
             for &f in self.namespaces.get(name).into_iter().flatten() {
                 edges.push(Edge {
                     source: id.clone(),
@@ -570,14 +559,8 @@ impl<'a> Resolver<'a> {
             }
         }
         for m in &external {
-            nodes.push(Node {
-                id: m.clone(),
-                label: m.splitn(3, ':').nth(2).unwrap_or(m).to_owned(),
-                kind: "module".to_owned(),
-                file: String::new(),
-                line: 0,
-                words: vec![],
-            });
+            let label = m.splitn(3, ':').nth(2).unwrap_or(m).to_owned();
+            nodes.push(Node::unplaced(m.clone(), label, "module"));
         }
     }
 

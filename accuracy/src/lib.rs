@@ -861,6 +861,7 @@ mod fixture {
             file: file.to_owned(),
             line,
             words: vec![],
+            summary: String::new(),
         }
     }
 

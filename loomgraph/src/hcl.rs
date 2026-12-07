@@ -89,6 +89,7 @@ fn push(out: &mut FileFacts, name: String, kind: DefKind, at: Node) -> usize {
         params: None,
         private: false,
         doc: vec![],
+        summary: String::new(),
     });
     out.defs.len() - 1
 }

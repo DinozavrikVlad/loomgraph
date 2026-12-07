@@ -102,6 +102,9 @@ pub struct Def {
     /// The words of the comment written just above it, or of a Python
     /// docstring: what a question in words can find it by.
     pub doc: Vec<String>,
+    /// The first sentence of that docstring or comment, for `explain`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub summary: String,
 }
 
 /// A parameter as a Swift call names it.
@@ -818,10 +821,13 @@ const ANNOTATIONS: &[&str] = &[
 ];
 
 /// The words of the comments right above `node` (no blank line between),
-/// and of a Python docstring. A comment on the module (`//!`, `/*!`) is
-/// the file's, not the first item's.
-fn doc_words<'t>(node: Node<'t>, source: &Code<'t>) -> Vec<String> {
+/// and of a Python docstring, and the first sentence of the docstring or
+/// else of the comments. A comment on the module (`//!`, `/*!`) is the
+/// file's, not the first item's.
+fn doc_words<'t>(node: Node<'t>, source: &Code<'t>) -> (Vec<String>, String) {
     let mut text = String::new();
+    // Nearest first, as the walk below finds them.
+    let mut comments: Vec<&str> = vec![];
     let mut at = node;
     loop {
         let mut row = at.start_position().row;
@@ -836,6 +842,8 @@ fn doc_words<'t>(node: Node<'t>, source: &Code<'t>) -> Vec<String> {
                 }
                 text.push_str(comment);
                 text.push('\n');
+                // A Rust line comment ends with its newline.
+                comments.push(comment.trim_end_matches(['\r', '\n']));
                 row = p.start_position().row;
             } else {
                 break;
@@ -861,7 +869,9 @@ fn doc_words<'t>(node: Node<'t>, source: &Code<'t>) -> Vec<String> {
         .and_then(|f| f.named_child(0))
         .filter(|s| s.kind() == "string")
     {
-        text.push_str(first.utf8_text(source).unwrap_or_default());
+        let docstring = first.utf8_text(source).unwrap_or_default();
+        text.push_str(docstring);
+        comments = vec![docstring];
     }
     let mut words: Vec<String> = vec![];
     for w in crate::query::words(&text) {
@@ -869,7 +879,47 @@ fn doc_words<'t>(node: Node<'t>, source: &Code<'t>) -> Vec<String> {
             words.push(w);
         }
     }
-    words
+    comments.reverse();
+    (words, first_sentence(&comments.join("\n")))
+}
+
+/// Marks that open or close a comment or a docstring, longest first.
+const COMMENT_MARKS: [&str; 15] = [
+    "r\"\"\"", "\"\"\"", "'''", "--[[", "///", "//!", "/**", "/*!", "//", "/*", "*/", "--", "#",
+    "*", "\"",
+];
+
+/// The first sentence of a comment or a docstring, without its marks and
+/// at most 160 characters long: what `explain` shows under the node.
+fn first_sentence(text: &str) -> String {
+    let mut joined = String::new();
+    for line in text.lines() {
+        let mut rest = line.trim();
+        while let Some(mark) = COMMENT_MARKS.iter().find(|m| rest.starts_with(**m)) {
+            rest = rest[mark.len()..].trim_start();
+        }
+        while let Some(mark) = COMMENT_MARKS.iter().find(|m| rest.ends_with(**m)) {
+            rest = rest[..rest.len() - mark.len()].trim_end();
+        }
+        if rest.is_empty() {
+            if joined.is_empty() {
+                continue;
+            }
+            break;
+        }
+        if !joined.is_empty() {
+            joined.push(' ');
+        }
+        joined.push_str(rest);
+    }
+    let end = joined.find(". ").map_or(joined.len(), |at| at + 1);
+    let sentence = &joined[..end];
+    if sentence.chars().count() <= 160 {
+        return sentence.to_owned();
+    }
+    let mut cut: String = sentence.chars().take(159).collect();
+    cut.push('…');
+    cut
 }
 
 /// The last row `node` has text on: a Rust line comment ends at the start
@@ -1084,6 +1134,7 @@ fn definitions<'t>(
         if matches!(returns.as_deref(), Some("self" | "static")) {
             returns = owners.last().cloned();
         }
+        let (doc, summary) = doc_words(hit.node, source);
         out.defs.push(Def {
             name: name.clone(),
             kind,
@@ -1101,7 +1152,8 @@ fn definitions<'t>(
                 .then(|| crate::receiver::swift::params(hit.node, source))
                 .flatten(),
             private: hit.captures.contains_key("local"),
-            doc: doc_words(hit.node, source),
+            doc,
+            summary,
         });
         spans.push(Span {
             start,
