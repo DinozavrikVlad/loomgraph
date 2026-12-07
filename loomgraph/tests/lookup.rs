@@ -253,3 +253,48 @@ fn an_answer_with_nothing_in_it_has_an_exit_status_of_its_own() {
     let out = run_in(&dir.0, &["query", "alpha"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
 }
+
+/// `explain` shows the first sentence of the comment above a definition,
+/// or of a Python docstring, in the order it is written.
+#[test]
+fn explain_shows_the_first_sentence_of_the_doc_comment() {
+    let dir = Scratch::new();
+    dir.save(
+        "store.py",
+        "def write_row(row):\n    \"\"\"Insert one row into the ledger table.\n\n    Returns its id.\n    \"\"\"\n    return 1\n",
+        0,
+    );
+    dir.save(
+        "lib.rs",
+        "/// Opens the store at `path`, creating it\n/// when it is missing. Fails on a link.\n///\n/// # Errors\npub fn open(path: &str) {}\n",
+        0,
+    );
+    dir.save(
+        "util.ts",
+        "/**\n * Formats a price in cents.\n */\nexport function price(cents: number) {\n  return cents;\n}\n",
+        0,
+    );
+    dir.save("plain.py", "def bare():\n    pass\n", 0);
+    let (graph, _) = build(&dir.0).expect("the folder builds");
+    let show = |name: &str| {
+        loomgraph::answer::explain(&graph, name, 2000, "graph.json", false)
+            .unwrap_or_else(|_| panic!("{name} is one node"))
+    };
+    assert!(show("write_row").contains("\n  Insert one row into the ledger table.\n"));
+    assert!(
+        show("open").contains("\n  Opens the store at `path`, creating it when it is missing.\n")
+    );
+    assert!(show("price").contains("\n  Formats a price in cents.\n"));
+    let bare = show("bare");
+    let node = bare
+        .lines()
+        .position(|l| l.starts_with("NODE "))
+        .expect("a NODE line");
+    assert!(
+        !bare
+            .lines()
+            .nth(node + 1)
+            .unwrap_or_default()
+            .starts_with("  ")
+    );
+}
