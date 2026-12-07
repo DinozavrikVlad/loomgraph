@@ -10,6 +10,12 @@ use loomgraph::fresh;
 use loomgraph::graph::Graph;
 use loomgraph::query::Options;
 
+/// The release builds for Linux are static, with musl, whose own allocator
+/// makes a build of the graph twice as long.
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 /// loomgraph builds a graph of a codebase and its documents.
 #[derive(Parser)]
 #[command(
