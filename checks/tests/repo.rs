@@ -200,8 +200,7 @@ fn package_version(manifest: &str) -> Option<String> {
     None
 }
 
-/// The newest entry of the changelog names the program's version, or
-/// `Unreleased` while there is no release yet (version 0.0.0).
+/// The newest entry of the changelog names the program's version.
 #[test]
 fn the_changelog_names_the_version() {
     let version = package_version(&read("loomgraph/Cargo.toml"))
@@ -212,12 +211,7 @@ fn the_changelog_names_the_version() {
         .and_then(|heading| heading.split_whitespace().next())
         .unwrap_or_default()
         .to_owned();
-    let want = if version == "0.0.0" {
-        "Unreleased"
-    } else {
-        version.as_str()
-    };
-    assert_eq!(newest, want, "loomgraph is {version}");
+    assert_eq!(newest, version, "CHANGELOG.md against loomgraph/Cargo.toml");
 }
 
 /// The anchor GitHub gives a Markdown heading: lower case, spaces as

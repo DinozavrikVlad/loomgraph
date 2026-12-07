@@ -2,7 +2,10 @@
 
 Notable changes, newest first.
 
-## Unreleased
+## 0.1.0 (2026-12-07)
+
+The first release, with builds for macOS, Linux and Windows.
+
 
 - `loomgraph build`: the graph of a folder from tree-sitter parsing, for
   the languages the README lists, and of Markdown documents:

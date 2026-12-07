@@ -3,6 +3,7 @@
 # loomgraph
 
 [![CI](https://github.com/profax/loomgraph/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/profax/loomgraph/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/profax/loomgraph)](https://github.com/profax/loomgraph/releases)
 
 Граф кода и документов проекта, который агент спрашивает вместо чтения
 файлов: кто это вызывает, как связаны две части, зачем этот модуль.
@@ -11,7 +12,76 @@
 
 > Ранняя версия: `build`, `query`, `explain` и `path` работают для Rust,
 > Go, TypeScript, JavaScript, Python, Dart, C, C++ и Objective-C, Java,
-> C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy, Lua, Elixir, Zig, скриптов оболочки и PowerShell, компонентов Astro, SQL, Nix, Terraform, CSS и документов Markdown. Первый выпуск в работе.
+> C#, PHP, Ruby, Kotlin, Swift, Scala, Groovy, Lua, Elixir, Zig, скриптов оболочки и PowerShell, компонентов Astro, SQL, Nix, Terraform, CSS и документов Markdown.
+
+## Установка
+
+1. Скачайте со страницы
+   [Releases](https://github.com/profax/loomgraph/releases/latest) архив для
+   своей системы и процессора:
+
+   | Система | Процессор | Архив |
+   | --- | --- | --- |
+   | macOS | Apple silicon (M1 и новее) | `loomgraph-<version>-aarch64-apple-darwin.tar.gz` |
+   | macOS | Intel | `loomgraph-<version>-x86_64-apple-darwin.tar.gz` |
+   | Linux, WSL | x86-64 (Intel или AMD) | `loomgraph-<version>-x86_64-unknown-linux-musl.tar.gz` |
+   | Linux, WSL | Arm | `loomgraph-<version>-aarch64-unknown-linux-musl.tar.gz` |
+   | Windows | x86-64 (Intel или AMD) | `loomgraph-<version>-x86_64-pc-windows-msvc.zip` |
+
+   В Linux, WSL и macOS процессор печатает `uname -m`: `x86_64`, а для Arm и
+   Apple silicon `aarch64` или `arm64`. В файле `.sha256` рядом с архивом лежит
+   его контрольная сумма. Проверить, что архив собран из этого репозитория его
+   процессом выпуска, можно командой GitHub CLI:
+
+   ```
+   gh attestation verify loomgraph-*.tar.gz --repo profax/loomgraph
+   ```
+
+2. Распакуйте архив и положите программу в папку из `PATH`.
+
+   В macOS, Linux и WSL, в папке с архивом:
+
+   ```
+   tar -xzf loomgraph-*.tar.gz
+   mkdir -p ~/.local/bin
+   mv loomgraph-*/loomgraph ~/.local/bin/
+   ```
+
+   Если новый терминал не находит `loomgraph`, добавьте строку
+   `export PATH="$HOME/.local/bin:$PATH"` в `~/.zshrc` (zsh, как в macOS) или
+   `~/.bashrc` (bash).
+
+   В Windows щёлкните архив правой кнопкой в Проводнике и выберите «Извлечь
+   все», перенесите `loomgraph.exe` в папку для программ, например
+   `C:\Users\you\bin`, и добавьте эту папку в `Path` в окне «Изменение
+   переменных среды текущего пользователя».
+
+   Программу, скачанную браузером, macOS не запускает, пока её не проверила
+   Apple, а loomgraph Apple не проверяла. Если macOS сообщит, что не может
+   проверить `loomgraph`, или терминал напечатает только `killed`, снимите с
+   файла пометку, которую поставила macOS:
+
+   ```
+   xattr -d com.apple.quarantine ~/.local/bin/loomgraph
+   ```
+
+3. В новом терминале подключите её к своим агентам (что получает каждый,
+   сказано в разделе [Агенты](#агенты)):
+
+   ```
+   loomgraph install
+   ```
+
+Чтобы обновить, положите новую программу на место прежней и снова выполните
+`loomgraph install`.
+
+Вместо шагов 1 и 2 loomgraph можно собрать из исходного кода. Нужны git,
+компилятор C и Rust 1.100 или новее; сборка занимает несколько минут и кладёт
+программу в `~/.cargo/bin`:
+
+```
+cargo install --locked --git https://github.com/profax/loomgraph loomgraph
+```
 
 ## Как устроен
 

@@ -1,6 +1,6 @@
 [package]
 name = "loomgraph"
-version = "0.0.0"
+version = "0.1.0"
 description = "A graph of a codebase and its documents, built the same way on every run"
 edition.workspace = true
 rust-version.workspace = true
